@@ -17,6 +17,8 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
   const [filters, setFilters] = useState({ events: true, recurring: true })
+  // Only a failed load offers a retry (failures are never cached); a page reload refreshes everything else.
+  const [attempt, setAttempt] = useState(0)
   // Months already loaded stay in memory until the page reloads, so paging back and forth is instant.
   const cache = useRef({ load: null, months: new Map() })
   useEffect(() => {
@@ -32,12 +34,12 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
       .catch(reason => { if (active) setError(reason.message || 'Could not load the calendar.') })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [month, load])
+  }, [month, load, attempt])
   const events = selected ? result.events.filter(event => (event.recurring ? filters.recurring : filters.events)).filter(event => event.instanceId === selected || eventIncludesDate(event, selected, result.timeZone)) : []
   return <div className="church-calendar-browser">
     <div className="church-calendar__toolbar"><h2>Calendar</h2></div>
     <CalendarGrid month={month} onMonthChange={setMonth} events={result.events} timeZone={result.timeZone} busy={busy} showEmpty={!error} onFilterChange={setFilters} selectedDate={selected} onDateSelect={setSelected} eventHref={eventHref} showTimes={showTimes} />
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></p>}
     {!busy && !error && !result.authenticated && <p className="church-calendar__empty">Public events are shown. Church members can sign in through Heritage to see member events.</p>}
     {selected && <div className="church-calendar__details" aria-live="polite">
       {!events.length && <p>No events on this date.</p>}

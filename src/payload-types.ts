@@ -268,6 +268,10 @@ export interface Community {
   calendarDefaultLocation?: string | null;
   calendarDefaultAddress?: string | null;
   calendarFeedVersion?: number | null;
+  zeffyApiKey?: string | null;
+  zeffyWebhookSecret?: string | null;
+  zeffyLastEventAt?: string | null;
+  zeffyLastError?: string | null;
   allowDirectoryListing?: boolean | null;
   contentServerEnabled?: boolean | null;
   liveService?: {
@@ -625,6 +629,17 @@ export interface Event {
    * For a recurring event this cancels every date. To cancel one date, use Changes to single dates.
    */
   cancelled?: boolean | null;
+  zeffyUrl?: string | null;
+  zeffyCampaignId?: string | null;
+  zeffyCashRateIds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   registration?:
     | {
         [k: string]: unknown;
@@ -1578,6 +1593,7 @@ export interface EventRegistration {
    * For example: Zelle on Nov 20, or cash at the door.
    */
   paidNote?: string | null;
+  zeffyPaymentId?: string | null;
   user?: (number | null) | User;
   language?: string | null;
   manageTokenHash?: string | null;
@@ -2029,6 +2045,10 @@ export interface CommunitiesSelect<T extends boolean = true> {
   calendarDefaultLocation?: T;
   calendarDefaultAddress?: T;
   calendarFeedVersion?: T;
+  zeffyApiKey?: T;
+  zeffyWebhookSecret?: T;
+  zeffyLastEventAt?: T;
+  zeffyLastError?: T;
   allowDirectoryListing?: T;
   contentServerEnabled?: T;
   liveService?:
@@ -2730,6 +2750,9 @@ export interface EventsSelect<T extends boolean = true> {
   url?: T;
   rsvpEnabled?: T;
   cancelled?: T;
+  zeffyUrl?: T;
+  zeffyCampaignId?: T;
+  zeffyCashRateIds?: T;
   registration?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2764,6 +2787,7 @@ export interface EventRegistrationsSelect<T extends boolean = true> {
   amountDueCents?: T;
   paid?: T;
   paidNote?: T;
+  zeffyPaymentId?: T;
   user?: T;
   language?: T;
   manageTokenHash?: T;

@@ -17,6 +17,7 @@ export default function EventRegistrationsPanel() {
   const t = useWorkspaceText()
   const { id } = useDocumentInfo()
   const settings = useFormFields(([fields]) => fields.registration?.value) as { enabled?: boolean; capacity?: number | null; currency?: string } | null
+  const zeffyUrl = useFormFields(([fields]) => fields.zeffyUrl?.value) as string | null
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<number | null>(null)
@@ -40,8 +41,9 @@ export default function EventRegistrationsPanel() {
     if (!response.ok) { setError(t('Could not save. Reloading the list.')); void load() }
   }
 
-  if (!id || !settings?.enabled) return null
-  const currency = settings.currency || 'USD'
+  // Zeffy orders land here too, so the list shows for an event with a Zeffy form even without our own form.
+  if (!id || (!settings?.enabled && !zeffyUrl)) return null
+  const currency = settings?.currency || 'USD'
   const active = rows?.filter(row => row.status !== 'cancelled') ?? []
   const confirmedPeople = active.filter(row => row.status === 'confirmed').reduce((sum, row) => sum + Number(row.partySize), 0)
   const waitlistPeople = active.filter(row => row.status === 'waitlisted').reduce((sum, row) => sum + Number(row.partySize), 0)
@@ -50,7 +52,7 @@ export default function EventRegistrationsPanel() {
   return <div className="field-type heritage-registrations-panel">
     <h3>{t('Sign-ups')}</h3>
     <p>
-      {t('{count} people registered', { count: confirmedPeople })}{settings.capacity ? ` / ${settings.capacity}` : ''}
+      {t('{count} people registered', { count: confirmedPeople })}{settings?.capacity ? ` / ${settings.capacity}` : ''}
       {waitlistPeople ? ` · ${t('{count} on the waitlist', { count: waitlistPeople })}` : ''}
       {dueCents ? ` · ${t('{amount} not yet marked paid', { amount: formatMoney(dueCents, currency) })}` : ''}
     </p>

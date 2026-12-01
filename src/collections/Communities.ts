@@ -57,6 +57,12 @@ export const Communities: CollectionConfig = {
     { name: 'calendarDefaultAddress', type: 'text', maxLength: 300, admin: { hidden: true } },
     // Part of the members' calendar subscription link; raising it replaces the old link.
     { name: 'calendarFeedVersion', type: 'number', defaultValue: 1, hidden: true, access: { create: () => false, update: () => false } },
+    // Zeffy (online payments). The key and secret are sealed with PAYLOAD_SECRET and never leave the server.
+    { name: 'zeffyConnection', type: 'ui', admin: { components: { Field: '@/components/ZeffyConnectionField#default' } } },
+    { name: 'zeffyApiKey', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'zeffyWebhookSecret', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'zeffyLastEventAt', type: 'date', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'zeffyLastError', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
     { name: 'allowDirectoryListing', label: 'Show a public member directory', type: 'checkbox', defaultValue: false },
     { name: 'contentServerEnabled', label: 'Publish church resources to Heritage', type: 'checkbox', defaultValue: true },
     {

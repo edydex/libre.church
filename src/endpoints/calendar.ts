@@ -5,7 +5,7 @@ import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { calendarHost, eventPageUrl, feedLinks, feedTokenMatches } from '@/lib/calendarFeeds'
 import { transactionDatabase } from '@/lib/syncDatabase'
 import {
-  addDays, buildIcs, canonicalTimeZone, eventIsPublic, eventOccurrences, localDate, validDate, validTimeOfDay,
+  addDays, buildIcs, canonicalTimeZone, eventIsPublic, eventOccurrences, localDate, validDate, validTimeOfDay, zeffyForm,
 } from '../../packages/calendar-core/index.js'
 
 const FEED_PAST_DAYS = 31
@@ -36,6 +36,7 @@ const notCancelled: Where = { or: [{ cancelled: { equals: false } }, { cancelled
 function visibleEvent(doc: any, access: { authenticated: boolean; manager: boolean }, communityId: number | string) {
   return { id: doc.id, title: doc.title, description: doc.description, startsAt: doc.startsAt, endsAt: doc.endsAt,
     timeZone: canonicalTimeZone(doc.timeZone) || 'UTC', allDay: Boolean(doc.allDay), location: doc.location, address: doc.address || null, url: doc.url,
+    zeffyUrl: zeffyForm(doc.zeffyUrl)?.url ?? null,
     recurrence: doc.recurrence, repeatInterval: doc.repeatInterval, repeatUntil: doc.repeatUntil, monthlyPattern: doc.monthlyPattern || 'date',
     // Used to work out each date; never returned as a list.
     exceptions: Array.isArray(doc.exceptions) ? doc.exceptions : [],

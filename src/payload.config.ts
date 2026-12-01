@@ -36,6 +36,7 @@ import { Teams } from '@/collections/Teams'
 import { HomeGroups } from '@/collections/HomeGroups'
 import { HomeGroupWeeks } from '@/collections/HomeGroupWeeks'
 import { homeGroupEndpoints } from '@/endpoints/homeGroups'
+import { zeffyEndpoints } from '@/endpoints/zeffy'
 import { ServingAssignments } from '@/collections/ServingAssignments'
 import { ServingBlockouts } from '@/collections/ServingBlockouts'
 import { servingEndpoints } from '@/endpoints/serving'
@@ -282,6 +283,7 @@ export default buildConfig({
     ...eventRegistrationEndpoints,
     ...servingEndpoints,
     ...homeGroupEndpoints,
+    ...zeffyEndpoints,
     ...calendarMcpEndpoints,
     ...sermonPresentationEndpoints,
     ...serviceHistoryEndpoints,

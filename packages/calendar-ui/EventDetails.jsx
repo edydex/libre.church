@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { canonicalTimeZone, formatEventDate, formatEventTime, localDate, safeEventUrl } from '../calendar-core/index.js'
+import { canonicalTimeZone, formatEventDate, formatEventTime, localDate, safeEventUrl, zeffyForm } from '../calendar-core/index.js'
 import LocationLink from './LocationLink.jsx'
+import ZeffyEmbed from './ZeffyEmbed.jsx'
 import './calendar.css'
 
 async function defaultLoad(path) {
@@ -17,7 +18,8 @@ function lastDay(event) {
   return localDate(last, event.timeZone) > localDate(event.startsAt, event.timeZone) ? new Date(last).toISOString() : null
 }
 
-export default function EventDetails({ eventId, date, load = defaultLoad, backHref = '/calendar', renderActions }) {
+/** embedForms shows a Zeffy form inside the page; otherwise (e.g. in the app) it opens on zeffy.com. */
+export default function EventDetails({ eventId, date, load = defaultLoad, backHref = '/calendar', renderActions, embedForms = false }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -52,6 +54,8 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
       </dl>
       {event.description && <p className="church-event__description">{event.description}</p>}
       {safeEventUrl(event.url) && <a className="church-event__website" href={safeEventUrl(event.url)} target="_blank" rel="noopener noreferrer">Registration or event website ↗</a>}
+      {!event.cancelled && zeffyForm(event.zeffyUrl) && (embedForms ? <ZeffyEmbed link={event.zeffyUrl} />
+        : <a className="church-event__website" href={zeffyForm(event.zeffyUrl).url} target="_blank" rel="noopener noreferrer">Sign up and pay on Zeffy ↗</a>)}
       {renderActions?.(event)}
     </article>}
   </section>

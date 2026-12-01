@@ -114,3 +114,10 @@
 .church-signup__languages button[aria-pressed=true] { border-color: currentColor; font-weight: 700; }
 .church-signup__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 @media (prefers-color-scheme: dark) { .church-signup__field-error { color: #ff8a80; } }
+/* A Zeffy sign-up and payment form shown on the event page; Zeffy reports its height. */
+.church-zeffy { margin: 1.25rem 0; }
+.church-zeffy__frame { position: relative; max-width: 600px; border: 1px solid #e0e0e0; border-radius: 16px; overflow: hidden; background: #fff; transition: height .2s ease; }
+.church-zeffy__frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.church-zeffy__loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0; background: #fff; color: #5d6670; }
+.church-zeffy__open { display: inline-block; margin-top: .6rem; font-size: .9rem; }
+.church-zeffy > .church-zeffy__open:only-child { margin-top: 0; padding: .7rem 1.2rem; border-radius: .6rem; background: var(--green, #2f6b4f); color: #fff; font-weight: 600; text-decoration: none; }

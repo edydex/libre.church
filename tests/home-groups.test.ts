@@ -38,8 +38,9 @@ test('a visit request needs a name and an email or phone, and the email to leade
   assert.doesNotMatch(content.html, /<script>|<b>/)
 })
 
-test('the migration is registered last and every row goes with its church and group', () => {
-  assert.equal(migrations.at(-1)?.name, '20261130_130000_home_groups')
+test('the migration is registered after the calendar leaders change and every row goes with its church and group', () => {
+  const names = migrations.map(migration => migration.name)
+  assert.equal(names.indexOf('20261130_130000_home_groups'), names.indexOf('20261130_120000_calendar_monthly_leaders') + 1)
   const migration = readFileSync(new URL('../src/migrations/20261130_130000_home_groups.ts', import.meta.url), 'utf8')
   assert.equal(migration.match(/REFERENCES "communities"\("id"\) ON DELETE CASCADE/g)?.length, 2)
   assert.match(migration, /"group_id" integer NOT NULL REFERENCES "home_groups"\("id"\) ON DELETE CASCADE/)

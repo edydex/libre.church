@@ -186,6 +186,37 @@ export function safeEventUrl(value) {
   try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '' } catch { return '' }
 }
 
+const ZEFFY_ORIGIN = 'https://www.zeffy.com'
+// Zeffy can show these campaign kinds inside another page; anything else opens on zeffy.com.
+const ZEFFY_EMBEDDABLE = ['donation-form', 'ticketing']
+
+/**
+ * A Zeffy form from whatever the church pasted: its page link, its embed link, or
+ * the whole embed code. Returns the public page and, when Zeffy supports it, the
+ * address to show it inside our page. Anything not on zeffy.com is refused.
+ */
+export function zeffyForm(value) {
+  let text = typeof value === 'string' ? value.trim() : ''
+  if (!text || text.length > 4000) return null
+  if (text.includes('<')) {
+    const found = /\b(?:data-form-url|data-zeffy-embed-src|src)\s*=\s*["']([^"']+)["']/i.exec(text)
+    if (!found) return null
+    text = found[1].trim()
+  }
+  let url
+  if (/^(?:www\.)?zeffy\.com\//i.test(text)) text = `https://${text}`
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `/${text.replace(/^\/+/, '')}`, ZEFFY_ORIGIN) } catch { return null }
+  if (url.protocol !== 'https:' || !['zeffy.com', 'www.zeffy.com'].includes(url.hostname) || url.username || url.password || url.port) return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  const language = /^[a-z]{2}(?:-[a-z]{2})?$/i.test(parts[0] || '') ? parts.shift() : null
+  if (parts[0] === 'embed') parts.shift()
+  const [type, slug] = parts
+  if (parts.length !== 2 || !/^[a-z][a-z0-9-]{1,40}$/.test(type) || !/^[a-z0-9][a-z0-9-]{0,200}$/i.test(slug)) return null
+  const prefix = language ? `${language}/` : ''
+  return { type, slug, url: `${ZEFFY_ORIGIN}/${prefix}${type}/${slug}`,
+    embedUrl: ZEFFY_EMBEDDABLE.includes(type) ? `${ZEFFY_ORIGIN}/${prefix}embed/${type}/${slug}` : null }
+}
+
 /** Common church time zones first; every other zone follows in the picker. */
 export const COMMON_TIME_ZONES = ['America/Los_Angeles', 'America/Denver', 'America/Phoenix', 'America/Chicago', 'America/New_York',
   'America/Anchorage', 'Pacific/Honolulu', 'America/Vancouver', 'America/Toronto', 'Europe/London', 'Europe/Berlin', 'Europe/Warsaw',

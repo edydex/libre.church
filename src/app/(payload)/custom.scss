@@ -2317,3 +2317,8 @@ body:has(.heritage-planner-frame) .template-default__nav-toggler-wrapper,
 .heritage-home-groups__note { display: flex; gap: .5rem; margin-top: .4rem; }
 .heritage-home-groups__note input { flex: 1; min-width: 0; min-height: 2rem; padding: .25rem .5rem; border: 1px solid var(--theme-elevation-250); border-radius: .35rem; background: var(--theme-input-bg, var(--theme-bg)); color: var(--theme-text); font: inherit; font-size: .9rem; }
 @media (max-width: 700px) { .heritage-home-groups__heading { flex-direction: column; } }
+/* Zeffy: the church connection steps and an event's Zeffy form */
+.heritage-zeffy__steps { display: grid; gap: .9rem; margin: .4rem 0 .8rem; padding-left: 1.3rem; }
+.heritage-zeffy__steps p { margin: 0 0 .35rem; }
+.heritage-zeffy__steps code { overflow-wrap: anywhere; padding: .2rem .4rem; border-radius: 4px; background: var(--theme-elevation-50); }
+.heritage-zeffy fieldset h4 { margin: .6rem 0 .2rem; }

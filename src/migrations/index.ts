@@ -6,6 +6,7 @@ import * as calendarOverhaul from './20261121_120000_calendar_overhaul';
 import * as calendarMonthlyLeaders from './20261130_120000_calendar_monthly_leaders';
 import * as homeGroups from './20261130_130000_home_groups';
 import * as eventAddresses from './20261201_120000_event_addresses';
+import * as zeffyPayments from './20261202_120000_zeffy_payments';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -169,4 +170,5 @@ export const migrations = [
   { name: '20261130_120000_calendar_monthly_leaders', up: calendarMonthlyLeaders.up, down: calendarMonthlyLeaders.down },
   { name: '20261130_130000_home_groups', up: homeGroups.up, down: homeGroups.down },
   { name: '20261201_120000_event_addresses', up: eventAddresses.up, down: eventAddresses.down },
+  { name: '20261202_120000_zeffy_payments', up: zeffyPayments.up, down: zeffyPayments.down },
 ];

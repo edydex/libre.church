@@ -3,7 +3,7 @@ import { prepareCalendarEvent } from '@/lib/calendar'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { normalizeRegistrationSettings, validateRegistrationField } from '@/lib/eventRegistration'
 import { createCommunityContent, manageCommunityContent, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
-import { canonicalTimeZone, validTimeOfDay } from '../../packages/calendar-core/index.js'
+import { canonicalTimeZone, validTimeOfDay, zeffyForm } from '../../packages/calendar-core/index.js'
 
 /** New events start from the church's calendar defaults. */
 async function churchDefault<T>(req: PayloadRequest, pick: (church: Record<string, any>) => T, fallback: T) {
@@ -39,7 +39,14 @@ export const Events: CollectionConfig = {
     update: manageCommunityContent,
     delete: manageCommunityContent,
   },
-  hooks: { beforeValidate: [prepareCalendarEvent] },
+  hooks: {
+    beforeValidate: [prepareCalendarEvent],
+    // Without a Zeffy form there is nothing to match orders to or to pay in cash.
+    beforeChange: [({ data }) => {
+      if (data && 'zeffyUrl' in data && !data.zeffyUrl) Object.assign(data, { zeffyCampaignId: null, zeffyCashRateIds: null })
+      return data
+    }],
+  },
   defaultSort: ['startsAt', 'title', 'id'],
   fields: [
     { name: 'calendarVersion', type: 'text', defaultValue: '1', admin: { hidden: true }, access: { create: () => false, update: () => false } },
@@ -181,6 +188,23 @@ export const Events: CollectionConfig = {
     { name: 'rsvpEnabled', label: { en: 'Let members RSVP', ru: 'Члены церкви могут ответить, придут ли' }, type: 'checkbox', defaultValue: true },
     { name: 'cancelled', label: { en: 'Event is cancelled', ru: 'Событие отменено' }, type: 'checkbox', defaultValue: false,
       admin: { description: { en: 'For a recurring event this cancels every date. To cancel one date, use Changes to single dates.', ru: 'Для повторяющегося события это отменяет все дни. Чтобы отменить один день, используйте «Изменения в отдельные дни».' } } },
+    {
+      name: 'zeffyUrl',
+      label: { en: 'Zeffy sign-up and payment form', ru: 'Форма регистрации и оплаты Zeffy' },
+      type: 'text',
+      maxLength: 500,
+      validate: (value: unknown) => !value || Boolean(zeffyForm(value)) || 'Paste a link to a Zeffy form (https://www.zeffy.com/…) or its embed code.',
+      // Payload runs this before validate: tidy a good link, but leave a bad one for validate to refuse.
+      hooks: { beforeChange: [({ value }) => zeffyForm(value)?.url ?? (value ? value : null)] },
+      admin: { components: { Field: '@/components/ZeffyFormField#default' } },
+    },
+    // Which Zeffy campaign the form belongs to, so its orders land on this event.
+    { name: 'zeffyCampaignId', type: 'text', index: true, maxLength: 100, admin: { hidden: true } },
+    // Zeffy ticket types paid another way (cash, check, Zelle); those orders wait for a manager to tick Paid.
+    {
+      name: 'zeffyCashRateIds', type: 'json', admin: { hidden: true },
+      validate: (value: unknown) => value == null || (Array.isArray(value) && value.length <= 100 && value.every(item => typeof item === 'string' && item.length <= 100)) || 'Invalid cash ticket types.',
+    },
     {
       name: 'registration',
       label: { en: 'Sign-up form', ru: 'Форма регистрации' },
