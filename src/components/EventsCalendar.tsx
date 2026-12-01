@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import CalendarGrid from '../../packages/calendar-ui/CalendarGrid.jsx'
-import { addDays, canonicalTimeZone, localDate, localDateTime, localToInstant, monthDays, timeZoneLabel } from '../../packages/calendar-core/index.js'
+import { addDays, canonicalTimeZone, localDate, localDateTime, localToInstant, monthDays, monthlyPatternChoices, timeZoneLabel } from '../../packages/calendar-core/index.js'
 import { formatServiceDay } from '../lib/serving'
-import { durationLabel, loadCalendarDefaults, type CalendarDefaults } from './calendarDefaults'
+import { durationLabel, loadCalendarDefaults, monthlyRepeatLabel, type CalendarDefaults } from './calendarDefaults'
 import ReminderSelect from './ReminderSelect'
 import TimeZoneSelect from './TimeZoneSelect'
 import { useWorkspaceText } from './useWorkspaceText'
@@ -12,13 +12,13 @@ import './EventsCalendar.css'
 
 type Draft = {
   id?: number; title: string; allDay: boolean; startDate: string; startTime: string; endDate: string; endTime: string; timeZone: string
-  visibility: string; recurrence: string; repeatInterval: number | string; repeatUntil: string; location: string; description: string; url: string
+  visibility: string; recurrence: string; monthlyPattern: string; repeatInterval: number | string; repeatUntil: string; location: string; description: string; url: string
   rsvpEnabled: boolean; defaultReminderMinutes: number | null; hasSignUp?: boolean
 }
 type Occurrence = { id: number; date: string; title: string; startsAt: string; endsAt?: string | null; timeZone: string; recurring?: boolean
   cancelled?: boolean; changed?: boolean; allDay?: boolean; location?: string | null; note?: string | null }
 type DateChange = { occurrence: Occurrence; cancelled: boolean; startTime: string; endTime: string; title: string; location: string; note: string; existing: boolean }
-type Links = { public: { url: string; webcal: string }; members?: { url: string; webcal: string } }
+type Links = { public: { url: string; webcal: string }; members?: { url: string; webcal: string }; leaders?: { url: string; webcal: string } }
 type Dialog = { kind: 'event'; draft: Draft } | { kind: 'choose'; occurrence: Occurrence } | { kind: 'date'; change: DateChange } | null
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
@@ -86,7 +86,7 @@ export default function EventsCalendar() {
     const start = instant(date, settings.defaultStartTime, zone)
     const end = Number.isFinite(start) ? parts(start + settings.defaultDurationMinutes * 60000, zone) : { date, time: '' }
     setDialog({ kind: 'event', draft: { title: '', allDay: false, startDate: date, startTime: settings.defaultStartTime, endDate: end.date, endTime: end.time,
-      timeZone: zone, visibility: 'inherit', recurrence: 'none', repeatInterval: 1, repeatUntil: '', location: settings.defaultLocation, description: '', url: '',
+      timeZone: zone, visibility: 'inherit', recurrence: 'none', monthlyPattern: 'date', repeatInterval: 1, repeatUntil: '', location: settings.defaultLocation, description: '', url: '',
       rsvpEnabled: true, defaultReminderMinutes: settings.defaultReminderMinutes } })
   }
 
@@ -98,7 +98,7 @@ export default function EventsCalendar() {
       const start = parts(doc.startsAt, zone)
       const end = doc.endsAt ? parts(doc.allDay ? Date.parse(doc.endsAt) - 1 : doc.endsAt, zone) : { date: '', time: '' }
       setDialog({ kind: 'event', draft: { id: doc.id, title: doc.title, allDay: Boolean(doc.allDay), startDate: start.date, startTime: start.time,
-        endDate: end.date, endTime: doc.allDay ? '' : end.time, timeZone: zone, visibility: doc.visibility || 'inherit', recurrence: doc.recurrence || 'none',
+        endDate: end.date, endTime: doc.allDay ? '' : end.time, timeZone: zone, visibility: doc.visibility || 'inherit', recurrence: doc.recurrence || 'none', monthlyPattern: doc.monthlyPattern || 'date',
         repeatInterval: doc.repeatInterval || 1, repeatUntil: doc.repeatUntil || '', location: doc.location || '', description: doc.description || '',
         url: doc.url || '', rsvpEnabled: Boolean(doc.rsvpEnabled), defaultReminderMinutes: doc.defaultReminderMinutes ?? null,
         hasSignUp: Boolean(doc.registration?.enabled) } })
@@ -127,6 +127,8 @@ export default function EventsCalendar() {
         }
       }
       if ('startDate' in change && before.allDay && (!next.endDate || next.endDate < next.startDate)) next.endDate = next.startDate
+      // "First Friday" only makes sense while the first date is still a first Friday.
+      if ('startDate' in change && !monthlyPatternChoices(next.startDate).includes(next.monthlyPattern as 'date')) next.monthlyPattern = 'date'
       return { kind: 'event', draft: next }
     })
   }
@@ -146,6 +148,7 @@ export default function EventsCalendar() {
     }
     if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) { setError(t('The end must be after the start.')); return }
     const data = { title: draft.title, allDay: draft.allDay, startsAt, endsAt, timeZone: zone, visibility: draft.visibility, recurrence: draft.recurrence,
+      monthlyPattern: draft.recurrence === 'monthly' ? draft.monthlyPattern : 'date',
       repeatInterval: Number(draft.repeatInterval) || 1, repeatUntil: draft.repeatUntil || null, location: draft.location, description: draft.description,
       url: draft.url, rsvpEnabled: draft.rsvpEnabled, defaultReminderMinutes: draft.defaultReminderMinutes,
       ...(draft.id ? {} : { community: settings?.communityId }) }
@@ -206,7 +209,7 @@ export default function EventsCalendar() {
   }
 
   async function resetMembersLink() {
-    if (!window.confirm(t('Make a new members’ calendar link? Calendars subscribed with the old link stop updating.'))) return
+    if (!window.confirm(t('Make new members’ and leaders’ calendar links? Calendars subscribed with the old links stop updating.'))) return
     await run(async () => {
       const next = await api('community/calendar/subscribe/reset', { method: 'POST', body: '{}' })
       setLinks(next)
@@ -274,6 +277,14 @@ export default function EventsCalendar() {
             <button type="button" className="heritage-events__primary" onClick={() => void copyLink(links.members!.url)}>{t('Copy link')}</button>
             <a href={links.members.webcal}>{t('Open in calendar app')}</a>
             <button type="button" disabled={busy} onClick={() => void resetMembersLink()}>{t('Make a new link')}</button>
+          </div>
+        </article>}
+        {links.leaders && <article>
+          <h4>{t('Leaders’ calendar')}</h4>
+          <p>{t('Every event, including leaders-only events such as the pastoral council. Only for church leaders.')}</p>
+          <div className="heritage-events__actions">
+            <button type="button" className="heritage-events__primary" onClick={() => void copyLink(links.leaders!.url)}>{t('Copy link')}</button>
+            <a href={links.leaders.webcal}>{t('Open in calendar app')}</a>
           </div>
         </article>}
         <p className="heritage-events__hint">{t('Google Calendar: Other calendars → + → From URL, then paste the link. iPhone and Mac: tap Open in calendar app.')}</p>
@@ -358,12 +369,15 @@ export default function EventsCalendar() {
             <button type="button" className="heritage-events__link" onClick={() => updateDraft({ endDate: addDays(draft.startDate, 1) })}>{t('Ends the next day')}</button>}
           {field(t('Time zone'), <TimeZoneSelect value={draft.timeZone} required onChange={zone => updateDraft({ timeZone: zone })} />)}
           <div className="heritage-events__row">
-            {field(t('Repeats'), <select value={draft.recurrence} onChange={event => updateDraft({ recurrence: event.target.value })}>
-              <option value="none">{t('Does not repeat')}</option><option value="weekly">{t('Every week')}</option><option value="monthly">{t('Every month')}</option>
+            {field(t('Repeats'), <select value={draft.recurrence === 'monthly' ? `monthly:${draft.monthlyPattern}` : draft.recurrence}
+              onChange={event => { const [recurrence, monthlyPattern = 'date'] = event.target.value.split(':'); updateDraft({ recurrence, monthlyPattern }) }}>
+              <option value="none">{t('Does not repeat')}</option><option value="weekly">{t('Every week')}</option>
+              {monthlyPatternChoices(draft.startDate).map(pattern => <option key={pattern} value={`monthly:${pattern}`}>{monthlyRepeatLabel(pattern, draft.startDate, t.language)}</option>)}
             </select>)}
             {field(t('Who can see it?'), <select value={draft.visibility} onChange={event => updateDraft({ visibility: event.target.value })}>
               <option value="inherit">{t('Church default ({who})', { who: settings?.defaultVisibility === 'public' ? t('Public') : t('Members only') })}</option>
               <option value="public">{t('Public — everyone')}</option><option value="members">{t('Members only')}</option>
+              <option value="leaders">{t('Leaders only')}</option>
             </select>)}
           </div>
           {draft.recurrence !== 'none' && <div className="heritage-events__row">

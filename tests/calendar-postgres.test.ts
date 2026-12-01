@@ -30,13 +30,14 @@ test('calendar: defaults, all-day events, single-date changes, calendar files an
     try {
       await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public')
       // Older rows: a "PST" time zone and an event saved before "cancelled" had a value.
-      for (const migration of migrations.slice(0, -1)) await migration.up({ db } as never)
+      const overhaul = migrations.findIndex(migration => migration.name === '20261121_120000_calendar_overhaul')
+      for (const migration of migrations.slice(0, overhaul)) await migration.up({ db } as never)
       const legacyChurch = (await pool.query(`INSERT INTO communities (name, slug, time_zone, join_policy, calendar_default_visibility)
         VALUES ('Disposable church', 'local-church', 'PST', 'invite', 'members') RETURNING id`)).rows[0].id
       const legacy = (await pool.query(`INSERT INTO events (community_id, title, starts_at, time_zone, visibility, recurrence)
         VALUES ($1, 'Prayer Retreat', '2026-09-24T12:00:00Z', 'PST', 'public', 'none') RETURNING id`, [legacyChurch])).rows[0].id
       await pool.query('UPDATE events SET cancelled = NULL WHERE id = $1', [legacy])
-      await migrations.at(-1)!.up({ db } as never)
+      for (const migration of migrations.slice(overhaul)) await migration.up({ db } as never)
       assert.deepEqual((await pool.query('SELECT time_zone FROM events UNION ALL SELECT time_zone FROM communities')).rows.map(row => row.time_zone), [zone, zone])
 
       const resolved = await config
@@ -145,6 +146,27 @@ test('calendar: defaults, all-day events, single-date changes, calendar files an
       const details = await (await endpoint('/community/calendar/events/:id')(await request(`/community/calendar/events/${sunday.id}?date=${second}`, { params: { id: String(sunday.id) } }))).json()
       assert.equal(details.event.cancelled, true)
 
+      // "First Friday" repeats, and events only leaders see.
+      // The next first Friday of a month, from today.
+      let youthStart = addDays(today, 1)
+      while (new Date(`${youthStart}T12:00:00Z`).getUTCDay() !== 5 || Number(youthStart.slice(8)) > 7) youthStart = addDays(youthStart, 1)
+      const monthly = await problems(create({ title: 'Wrong pattern', startsAt: localToInstant(`${addDays(sundayDate, 5)}T19:00`, zone),
+        recurrence: 'monthly', monthlyPattern: 'last-weekday' }))
+      if (addDays(addDays(sundayDate, 5), 7).slice(5, 7) === addDays(sundayDate, 5).slice(5, 7)) assert.match(monthly, /not the last such weekday/)
+      const council = await create({ title: 'Pastoral council', startsAt: localToInstant(`${sundayDate}T19:00`, zone), visibility: 'leaders' })
+      assert.equal(council.visibility, 'leaders')
+      const memberUser = await payload.find({ collection: 'users', overrideAccess: true, where: { email: { equals: 'member@example.invalid' } } }).then((r: any) => r.docs[0])
+      const memberEvents = await payload.find({ collection: 'events', overrideAccess: false, user: memberUser, limit: 100 })
+      assert.ok(!memberEvents.docs.some((doc: any) => doc.title === 'Pastoral council'), 'members cannot read it through the API')
+      assert.ok((await payload.find({ collection: 'events', overrideAccess: false, user: manager, limit: 100 })).docs.some((doc: any) => doc.title === 'Pastoral council'))
+      assert.ok(!(await month(memberAuth)).some((event: any) => event.title === 'Pastoral council'), 'or in the calendar')
+      assert.ok((await month(managerAuth)).some((event: any) => event.title === 'Pastoral council'))
+      assert.equal((await endpoint('/community/calendar/events/:id')(await request(`/community/calendar/events/${council.id}`, { headers: memberAuth, params: { id: String(council.id) } }))).status, 404)
+      const youth = await create({ title: 'Collective youth service', startsAt: localToInstant(`${youthStart}T19:00`, zone), recurrence: 'monthly',
+        monthlyPattern: 'weekday', visibility: 'public' })
+      const youthDates = (await month({}, '')).filter((event: any) => event.id === youth.id).map((event: any) => event.date)
+      assert.ok(youthDates.every((date: string) => Number(date.slice(8)) <= 7 && new Date(`${date}T12:00:00Z`).getUTCDay() === 5), JSON.stringify(youthDates))
+
       // Subscriptions: public events for everyone; the members' link has every event and can be replaced.
       const feed = await (await endpoint('/community/calendar/feed.ics')(await request('/community/calendar/feed.ics'))).text()
       assert.match(feed, new RegExp(`UID:church-event-${sunday.id}-${sundayDate}@`))
@@ -158,7 +180,15 @@ test('calendar: defaults, all-day events, single-date changes, calendar files an
       const token = /members\/([^/]+)\/feed\.ics$/.exec(memberLinks.members.url)![1]
       const membersFeed = endpoint('/community/calendar/members/:token/feed.ics')
       const privateFeed = async (value: string) => membersFeed(await request(`/community/calendar/members/${value}/feed.ics`, { params: { token: value } }))
-      assert.match(await (await privateFeed(token)).text(), /Members retreat/)
+      const membersFile = await (await privateFeed(token)).text()
+      assert.match(membersFile, /Members retreat/)
+      assert.doesNotMatch(membersFile, /Pastoral council/, 'the members\' link leaves out leaders-only events')
+      assert.equal(memberLinks.leaders, undefined, 'members do not get the leaders\' link')
+      const leaderLinks = await (await links(await request('/community/calendar/subscribe', { headers: managerAuth }))).json()
+      const leadersToken = /leaders\/([^/]+)\/feed\.ics$/.exec(leaderLinks.leaders.url)![1]
+      const leadersFeed = endpoint('/community/calendar/leaders/:token/feed.ics')
+      assert.match(await (await leadersFeed(await request(`/community/calendar/leaders/${leadersToken}/feed.ics`, { params: { token: leadersToken } }))).text(), /Pastoral council/)
+      assert.equal((await leadersFeed(await request(`/community/calendar/leaders/${token}/feed.ics`, { params: { token } }))).status, 404, 'a members\' link is not a leaders\' link')
       assert.equal((await privateFeed(`${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`)).status, 404)
       const reset = endpoint('/community/calendar/subscribe/reset', 'post')
       assert.equal((await reset(await request('/community/calendar/subscribe/reset', { headers: memberAuth }))).status, 403)

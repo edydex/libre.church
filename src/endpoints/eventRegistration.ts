@@ -60,7 +60,8 @@ async function openEvent(req: PayloadRequest) {
       where: { and: [{ id: { equals: eventId } }, { community: { equals: communityId } }] } }),
   ])
   const event = found.docs[0] as any
-  if (!event || (!access.authenticated && !eventIsPublic(event, church.calendarDefaultVisibility || 'members'))) {
+  if (!event || (!access.authenticated && !eventIsPublic(event, church.calendarDefaultVisibility || 'members'))
+    || (event.visibility === 'leaders' && !access.manager)) {
     throw new RegistrationError('This event is unavailable or requires church membership.', 404)
   }
   const settings = storedRegistrationSettings(event.registration)

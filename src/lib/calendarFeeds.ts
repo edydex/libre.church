@@ -14,23 +14,36 @@ export function memberFeedToken(communityId: number, version: number) {
   return createHmac('sha256', feedKey()).update(`${communityId}:${version}`).digest('base64url')
 }
 
-export function memberFeedTokenMatches(token: unknown, communityId: number, version: number) {
+/** The leaders' link (every event, including "Leaders only") shares the version, so Reset replaces both. */
+export function leadersFeedToken(communityId: number, version: number) {
+  return createHmac('sha256', feedKey()).update(`leaders:${communityId}:${version}`).digest('base64url')
+}
+
+export function feedTokenMatches(token: unknown, communityId: number, version: number, audience: 'members' | 'leaders') {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false
-  const expected = Buffer.from(memberFeedToken(communityId, version))
+  const expected = Buffer.from(audience === 'leaders' ? leadersFeedToken(communityId, version) : memberFeedToken(communityId, version))
   const actual = Buffer.from(token)
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
 const webcal = (url: string) => url.replace(/^https?:\/\//, 'webcal://')
 
-export function feedLinks(communityId: number, version: number | null) {
+export function memberFeedTokenMatches(token: unknown, communityId: number, version: number) {
+  return feedTokenMatches(token, communityId, version, 'members')
+}
+
+export function feedLinks(communityId: number, version: number | null, options: { leaders?: boolean } = {}) {
   const publicFeed = `${publicUrl}/api/community/calendar/feed.ics`
-  const links: { public: { url: string; webcal: string }; members?: { url: string; webcal: string } } = {
+  const links: { public: { url: string; webcal: string }; members?: { url: string; webcal: string }; leaders?: { url: string; webcal: string } } = {
     public: { url: publicFeed, webcal: webcal(publicFeed) },
   }
   if (version != null) {
     const members = `${publicUrl}/api/community/calendar/members/${memberFeedToken(communityId, version)}/feed.ics`
     links.members = { url: members, webcal: webcal(members) }
+    if (options.leaders) {
+      const leaders = `${publicUrl}/api/community/calendar/leaders/${leadersFeedToken(communityId, version)}/feed.ics`
+      links.leaders = { url: leaders, webcal: webcal(leaders) }
+    }
   }
   return links
 }

@@ -90,6 +90,31 @@ export function calendarWeeks(month, events, zone = 'UTC') {
 export function eventIsPublic(event, defaultVisibility = 'members') {
   return (event.visibility && event.visibility !== 'inherit' ? event.visibility : defaultVisibility) === 'public'
 }
+/** 0 = Sunday … 6 = Saturday, for a YYYY-MM-DD date. */
+export function weekdayOf(date) { return new Date(`${date}T12:00:00Z`).getUTCDay() }
+/** 1 for the first seven days of the month, 2 for the next seven, and so on up to 5. */
+export function weekOfMonth(date) { return Math.ceil(Number(date.slice(8, 10)) / 7) }
+/** True when the same weekday does not occur again in this month. */
+export function isLastWeekOfMonth(date) { return addDays(date, 7).slice(5, 7) !== date.slice(5, 7) }
+/**
+ * Monthly repeats: "date" keeps the day of the month (the 4th), "weekday"
+ * keeps the weekday and its week (the first Friday), "last-weekday" keeps
+ * the weekday in the last week (the last Monday).
+ */
+export const MONTHLY_PATTERNS = Object.freeze(['date', 'weekday', 'last-weekday'])
+function monthlyMatch(date, startDate, pattern) {
+  if (pattern === 'weekday' || pattern === 'last-weekday') {
+    if (weekdayOf(date) !== weekdayOf(startDate)) return false
+    return pattern === 'last-weekday' ? isLastWeekOfMonth(date) : weekOfMonth(date) === weekOfMonth(startDate)
+  }
+  return date.slice(8) === startDate.slice(8)
+}
+/** The monthly repeats that make sense for a first date: a fifth weekday can only repeat as "last". */
+export function monthlyPatternChoices(startDate) {
+  if (!validDate(startDate)) return ['date']
+  const week = weekOfMonth(startDate)
+  return ['date', ...(week <= 4 ? ['weekday'] : []), ...(isLastWeekOfMonth(startDate) ? ['last-weekday'] : [])]
+}
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/
 export function validTimeOfDay(value) { return typeof value === 'string' && TIME_OF_DAY.test(value) }
 /** The change saved for one date of a repeating event, if any. */
@@ -117,7 +142,7 @@ export function eventOccurrences(event, from, to, options = {}) {
     const days = Math.round((Date.parse(date) - Date.parse(startDate)) / DAY)
     const months = (Number(date.slice(0, 4)) - Number(startDate.slice(0, 4))) * 12 + Number(date.slice(5, 7)) - Number(startDate.slice(5, 7))
     const occurs = recurrence === 'weekly' ? days % (7 * interval) === 0
-      : recurrence === 'monthly' ? date.slice(8) === startDate.slice(8) && months % interval === 0 : date === startDate
+      : recurrence === 'monthly' ? months % interval === 0 && monthlyMatch(date, startDate, event.monthlyPattern) : date === startDate
     if (!occurs) continue
     const change = recurrence === 'none' ? null : dateException(event, date)
     if (change?.cancelled && !options.includeCancelled) continue

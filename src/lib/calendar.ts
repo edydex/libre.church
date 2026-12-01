@@ -1,6 +1,7 @@
 import { ValidationError, type CollectionBeforeValidateHook } from 'payload'
 import {
-  addDays, canonicalTimeZone, eventOccurrences, localDate, localDateTime, localToInstant, safeEventUrl, validDate, validTimeOfDay,
+  addDays, canonicalTimeZone, eventOccurrences, isLastWeekOfMonth, localDate, localDateTime, localToInstant, MONTHLY_PATTERNS,
+  safeEventUrl, validDate, validTimeOfDay, weekOfMonth,
 } from '../../packages/calendar-core/index.js'
 
 type DateChange = { id?: string; date?: string; cancelled?: boolean; startTime?: string | null; endTime?: string | null
@@ -15,6 +16,7 @@ function scheduleMoved(before: Record<string, any> | undefined, after: Record<st
   const at = (value: unknown) => Number.isFinite(Date.parse(String(value))) ? localDateTime(String(value), zone) : ''
   return at(before.startsAt) !== at(after.startsAt) || (before.recurrence || 'none') !== (after.recurrence || 'none')
     || Number(before.repeatInterval || 1) !== Number(after.repeatInterval || 1)
+    || (before.monthlyPattern || 'date') !== (after.monthlyPattern || 'date')
 }
 
 export const prepareCalendarEvent: CollectionBeforeValidateHook = async ({ data, originalDoc, req }) => {
@@ -54,6 +56,15 @@ export const prepareCalendarEvent: CollectionBeforeValidateHook = async ({ data,
   if (repeats(value)) {
     if (!Number.isInteger(Number(value.repeatInterval ?? 1))) invalid('repeatInterval', 'Repeat interval must be a whole number.')
     if (zone && Number.isFinite(starts) && value.repeatUntil && value.repeatUntil < localDate(value.startsAt, zone)) invalid('repeatUntil', 'Repeat until must be on or after the first event.')
+  }
+  // "First Friday" or "last Monday" must describe the first date itself.
+  const pattern = MONTHLY_PATTERNS.includes(value.monthlyPattern) ? value.monthlyPattern : 'date'
+  if (value.recurrence !== 'monthly') {
+    if (value.monthlyPattern && value.monthlyPattern !== 'date') next.monthlyPattern = 'date'
+  } else if (zone && Number.isFinite(starts)) {
+    const first = localDate(value.startsAt, zone)
+    if (pattern === 'weekday' && weekOfMonth(first) > 4) invalid('monthlyPattern', 'The fifth weekday is not in every month. Choose the last weekday instead.')
+    if (pattern === 'last-weekday' && !isLastWeekOfMonth(first)) invalid('monthlyPattern', 'The first date is not the last such weekday of its month. Choose a date in the last week, or another pattern.')
   }
   if (value.url && !safeEventUrl(value.url)) invalid('url', 'Enter a complete https:// or http:// website address, or leave this optional field blank.')
 

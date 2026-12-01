@@ -2,7 +2,7 @@ import type { CollectionConfig, PayloadRequest } from 'payload'
 import { prepareCalendarEvent } from '@/lib/calendar'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { normalizeRegistrationSettings, validateRegistrationField } from '@/lib/eventRegistration'
-import { createCommunityContent, manageCommunityContent, readMemberCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { createCommunityContent, manageCommunityContent, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
 import { canonicalTimeZone, validTimeOfDay } from '../../packages/calendar-core/index.js'
 
 /** New events start from the church's calendar defaults. */
@@ -34,7 +34,7 @@ export const Events: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: readMemberCommunityContent,
+    read: readChurchEvents,
     create: createCommunityContent,
     update: manageCommunityContent,
     delete: manageCommunityContent,
@@ -79,8 +79,12 @@ export const Events: CollectionConfig = {
         { label: { en: 'Church default', ru: 'Как в настройках церкви' }, value: 'inherit' },
         { label: { en: 'Public — everyone', ru: 'Все' }, value: 'public' },
         { label: { en: 'Members only', ru: 'Только члены церкви' }, value: 'members' },
+        { label: { en: 'Leaders only', ru: 'Только руководители' }, value: 'leaders' },
       ],
-      admin: { description: { en: 'For a recurring event, this applies to the entire series.', ru: 'Для повторяющегося события это относится ко всей серии.' } },
+      admin: { description: {
+        en: 'For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.',
+        ru: 'Для повторяющегося события это относится ко всей серии. «Только руководители» — владелец, администраторы и руководители церкви, например для пасторского совета.',
+      } },
     },
     {
       name: 'recurrence', label: { en: 'Repeats', ru: 'Повторение' }, type: 'select', defaultValue: 'none',
@@ -89,6 +93,21 @@ export const Events: CollectionConfig = {
         { label: { en: 'Weekly', ru: 'Каждую неделю' }, value: 'weekly' },
         { label: { en: 'Monthly', ru: 'Каждый месяц' }, value: 'monthly' },
       ],
+    },
+    {
+      name: 'monthlyPattern',
+      label: { en: 'Each month on', ru: 'Каждый месяц' },
+      type: 'select',
+      defaultValue: 'date',
+      options: [
+        { label: { en: 'The same date (for example the 4th)', ru: 'В то же число (например, 4-го)' }, value: 'date' },
+        { label: { en: 'The same weekday of that week (for example the first Friday)', ru: 'В тот же день недели (например, в первую пятницу)' }, value: 'weekday' },
+        { label: { en: 'The last such weekday (for example the last Monday)', ru: 'В последний такой день недели (например, в последний понедельник)' }, value: 'last-weekday' },
+      ],
+      admin: {
+        condition: data => data.recurrence === 'monthly',
+        description: { en: 'Worked out from the first date.', ru: 'Определяется по первой дате.' },
+      },
     },
     {
       type: 'row',

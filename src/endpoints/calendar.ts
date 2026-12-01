@@ -2,7 +2,7 @@ import { headersWithCors, type Endpoint, type PayloadRequest, type Where } from 
 import { sql } from 'drizzle-orm'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { communityRequestAccess } from '@/lib/communityMemberRequest'
-import { calendarHost, eventPageUrl, feedLinks, memberFeedTokenMatches } from '@/lib/calendarFeeds'
+import { calendarHost, eventPageUrl, feedLinks, feedTokenMatches } from '@/lib/calendarFeeds'
 import { transactionDatabase } from '@/lib/syncDatabase'
 import {
   addDays, buildIcs, canonicalTimeZone, eventIsPublic, eventOccurrences, localDate, validDate, validTimeOfDay,
@@ -28,13 +28,15 @@ async function context(req: PayloadRequest) {
   const access = await communityRequestAccess(req.payload, req.headers, id)
   return { id, church, access }
 }
+/** Everything except "Leaders only" events, for members who are not church leaders. */
+const notLeadersOnly: Where = { visibility: { not_equals: 'leaders' } }
 /** Events that are not cancelled as a whole (older rows may have no value at all). */
 const notCancelled: Where = { or: [{ cancelled: { equals: false } }, { cancelled: { exists: false } }] }
 
 function visibleEvent(doc: any, access: { authenticated: boolean; manager: boolean }, communityId: number | string) {
   return { id: doc.id, title: doc.title, description: doc.description, startsAt: doc.startsAt, endsAt: doc.endsAt,
     timeZone: canonicalTimeZone(doc.timeZone) || 'UTC', allDay: Boolean(doc.allDay), location: doc.location, url: doc.url,
-    recurrence: doc.recurrence, repeatInterval: doc.repeatInterval, repeatUntil: doc.repeatUntil,
+    recurrence: doc.recurrence, repeatInterval: doc.repeatInterval, repeatUntil: doc.repeatUntil, monthlyPattern: doc.monthlyPattern || 'date',
     // Used to work out each date; never returned as a list.
     exceptions: Array.isArray(doc.exceptions) ? doc.exceptions : [],
     ...(access.authenticated ? { community: communityId, rsvpEnabled: doc.rsvpEnabled, defaultReminderMinutes: doc.defaultReminderMinutes ?? null } : {}),
@@ -87,7 +89,7 @@ export const calendarEndpoints: Endpoint[] = [
       if (!validDate(from) || !validDate(to) || from > to || Date.parse(to) - Date.parse(from) > 62 * 86400000) return json(req, { error: 'Choose a calendar range of at most 63 days.' }, 400)
       // Managers also see dates cancelled on their own, so they can restore them.
       const includeCancelled = access.manager && url.searchParams.get('includeCancelled') === '1'
-      const docs = await churchEvents(req, Number(id), access.authenticated ? null : publicAudience(church))
+      const docs = await churchEvents(req, Number(id), !access.authenticated ? publicAudience(church) : access.manager ? null : notLeadersOnly)
       const events = []
       for (const doc of docs) {
         if (!access.authenticated && !eventIsPublic(doc, church.calendarDefaultVisibility || 'members')) continue
@@ -110,7 +112,8 @@ export const calendarEndpoints: Endpoint[] = [
       const result = await req.payload.find({ collection: 'events', depth: 0, limit: 1, overrideAccess: true, req,
         where: { and: [{ id: { equals: eventId } }, { community: { equals: id } }, notCancelled] } })
       const doc = result.docs[0]
-      if (!doc || (!access.authenticated && !eventIsPublic(doc, church.calendarDefaultVisibility || 'members'))) return json(req, { error: 'This event is unavailable or requires church membership.' }, 404)
+      if (!doc || (!access.authenticated && !eventIsPublic(doc, church.calendarDefaultVisibility || 'members'))
+        || (doc.visibility === 'leaders' && !access.manager)) return json(req, { error: 'This event is unavailable or requires church membership.' }, 404)
       const safe = visibleEvent(doc, access, id)
       const occurrenceDate = date || localDate(safe.startsAt, safe.timeZone)
       const event = eventOccurrences(safe, occurrenceDate, occurrenceDate, { includeCancelled: true }).find(item => item.date === occurrenceDate)
@@ -136,22 +139,26 @@ export const calendarEndpoints: Endpoint[] = [
       return calendarFile(req, buildIcs(occurrences, { name: church.name || 'Church calendar', timeZone: zone, host: calendarHost, pageUrl: eventPageUrl, refreshHours: 6 }), 'church-calendar.ics', true)
     } catch (error) { req.payload.logger.error({ err: error }, 'Calendar feed failed'); return json(req, { error: 'Could not load the church calendar.' }, 500) }
   } },
-  { path: '/community/calendar/members/:token/feed.ics', method: 'get', handler: async req => {
-    try {
-      const id = Number(await getConfiguredCommunityId(req.payload))
-      if (!memberFeedTokenMatches(req.routeParams?.token, id, await feedVersion(req, id))) {
-        return json(req, { error: 'This calendar link was replaced. Get the new link from your church.' }, 404)
-      }
-      const church = await req.payload.findByID({ collection: 'communities', id, depth: 0, overrideAccess: true, req })
-      const zone = canonicalTimeZone(church.timeZone) || 'UTC'
-      const occurrences = feedOccurrences((await churchEvents(req, id, null)).map(doc => visibleEvent(doc, { authenticated: true, manager: false }, id)), zone)
-      return calendarFile(req, buildIcs(occurrences, { name: `${church.name || 'Church'} — members`, timeZone: zone, host: calendarHost, pageUrl: eventPageUrl, refreshHours: 6 }), 'church-members-calendar.ics', false)
-    } catch (error) { req.payload.logger.error({ err: error }, 'Members calendar feed failed'); return json(req, { error: 'Could not load the church calendar.' }, 500) }
-  } },
+  // Members: every event except "Leaders only". Leaders: every event.
+  ...(['members', 'leaders'] as const).map(audience => ({ path: `/community/calendar/${audience}/:token/feed.ics`, method: 'get' as const,
+    handler: async (req: PayloadRequest) => {
+      try {
+        const id = Number(await getConfiguredCommunityId(req.payload))
+        if (!feedTokenMatches(req.routeParams?.token, id, await feedVersion(req, id), audience)) {
+          return json(req, { error: 'This calendar link was replaced. Get the new link from your church.' }, 404)
+        }
+        const church = await req.payload.findByID({ collection: 'communities', id, depth: 0, overrideAccess: true, req })
+        const zone = canonicalTimeZone(church.timeZone) || 'UTC'
+        const docs = await churchEvents(req, id, audience === 'leaders' ? null : notLeadersOnly)
+        const occurrences = feedOccurrences(docs.map(doc => visibleEvent(doc, { authenticated: true, manager: false }, id)), zone)
+        return calendarFile(req, buildIcs(occurrences, { name: `${church.name || 'Church'} — ${audience}`, timeZone: zone, host: calendarHost,
+          pageUrl: eventPageUrl, refreshHours: 6 }), `church-${audience}-calendar.ics`, false)
+      } catch (error) { req.payload.logger.error({ err: error }, 'Private calendar feed failed'); return json(req, { error: 'Could not load the church calendar.' }, 500) }
+    } })),
   { path: '/community/calendar/subscribe', method: 'get', handler: async req => {
     try {
       const { id, access } = await context(req)
-      return json(req, feedLinks(Number(id), access.authenticated ? await feedVersion(req, Number(id)) : null))
+      return json(req, feedLinks(Number(id), access.authenticated ? await feedVersion(req, Number(id)) : null, { leaders: access.manager }))
     } catch (error) { req.payload.logger.error({ err: error }, 'Calendar links failed'); return json(req, { error: 'Could not load calendar links.' }, 500) }
   } },
   { path: '/community/calendar/subscribe/reset', method: 'post', handler: async req => {
@@ -160,7 +167,7 @@ export const calendarEndpoints: Endpoint[] = [
       if (!access.manager) return json(req, { error: 'Sign in as a church manager to change calendar settings.' }, access.authenticated ? 403 : 401)
       const result = await transactionDatabase(req).execute(sql`UPDATE "communities" SET "calendar_feed_version" = COALESCE("calendar_feed_version", 1) + 1
         WHERE "id" = ${Number(id)} RETURNING "calendar_feed_version" AS "version"`)
-      return json(req, feedLinks(Number(id), Number(result.rows?.[0]?.version)))
+      return json(req, feedLinks(Number(id), Number(result.rows?.[0]?.version), { leaders: true }))
     } catch (error) { req.payload.logger.error({ err: error }, 'Calendar link reset failed'); return json(req, { error: 'Could not reset the calendar link.' }, 500) }
   } },
   ...(['get', 'put'] as const).map(method => ({ path: '/community/calendar/settings', method, handler: async (req: PayloadRequest) => {

@@ -1077,6 +1077,13 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "Could not save calendar settings.": "Не удалось сохранить настройки календаря.",
   "Could not reset the calendar link.": "Не удалось создать новую ссылку.",
   "Choose a start date and time.": "Выберите дату и время начала.",
+  // Calendar: monthly weekday repeats and leaders-only events
+  "Leaders only": "Только руководители",
+  "Leaders’ calendar": "Календарь руководителей",
+  "Every event, including leaders-only events such as the pastoral council. Only for church leaders.": "Все события, включая события только для руководителей, например пасторский совет. Только для руководителей церкви.",
+  "Make new members’ and leaders’ calendar links? Calendars subscribed with the old links stop updating.": "Создать новые ссылки на календари для членов церкви и руководителей? Календари, подписанные по старым ссылкам, перестанут обновляться.",
+  "The fifth weekday is not in every month. Choose the last weekday instead.": "Пятый такой день недели бывает не в каждом месяце. Выберите «последний».",
+  "The first date is not the last such weekday of its month. Choose a date in the last week, or another pattern.": "Первая дата — не последний такой день недели в месяце. Выберите дату в последней неделе или другой вариант.",
 }
 
 export type WorkspaceTextVariables = Record<string, string | number>

@@ -23,3 +23,8 @@ export function timeZoneLabel(zone: unknown, locale?: string, at?: number): stri
 export function formatEventDate(value: string, zone?: string, locale?: string): string
 export function buildIcs(occurrences: Array<Record<string, any>>, options?: { name?: string; timeZone?: string; host?: string; pageUrl?: (event: Record<string, any>) => string; refreshHours?: number; now?: number }): string
 export function safeEventUrl(value: unknown): string
+export function weekdayOf(date: string): number
+export function weekOfMonth(date: string): number
+export function isLastWeekOfMonth(date: string): boolean
+export const MONTHLY_PATTERNS: readonly ['date', 'weekday', 'last-weekday']
+export function monthlyPatternChoices(startDate: string): Array<'date' | 'weekday' | 'last-weekday'>

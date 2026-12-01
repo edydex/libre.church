@@ -7,11 +7,11 @@ export const eventFields = z.object({
   title: z.string().trim().min(1).max(250), description: z.string().max(8000).optional(),
   startsAt: z.string().max(40), endsAt: z.string().max(40).nullable().optional(), timeZone: z.string().max(80),
   location: z.string().max(500).optional(), url: z.string().max(2000).url().regex(/^https:\/\//).or(z.literal('')).optional(),
-  visibility: z.enum(['inherit', 'public', 'members']).default('inherit'),
+  visibility: z.enum(['inherit', 'public', 'members', 'leaders']).default('inherit'),
 }).strict()
 export const createInput = z.object({ requestId: identity, source: identity, sourceId: identity, event: eventFields }).strict()
 export const updateInput = z.object({ requestId: identity, eventId: z.number().int().positive(), expectedVersion: z.string().regex(/^[1-9][0-9]{0,18}$/),
-  changes: eventFields.partial().omit({ visibility: true }).extend({ visibility: z.enum(['inherit', 'public', 'members']).optional() }).strict()
+  changes: eventFields.partial().omit({ visibility: true }).extend({ visibility: z.enum(['inherit', 'public', 'members', 'leaders']).optional() }).strict()
     .refine(value => Object.keys(value).length > 0, 'Provide a calendar change.') }).strict()
 export const readInput = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict()
 export function digest(value: unknown): string {
@@ -49,5 +49,6 @@ export function eventProjection(doc: any) {
     description: doc.description ?? '', startsAt: new Date(doc.startsAt).toISOString(), endsAt: doc.endsAt ? new Date(doc.endsAt).toISOString() : null,
     timeZone: doc.timeZone, location: doc.location ?? '', url: doc.url ?? '', visibility: doc.visibility,
     recurrence: doc.recurrence || 'none', repeatInterval: Number(doc.repeatInterval || 1), repeatUntil: doc.repeatUntil || null,
+    monthlyPattern: doc.monthlyPattern || 'date',
     cancelled: Boolean(doc.cancelled) }
 }

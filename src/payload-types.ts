@@ -581,10 +581,14 @@ export interface Event {
   location?: string | null;
   description?: string | null;
   /**
-   * For a recurring event, this applies to the entire series.
+   * For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.
    */
-  visibility: 'inherit' | 'public' | 'members';
+  visibility: 'inherit' | 'public' | 'members' | 'leaders';
   recurrence?: ('none' | 'weekly' | 'monthly') | null;
+  /**
+   * Worked out from the first date.
+   */
+  monthlyPattern?: ('date' | 'weekday' | 'last-weekday') | null;
   repeatInterval?: number | null;
   repeatUntil?: string | null;
   /**
@@ -2620,6 +2624,7 @@ export interface EventsSelect<T extends boolean = true> {
   description?: T;
   visibility?: T;
   recurrence?: T;
+  monthlyPattern?: T;
   repeatInterval?: T;
   repeatUntil?: T;
   exceptions?:

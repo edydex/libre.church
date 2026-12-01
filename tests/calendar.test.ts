@@ -110,3 +110,28 @@ test('the members calendar link cannot be guessed and a new version replaces it'
   assert.equal(memberFeedTokenMatches(`${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`, 1, 1), false)
   assert.equal(memberFeedTokenMatches('short', 1, 1), false)
 })
+
+test('monthly repeats can follow a weekday: the first Friday or the last Monday of each month', async () => {
+  const { monthlyPatternChoices } = await import('../packages/calendar-core/index.js')
+  const { monthlyRepeatLabel } = await import('../src/components/calendarDefaults.ts')
+  const youth = { id: 9, title: 'Collective youth service', timeZone: zone, recurrence: 'monthly', repeatInterval: 1, monthlyPattern: 'weekday',
+    startsAt: localToInstant('2026-12-04T19:00', zone) }
+  const fridays = [...eventOccurrences(youth, '2026-12-01', '2027-01-31'), ...eventOccurrences(youth, '2027-02-01', '2027-03-31')]
+  assert.deepEqual(fridays.map(item => item.date), ['2026-12-04', '2027-01-01', '2027-02-05', '2027-03-05'])
+  assert.ok(fridays.every(item => localDateTime(item.startsAt, zone).endsWith('T19:00')))
+  const council = { ...youth, monthlyPattern: 'last-weekday', startsAt: localToInstant('2026-11-30T19:00', zone) }
+  assert.deepEqual(eventOccurrences(council, '2026-11-01', '2027-01-02').map(item => item.date), ['2026-11-30', '2026-12-28'])
+  assert.deepEqual(eventOccurrences({ ...youth, monthlyPattern: undefined }, '2026-12-01', '2027-01-31').map(item => item.date), ['2026-12-04', '2027-01-04'],
+    'events saved before this keep the same date each month')
+  assert.deepEqual(eventOccurrences({ ...youth, repeatInterval: 2 }, '2026-12-01', '2027-01-31').map(item => item.date), ['2026-12-04'])
+  assert.deepEqual(monthlyPatternChoices('2026-12-04'), ['date', 'weekday'])
+  assert.deepEqual(monthlyPatternChoices('2026-11-30'), ['date', 'last-weekday'], 'a fifth Monday can only repeat as the last')
+  assert.deepEqual(monthlyPatternChoices('2026-12-28'), ['date', 'weekday', 'last-weekday'])
+  assert.equal(monthlyRepeatLabel('weekday', '2026-12-04', 'en'), 'Every month on the first Friday')
+  assert.equal(monthlyRepeatLabel('last-weekday', '2026-11-30', 'en'), 'Every month on the last Monday')
+  assert.equal(monthlyRepeatLabel('date', '2026-12-04', 'en'), 'Every month on day 4')
+  assert.equal(monthlyRepeatLabel('weekday', '2026-12-04', 'ru'), 'Каждый месяц в первую пятницу')
+  assert.equal(monthlyRepeatLabel('last-weekday', '2026-11-30', 'ru'), 'Каждый месяц в последний понедельник')
+  assert.equal(monthlyRepeatLabel('weekday', '2026-12-06', 'ru'), 'Каждый месяц в первое воскресенье')
+  assert.equal(monthlyRepeatLabel('date', '2026-12-04', 'ru'), 'Каждый месяц 4-го числа')
+})

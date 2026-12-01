@@ -150,3 +150,20 @@ export const churchPeopleEditorField: FieldAccess = async ({ req, doc, data, sib
   if (!communityId) return communityIds.length > 0
   return communityIds.map(String).includes(communityId)
 }
+
+/**
+ * Church events: owners, administrators and leaders see every event of their
+ * church; other members see everything except "Leaders only" events.
+ */
+export const readChurchEvents: Access = async ({ req }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  if (!req.user) return false
+  const [all, managed] = await Promise.all([membershipCommunityIds(req), membershipCommunityIds(req, ['owner', 'admin', 'leader'])])
+  if (!all.length) return false
+  const managedIds = managed.map(String)
+  const memberOnly = all.filter(id => !managedIds.includes(String(id)))
+  const clauses: Where[] = []
+  if (managed.length) clauses.push({ community: { in: managed } })
+  if (memberOnly.length) clauses.push({ and: [{ community: { in: memberOnly } }, { visibility: { not_equals: 'leaders' } }] })
+  return clauses.length === 1 ? clauses[0] : { or: clauses }
+}
