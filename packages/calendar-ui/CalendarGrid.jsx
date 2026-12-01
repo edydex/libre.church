@@ -20,11 +20,15 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
   const [showRecurring, setShowRecurring] = useState(defaultRecurring)
   const visible = events.filter(event => event.recurring ? showRecurring : showEvents)
   const weeks = calendarWeeks(month, visible, timeZone)
-  const heading = new Date(`${month}-15T12:00:00Z`).toLocaleDateString(locale || 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const monthName = value => new Date(`${value}-15T12:00:00Z`).toLocaleDateString(locale || 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const heading = monthName(month)
+  // Every month of the year sits invisibly in the same spot, so the heading is as wide as the longest
+  // name in this language and the arrows never move while paging.
+  const sizes = Array.from({ length: 12 }, (_, index) => monthName(`${month.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`))
   return <section className="church-calendar" aria-label="Church calendar" aria-busy={busy}>
     <div className="church-calendar__toolbar">
       <button type="button" aria-label={text.previousMonth} onClick={() => onMonthChange(shiftMonth(month, -1))}>‹</button>
-      <h3 aria-live="polite">{heading}</h3>
+      <h3 aria-live="polite"><span className="church-calendar__month-name">{heading}</span>{sizes.map((name, index) => <span key={index} className="church-calendar__month-size" aria-hidden="true">{name}</span>)}</h3>
       <button type="button" aria-label={text.nextMonth} onClick={() => onMonthChange(shiftMonth(month, 1))}>›</button>
       <button type="button" className="church-calendar__today" onClick={() => onMonthChange(localDate(Date.now(), timeZone).slice(0, 7))}>{text.today}</button>
     </div>

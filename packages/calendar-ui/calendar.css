@@ -3,8 +3,11 @@
 .church-calendar button,.church-calendar a { font: inherit; color: inherit; cursor: pointer; }
 .church-calendar button:focus-visible,.church-calendar a:focus-visible { outline: 3px solid var(--cal-accent); outline-offset: -2px; }
 .church-calendar__toolbar { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
-/* The month name keeps a steady width so ‹ and › stay put while paging; Today sits at the far end. */
-.church-calendar__toolbar h3 { min-width: 9em; margin: 0; font-size: 1.15rem; text-align: center; white-space: nowrap; }
+/* The heading stacks all twelve month names in one cell, so it is as wide as the longest one in the
+   current language and ‹ › stay put while paging. Same-width digits keep the year from nudging it. */
+.church-calendar__toolbar h3 { display: inline-grid; justify-items: center; margin: 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.church-calendar__toolbar h3 > span { grid-area: 1 / 1; }
+.church-calendar__month-size { visibility: hidden; }
 .church-calendar__today { margin-left: auto; }
 .church-calendar__toolbar button { min-width: 2.75rem; min-height: 2.75rem; border: 1px solid var(--cal-line); border-radius: .5rem; background: transparent; padding: .4rem .6rem; }
 /* Baseline alignment keeps the small timezone on the same text line as the filter words. */
