@@ -222,3 +222,39 @@ button, input, select, textarea { font: inherit; }
 .calendar-subscribe h2 { margin: 0 0 8px; font: 500 28px/1.2 Georgia, serif; }
 .calendar-subscribe p { color: var(--muted); line-height: 1.6; }
 .calendar-subscribe__note { margin-bottom: 0; font-size: 14px; }
+
+/* Home groups */
+.home-groups { display: grid; gap: 24px; }
+.home-groups .serving-page__languages { justify-self: end; }
+.home-groups__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; }
+.home-groups__card { display: grid; gap: 10px; align-content: start; padding: 22px; border: 1px solid var(--line); border-left: 6px solid #b9bdb7; border-radius: 16px; background: var(--surface); }
+.home-groups__card--meeting { border-left-color: #2f8a57; }
+.home-groups__card--not-meeting { border-left-color: #c2412d; }
+.home-groups__card header .eyebrow { margin: 0 0 4px; }
+.home-groups__card h2 { margin: 0; font: 500 26px/1.2 Georgia, serif; }
+.home-groups__card p { margin: 0; line-height: 1.5; }
+.home-groups__leaders { color: var(--muted); }
+.home-groups__status { font-weight: 700; }
+.home-groups__card--meeting .home-groups__status { color: #1f6b42; }
+.home-groups__card--not-meeting .home-groups__status { color: #a3321f; text-decoration: underline; text-decoration-color: #c2412d66; }
+.home-groups__card--unknown .home-groups__status { color: var(--muted); font-weight: 600; }
+.home-groups__note { font-weight: 500; color: var(--ink); }
+.home-groups__card .button { justify-self: start; cursor: pointer; font: inherit; font-weight: 750; background: transparent; }
+.home-groups__card .button--primary { background: var(--green); }
+.home-groups__visit { display: grid; gap: 10px; }
+.home-groups__visit label { display: grid; gap: 5px; font-size: 14px; font-weight: 700; }
+.home-groups__visit input, .home-groups__visit textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-weight: 400; }
+.home-groups__visit small { color: var(--muted); }
+.home-groups__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.home-groups__error { color: #a3321f; font-weight: 600; }
+.home-groups__sent { padding: 12px 14px; border-radius: 10px; background: var(--green-soft); color: var(--green-dark); font-weight: 600; }
+.serving-page__group ul { gap: 10px; }
+.serving-page__group-week { display: grid !important; gap: 8px; padding: 12px 0 !important; border-left: 4px solid #b9bdb7; padding-left: 12px !important; }
+.serving-page__group-week--meeting { border-left-color: #2f8a57; }
+.serving-page__group-week--not-meeting { border-left-color: #c2412d; }
+.serving-page__group-week .button { cursor: pointer; font: inherit; font-weight: 700; background: transparent; min-height: 40px; }
+.serving-page__group-week .button--primary { background: var(--green); color: #fff; }
+.serving-page__group-week .button--stop { background: #c2412d; border-color: #c2412d; color: #fff; }
+.serving-page__group-note { display: flex; gap: 10px; align-items: center; }
+.serving-page__group-note input { flex: 1; }
+.serving-page__group small { color: var(--muted); }

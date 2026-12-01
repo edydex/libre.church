@@ -2292,3 +2292,28 @@ body:has(.heritage-planner-frame) .template-default__nav-toggler-wrapper,
 .heritage-event-time__clear { padding: .3rem .6rem; border: 0; background: none; color: var(--theme-elevation-700); text-decoration: underline; cursor: pointer; font: inherit; }
 .heritage-event-time__problem { margin: .4rem 0 0; color: var(--theme-error-500); }
 .heritage-time-zone select, .field-type select#field-defaultReminderMinutes { width: 100%; min-height: 2.5rem; padding: .4rem .6rem; border: 1px solid var(--theme-elevation-250); border-radius: var(--style-radius-s, 4px); background: var(--theme-input-bg, var(--theme-bg)); color: var(--theme-text); font: inherit; }
+
+/* Home groups on the People page */
+.heritage-home-groups__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.heritage-home-groups__heading p { margin: 0; max-width: 60ch; color: var(--theme-elevation-700); }
+.heritage-home-groups__message { padding: .7rem 1rem; border-left: 3px solid var(--theme-success-500); background: var(--theme-elevation-50); }
+.heritage-home-groups__message--error { border-left-color: var(--theme-error-500); }
+.heritage-home-groups__card { display: grid; gap: .6rem; align-content: start; }
+.heritage-home-groups__card > header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.heritage-home-groups__card > header small { color: var(--theme-elevation-600); text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; }
+.heritage-home-groups__card > header h2 { margin: .2rem 0 0 !important; }
+.heritage-home-groups__flags { color: var(--theme-warning-750, var(--theme-elevation-700)) !important; font-size: .85rem; }
+.heritage-home-groups__leaders, .heritage-home-groups__weeks { display: grid; gap: .45rem; margin: 0 !important; padding: 0 !important; list-style: none; }
+.heritage-home-groups__leaders li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.heritage-home-groups__leaders li > span { display: grid; }
+.heritage-home-groups__leaders button, .heritage-home-groups__note button { min-height: 2rem; padding: .2rem .6rem; border: 1px solid var(--theme-elevation-200); border-radius: .35rem; background: var(--theme-bg); color: var(--theme-text); font: inherit; font-size: .85rem; cursor: pointer; white-space: nowrap; }
+.heritage-home-groups__week { padding: .45rem .6rem; border-radius: .4rem; background: var(--theme-elevation-50); border-left: 4px solid var(--theme-elevation-300); }
+.heritage-home-groups__week--meeting { border-left-color: #2f8a57; }
+.heritage-home-groups__week--not-meeting { border-left-color: #c2412d; }
+.heritage-home-groups__week-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; }
+.heritage-home-groups__week--not-meeting .heritage-home-groups__week-line > span:nth-child(2) { color: #c2412d; text-decoration: underline; }
+.heritage-home-groups__week--meeting .heritage-home-groups__week-line > span:nth-child(2) { color: #2f8a57; font-weight: 600; }
+.heritage-home-groups__week .heritage-serving__controls button[aria-pressed="true"] { border-color: var(--theme-text); font-weight: 700; }
+.heritage-home-groups__note { display: flex; gap: .5rem; margin-top: .4rem; }
+.heritage-home-groups__note input { flex: 1; min-width: 0; min-height: 2rem; padding: .25rem .5rem; border: 1px solid var(--theme-elevation-250); border-radius: .35rem; background: var(--theme-input-bg, var(--theme-bg)); color: var(--theme-text); font: inherit; font-size: .9rem; }
+@media (max-width: 700px) { .heritage-home-groups__heading { flex-direction: column; } }

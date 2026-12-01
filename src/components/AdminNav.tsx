@@ -18,7 +18,7 @@ export default function AdminNav() {
   const className = ['nav', 'heritage-admin-nav', navOpen && 'nav--nav-open',
     hydrated && 'nav--nav-hydrated', shouldAnimate && 'nav--nav-animate'].filter(Boolean).join(' ')
   const related: Record<string, string[]> = {
-    '/admin/people': ['/admin/collections/users', '/admin/collections/memberships', '/admin/collections/community-invites', '/admin/collections/people', '/admin/collections/households'],
+    '/admin/people': ['/admin/collections/users', '/admin/collections/memberships', '/admin/collections/community-invites', '/admin/collections/people', '/admin/collections/households', '/admin/collections/home-groups'],
     '/admin/serving': ['/admin/collections/teams', '/admin/collections/serving-assignments', '/admin/collections/serving-blockouts'],
   }
   const link = (href: string, label: string) => <Link key={href} href={href}

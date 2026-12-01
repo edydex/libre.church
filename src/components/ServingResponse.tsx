@@ -4,12 +4,16 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { formatServiceDay, formatServiceTime } from '../lib/serving'
 import { usePublicLanguage } from './eventRegistrationText'
 import { servingServerMessage, servingText } from './servingText'
+import { homeGroupText, meetingDay } from './homeGroupText'
 
 type Assignment = {
   id: number; date: string; startsAt: string | null; timeZone: string; title: string; location: string | null; cancelled: boolean
   team: string; position: string; status: 'pending' | 'accepted' | 'declined'; note: string | null
 }
-type Summary = { churchName: string; name: string; assignments: Assignment[]; away: Array<{ id: number; startDate: string; endDate: string; reason: string | null }> }
+type LedGroup = { id: number; name: string; weekday: string
+  dates: Array<{ date: string; status: 'meeting' | 'not-meeting' | 'unknown'; note: string | null }> }
+type Summary = { churchName: string; name: string; assignments: Assignment[]; away: Array<{ id: number; startDate: string; endDate: string; reason: string | null }>
+  groups?: LedGroup[] }
 
 async function call(path: string, body: Record<string, unknown>) {
   const response = await fetch(`/api/community/serving/${path}`, { method: 'POST', credentials: 'omit', cache: 'no-store',
@@ -86,12 +90,14 @@ export default function ServingResponse() {
         {servingText(code).languageName}</button>)}
     </div>
     <p className="eyebrow">{summary?.churchName || ''}</p>
-    <h1>{text.title}</h1>
+    <h1>{summary && !summary.assignments.length && summary.groups?.length ? homeGroupText(language).yourGroup : text.title}</h1>
     {!summary && !error && <p role="status">{text.loading}</p>}
     {error && <p role="alert" className="serving-page__error">{servingServerMessage(error, language)}</p>}
     {summary && <>
-      <p className="serving-page__intro">{text.hello(summary.name)} {text.intro(summary.churchName)}</p>
-      {groups.length === 0 && <p className="serving-page__empty">{text.none}</p>}
+      <p className="serving-page__intro">{text.hello(summary.name)} {summary.assignments.length || !summary.groups?.length ? text.intro(summary.churchName) : ''}</p>
+      {(summary.groups || []).map(group => <HomeGroupWeeks key={group.id} group={group} language={language} busy={busy}
+        save={(date, status, note) => send('group-week', { groupId: group.id, date, status, note })} />)}
+      {groups.length === 0 && !summary.groups?.length && <p className="serving-page__empty">{text.none}</p>}
       {groups.map(({ key, items }) => <article key={key} className="serving-page__service">
         <header>
           <h2>{items[0].title}</h2>
@@ -152,5 +158,39 @@ export default function ServingResponse() {
       </section>
       <p className="serving-page__privacy">{text.privacy}</p>
     </>}
+  </section>
+}
+
+/** A leader's "Do we meet this week?" answers for their home group, with an optional public note. */
+function HomeGroupWeeks({ group, language, busy, save }: { group: LedGroup; language: string; busy: boolean
+  save: (date: string, status: 'meeting' | 'not-meeting' | null, note: string) => Promise<boolean> }) {
+  const text = homeGroupText(language)
+  const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(group.dates.map(row => [row.date, row.note || ''])))
+  return <section className="serving-page__away serving-page__group">
+    <h2>{text.yourGroup}: {group.name}</h2>
+    <p>{text.yourGroupIntro}</p>
+    <ul>
+      {group.dates.map(row => {
+        const note = notes[row.date] ?? ''
+        const noteChanged = note !== (row.note || '')
+        return <li key={row.date} className={`serving-page__group-week serving-page__group-week--${row.status}`}>
+          <strong>{meetingDay(row.date, language)}</strong>
+          <div className="serving-page__actions">
+            <button type="button" className={`button${row.status === 'meeting' ? ' button--primary' : ''}`} aria-pressed={row.status === 'meeting'} disabled={busy}
+              onClick={() => void save(row.date, 'meeting', note)}>✓ {text.yes}</button>
+            <button type="button" className={`button${row.status === 'not-meeting' ? ' button--stop' : ''}`} aria-pressed={row.status === 'not-meeting'} disabled={busy}
+              onClick={() => void save(row.date, 'not-meeting', note)}>✕ {text.no}</button>
+            {row.status !== 'unknown' && <button type="button" className="serving-page__change" disabled={busy} onClick={() => void save(row.date, null, '')}>{text.clear}</button>}
+          </div>
+          {row.status !== 'unknown' && <div className="serving-page__group-note">
+            <input maxLength={140} value={note} placeholder={text.notePlaceholder} aria-label={text.notePlaceholder}
+              onChange={event => setNotes(current => ({ ...current, [row.date]: event.target.value }))} />
+            <button type="button" className="serving-page__change" disabled={busy || !noteChanged} onClick={() => void save(row.date, row.status as 'meeting' | 'not-meeting', note)}>
+              {noteChanged ? text.save : text.saved}</button>
+          </div>}
+        </li>
+      })}
+    </ul>
+    <small>{text.notePublic}</small>
   </section>
 }

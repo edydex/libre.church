@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { buildPeopleDirectory } from '@/lib/peopleDirectory'
 import type { HouseholdRecord, PersonRecord } from '@/lib/peopleProfiles'
+import type { GroupWeekRecord, HomeGroupRecord } from '@/lib/homeGroups'
+import { canonicalTimeZone, localDate } from '../../packages/calendar-core/index.js'
 import PeopleDirectory from './PeopleDirectory'
 
 async function readPages<T>(req: PayloadRequest, collection: CollectionSlug, select: SelectType, community?: number | null) {
@@ -34,11 +36,19 @@ export default async function People(props: AdminViewServerProps) {
   const canView = systemAdmin || ['owner', 'admin', 'leader'].includes(String(role))
   const canEdit = systemAdmin || ['owner', 'admin'].includes(String(role))
   const requested = (await props.searchParams)?.tab
-  const tab = requested === 'households' || requested === 'accounts' ? requested : 'people'
+  const tab = requested === 'households' || requested === 'accounts' || requested === 'groups' ? requested : 'people'
   // Access rules still apply to every read below: leaders never receive private notes.
   const [people, households] = canView && community ? await Promise.all([
     readPages<PersonRecord>(req, 'people', PERSON_FIELDS, community),
     readPages<HouseholdRecord>(req, 'households', HOUSEHOLD_FIELDS, community),
+  ]) : [[], []]
+  // Home groups and their answers from today on; leaders and administrators manage them.
+  const church = community ? await req.payload.findByID({ collection: 'communities', id: community, depth: 0, overrideAccess: true, req }) : null
+  const today = localDate(new Date(), canonicalTimeZone(church?.timeZone) || 'UTC')
+  const [homeGroups, groupWeeks] = canView && community ? await Promise.all([
+    readPages<HomeGroupRecord>(req, 'home-groups', { name: true, weekday: true, audience: true, description: true, leaders: true, showOnWebsite: true, active: true }, community),
+    readPages<GroupWeekRecord>(req, 'home-group-weeks', { group: true, date: true, status: true, note: true }, community)
+      .then(rows => rows.filter(row => row.date >= today)),
   ]) : [[], []]
   const accounts = systemAdmin ? await Promise.all([
     readPages<Parameters<typeof buildPeopleDirectory>[0][number]>(req, 'users', { email: true, displayName: true, systemRole: true, preferredLanguage: true }),
@@ -50,6 +60,7 @@ export default async function People(props: AdminViewServerProps) {
     searchParams={props.searchParams} user={req.user} viewActions={props.viewActions}
     viewType="people" visibleEntities={initPageResult.visibleEntities}>
     <PeopleDirectory people={people} households={households} accounts={accounts} canView={canView} canEdit={canEdit}
-      systemAdmin={systemAdmin} churchConfigured={community != null} initialTab={tab === 'accounts' && !systemAdmin ? 'people' : tab} />
+      systemAdmin={systemAdmin} churchConfigured={community != null} initialTab={tab === 'accounts' && !systemAdmin ? 'people' : tab}
+      homeGroups={{ groups: homeGroups, weeks: groupWeeks, today }} />
   </DefaultTemplate>
 }

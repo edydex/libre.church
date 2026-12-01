@@ -33,6 +33,9 @@ import { EventRsvps } from '@/collections/EventRsvps'
 import { EventRegistrations } from '@/collections/EventRegistrations'
 import { Households } from '@/collections/Households'
 import { Teams } from '@/collections/Teams'
+import { HomeGroups } from '@/collections/HomeGroups'
+import { HomeGroupWeeks } from '@/collections/HomeGroupWeeks'
+import { homeGroupEndpoints } from '@/endpoints/homeGroups'
 import { ServingAssignments } from '@/collections/ServingAssignments'
 import { ServingBlockouts } from '@/collections/ServingBlockouts'
 import { servingEndpoints } from '@/endpoints/serving'
@@ -219,6 +222,8 @@ export default buildConfig({
     Teams,
     ServingAssignments,
     ServingBlockouts,
+    HomeGroups,
+    HomeGroupWeeks,
     CommunityInvites,
     Media,
     ReadingPlans,
@@ -276,6 +281,7 @@ export default buildConfig({
     ...calendarEndpoints,
     ...eventRegistrationEndpoints,
     ...servingEndpoints,
+    ...homeGroupEndpoints,
     ...calendarMcpEndpoints,
     ...sermonPresentationEndpoints,
     ...serviceHistoryEndpoints,

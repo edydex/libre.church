@@ -80,6 +80,8 @@ export interface Config {
     teams: Team;
     'serving-assignments': ServingAssignment;
     'serving-blockouts': ServingBlockout;
+    'home-groups': HomeGroup;
+    'home-group-weeks': HomeGroupWeek;
     'community-invites': CommunityInvite;
     media: Media;
     'reading-plans': ReadingPlan;
@@ -132,6 +134,8 @@ export interface Config {
     teams: TeamsSelect<false> | TeamsSelect<true>;
     'serving-assignments': ServingAssignmentsSelect<false> | ServingAssignmentsSelect<true>;
     'serving-blockouts': ServingBlockoutsSelect<false> | ServingBlockoutsSelect<true>;
+    'home-groups': HomeGroupsSelect<false> | HomeGroupsSelect<true>;
+    'home-group-weeks': HomeGroupWeeksSelect<false> | HomeGroupWeeksSelect<true>;
     'community-invites': CommunityInvitesSelect<false> | CommunityInvitesSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     'reading-plans': ReadingPlansSelect<false> | ReadingPlansSelect<true>;
@@ -639,6 +643,45 @@ export interface ServingBlockout {
   startDate: string;
   endDate: string;
   reason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Each week the leaders say whether the group meets, with an optional note such as “Pavel’s house, 7pm”. Phone numbers and addresses are never shown on the website.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "home-groups".
+ */
+export interface HomeGroup {
+  id: number;
+  community: number | Community;
+  /**
+   * Shown on the website, for example Tacoma or Federal Way.
+   */
+  name: string;
+  weekday: 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday';
+  audience: 'all' | 'young-adults' | 'teens';
+  /**
+   * Visit requests from the website are emailed to the leaders. Each leader answers “meeting this week?” from their private link.
+   */
+  leaders: (number | Person)[];
+  description?: string | null;
+  showOnWebsite?: boolean | null;
+  active?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "home-group-weeks".
+ */
+export interface HomeGroupWeek {
+  id: number;
+  community: number | Community;
+  group: number | HomeGroup;
+  date: string;
+  status: 'meeting' | 'not-meeting';
+  note?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1696,6 +1739,14 @@ export interface PayloadLockedDocument {
         value: number | ServingBlockout;
       } | null)
     | ({
+        relationTo: 'home-groups';
+        value: number | HomeGroup;
+      } | null)
+    | ({
+        relationTo: 'home-group-weeks';
+        value: number | HomeGroupWeek;
+      } | null)
+    | ({
         relationTo: 'community-invites';
         value: number | CommunityInvite;
       } | null)
@@ -2093,6 +2144,35 @@ export interface ServingBlockoutsSelect<T extends boolean = true> {
   startDate?: T;
   endDate?: T;
   reason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "home-groups_select".
+ */
+export interface HomeGroupsSelect<T extends boolean = true> {
+  community?: T;
+  name?: T;
+  weekday?: T;
+  audience?: T;
+  leaders?: T;
+  description?: T;
+  showOnWebsite?: T;
+  active?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "home-group-weeks_select".
+ */
+export interface HomeGroupWeeksSelect<T extends boolean = true> {
+  community?: T;
+  group?: T;
+  date?: T;
+  status?: T;
+  note?: T;
   updatedAt?: T;
   createdAt?: T;
 }

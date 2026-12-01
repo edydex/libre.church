@@ -12,6 +12,8 @@ import { sendServingEmail, servingDeclineContent, servingEmailEnabled, servingRe
 import { SERVING_SYSTEM_WRITE } from '@/lib/servingHooks'
 import { parseServingLinkToken, servingLinkUrl } from '@/lib/servingLinks'
 import { transactionDatabase } from '@/lib/syncDatabase'
+import { findGroup, groupsLedBy, saveGroupWeek } from '@/lib/homeGroupStore'
+import { leaderIds, MEETING_STATUSES, upcomingMeetingDates, WEEKS_AHEAD, type MeetingStatus } from '@/lib/homeGroups'
 import { canonicalTimeZone, localDate } from '../../packages/calendar-core/index.js'
 
 const HOUR = 60 * 60 * 1000
@@ -113,7 +115,7 @@ function today(church: Church) {
 }
 
 /** Everything the volunteer page shows: upcoming dates (with answers) and away dates. */
-async function volunteerSummary(req: PayloadRequest, church: Church, person: Person) {
+async function volunteerSummary(req: PayloadRequest, church: Church, person: Person, communityId: number) {
   const from = today(church)
   const rows = await findAll<AssignmentRecord>(req, 'serving-assignments',
     { and: [{ person: { equals: person.id } }, { date: { greater_than_equal: from } }] }, ['date', 'id'])
@@ -138,6 +140,8 @@ async function volunteerSummary(req: PayloadRequest, church: Church, person: Per
         team: teamById.get(refId(row.team) ?? 0) || '', position: row.position, status: row.status, note: row.note || null }
     }),
     away: away.map(row => ({ id: row.id, startDate: row.startDate, endDate: row.endDate, reason: row.reason || null })),
+    // Home groups this person leads: "meeting this week?" for the next few meetings.
+    groups: await groupsLedBy(req, communityId, person.id, from),
   }
 }
 
@@ -169,7 +173,7 @@ const volunteer = (path: string, handler: (req: PayloadRequest, body: Record<str
       const body = await readBody(req)
       const link = await openLink(req, body.token)
       await handler(req, body, link)
-      return json(req, await volunteerSummary(req, link.church, link.person))
+      return json(req, await volunteerSummary(req, link.church, link.person, link.communityId))
     } catch (error) { return failure(req, error, `Serving ${path} failed`) }
   },
 })
@@ -200,6 +204,15 @@ export const servingEndpoints: Endpoint[] = [
     await req.payload.create({ collection: 'serving-blockouts', overrideAccess: true, req, context: system, depth: 0,
       data: { community: communityId, person: person.id, startDate: String(body.startDate || ''),
         endDate: String(body.endDate || body.startDate || ''), reason: cleanNote(body.reason) } })
+  }),
+
+  volunteer('group-week', async (req, body, { church, communityId, person }) => {
+    const group = await findGroup(req, communityId, body.groupId)
+    if (!group || !leaderIds(group).includes(person.id)) throw new ServingError('You are not a leader of this group.', 404)
+    const date = String(body.date || '')
+    if (!upcomingMeetingDates(group.weekday, today(church), WEEKS_AHEAD).includes(date)) throw new ServingError('Choose one of the next meeting days.')
+    const status = MEETING_STATUSES.includes(body.status as MeetingStatus) ? body.status as MeetingStatus : null
+    await saveGroupWeek(req, communityId, group.id, date, status, body.note)
   }),
 
   volunteer('away/remove', async (req, body, { person }) => {

@@ -9,13 +9,14 @@ import {
   peopleCsv, personSearchText, type DirectoryPerson, type HouseholdRecord, type PersonRecord, type PersonStatus,
 } from '../lib/peopleProfiles'
 import PeopleClient from './PeopleClient'
+import HomeGroupsPanel, { type HomeGroupsData } from './HomeGroupsPanel'
 import { useWorkspaceText } from './useWorkspaceText'
 
-type Tab = 'people' | 'households' | 'accounts'
+type Tab = 'people' | 'households' | 'groups' | 'accounts'
 
-export default function PeopleDirectory({ people, households, accounts, canView, canEdit, systemAdmin, churchConfigured, initialTab = 'people' }: {
+export default function PeopleDirectory({ people, households, accounts, canView, canEdit, systemAdmin, churchConfigured, initialTab = 'people', homeGroups }: {
   people: PersonRecord[]; households: HouseholdRecord[]; accounts: PersonDirectoryRow[]
-  canView: boolean; canEdit: boolean; systemAdmin: boolean; churchConfigured: boolean; initialTab?: Tab
+  canView: boolean; canEdit: boolean; systemAdmin: boolean; churchConfigured: boolean; initialTab?: Tab; homeGroups?: HomeGroupsData
 }) {
   const t = useWorkspaceText()
   const [tab, setTab] = useState<Tab>(initialTab)
@@ -61,7 +62,7 @@ export default function PeopleDirectory({ people, households, accounts, canView,
     return `${formatDateOnly(person.birthDate, t.language, false)}${age != null ? ` (${age})` : ''}`
   }
 
-  const tabs: Array<[Tab, string]> = [['people', t('People')], ['households', t('Households')],
+  const tabs: Array<[Tab, string]> = [['people', t('People')], ['households', t('Households')], ['groups', t('Home groups')],
     ...(systemAdmin ? [['accounts', t('Accounts & invitations')] as [Tab, string]] : [])]
 
   return <section className="heritage-people heritage-directory">
@@ -84,7 +85,7 @@ export default function PeopleDirectory({ people, households, accounts, canView,
         onClick={() => choose(value)}>{label}</button>)}
     </div>
 
-    {tab !== 'accounts' && <div className="heritage-people__filters">
+    {tab !== 'accounts' && tab !== 'groups' && <div className="heritage-people__filters">
       <label>{t('Search')}<input type="search" value={search} onChange={event => setSearch(event.target.value)}
         placeholder={t('Name, email, phone or household')} /></label>
       {tab === 'people' && <>
@@ -136,6 +137,7 @@ export default function PeopleDirectory({ people, households, accounts, canView,
       {directory.households.length > 0 && !shownHouseholds.length && <p>{t('No households match your search.')}</p>}
     </>}
 
+    {tab === 'groups' && <HomeGroupsPanel data={homeGroups || { groups: [], weeks: [], today: '' }} people={people} />}
     {tab === 'accounts' && systemAdmin && <PeopleClient rows={accounts} permitted churchConfigured={churchConfigured} />}
   </section>
 }

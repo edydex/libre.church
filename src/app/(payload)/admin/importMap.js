@@ -9,6 +9,7 @@ import { default as default_9066fc2371bec689dec36cda9515d848 } from '@/component
 import { TeamsListRedirect as TeamsListRedirect_6df26f71acad9ac40231ac494a738d38 } from '@/components/ServingListRedirect'
 import { default as default_6df26f71acad9ac40231ac494a738d38 } from '@/components/ServingListRedirect'
 import { AwayListRedirect as AwayListRedirect_6df26f71acad9ac40231ac494a738d38 } from '@/components/ServingListRedirect'
+import { default as default_de13d0a5f21a2235df332d271b2df1ad } from '@/components/HomeGroupsListRedirect'
 import { default as default_87ed5457306afb97c77d231d110fb89d } from '@/components/InvitationGuide'
 import { default as default_145c1c3129d7134cb5a8d152b65cb7d4 } from '@/components/SongPublicationCell'
 import { default as default_25b9636a1e769af9196ea72af4ecbc87 } from '@/components/SongPublicationField'
@@ -78,6 +79,7 @@ export const importMap = {
   "@/components/ServingListRedirect#TeamsListRedirect": TeamsListRedirect_6df26f71acad9ac40231ac494a738d38,
   "@/components/ServingListRedirect#default": default_6df26f71acad9ac40231ac494a738d38,
   "@/components/ServingListRedirect#AwayListRedirect": AwayListRedirect_6df26f71acad9ac40231ac494a738d38,
+  "@/components/HomeGroupsListRedirect#default": default_de13d0a5f21a2235df332d271b2df1ad,
   "@/components/InvitationGuide#default": default_87ed5457306afb97c77d231d110fb89d,
   "@/components/SongPublicationCell#default": default_145c1c3129d7134cb5a8d152b65cb7d4,
   "@/components/SongPublicationField#default": default_25b9636a1e769af9196ea72af4ecbc87,
