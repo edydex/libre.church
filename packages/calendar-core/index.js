@@ -160,11 +160,27 @@ export function eventOccurrences(event, from, to, options = {}) {
     } catch { continue }
     if (localDate(endsAt ? Date.parse(endsAt) - 1 : startsAt, zone) < from) continue
     const occurrence = { ...base, startsAt, endsAt, timeZone: zone, date, instanceId: `${event.id}:${startsAt}`, recurring: recurrence !== 'none' }
+    // A different place on one date replaces the series' address too: the place typed for that date is what maps should find.
     if (change) Object.assign(occurrence, { title: change.title || event.title, location: change.location || event.location,
-      note: change.note || null, changed: true, cancelled: Boolean(change.cancelled) })
+      ...(change.location ? { address: null } : {}), note: change.note || null, changed: true, cancelled: Boolean(change.cancelled) })
     result.push(occurrence)
   }
   return result
+}
+const clean = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+/** The text to copy or look up on a map: the street address when there is one, otherwise the place's name. */
+export function eventAddress(event) { return clean(event?.address) || clean(event?.location) }
+/** "Word of Truth Bible Church, 22975 24th Ave S" for calendar apps, without repeating a name the address already contains. */
+export function eventPlaceText(event) {
+  const name = clean(event?.location), address = clean(event?.address)
+  if (!address) return name
+  if (!name || address.toLowerCase().includes(name.toLowerCase())) return address
+  return `${name}, ${address}`
+}
+/** Links that open a place in Google Maps or Apple Maps (the apps on phones, the websites elsewhere). */
+export function mapLinks(place) {
+  const query = encodeURIComponent(clean(place))
+  return { google: `https://www.google.com/maps/search/?api=1&query=${query}`, apple: `https://maps.apple.com/?q=${query}` }
 }
 export function safeEventUrl(value) {
   try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '' } catch { return '' }
@@ -236,7 +252,8 @@ export function buildIcs(occurrences, { name = '', timeZone = 'UTC', host = 'her
     }
     lines.push(`SUMMARY:${ICS_TEXT(event.title)}`)
     if (details) lines.push(`DESCRIPTION:${ICS_TEXT(details)}`)
-    if (event.location) lines.push(`LOCATION:${ICS_TEXT(event.location)}`)
+    const place = eventPlaceText(event)
+    if (place) lines.push(`LOCATION:${ICS_TEXT(place)}`)
     if (page) lines.push(`URL:${page}`)
     const reminder = event.defaultReminderMinutes
     if (reminder !== null && reminder !== undefined && reminder !== '' && Number.isFinite(Number(reminder)) && Number(reminder) >= 0) {

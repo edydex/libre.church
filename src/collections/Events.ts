@@ -30,7 +30,7 @@ export const Events: CollectionConfig = {
     },
     components: { beforeList: ['@/components/EventsCalendar#default'] },
     defaultColumns: ['title', 'startsAt', 'recurrence', 'visibility', 'location'],
-    listSearchableFields: ['title', 'location'],
+    listSearchableFields: ['title', 'location', 'address'],
     hideAPIURL: true,
   },
   access: {
@@ -72,6 +72,10 @@ export const Events: CollectionConfig = {
     },
     { name: 'location', label: { en: 'Location', ru: 'Место' }, type: 'text',
       defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultLocation || null, null) },
+    { name: 'address', label: { en: 'Address (for maps)', ru: 'Адрес (для карт)' }, type: 'text', maxLength: 300,
+      admin: { description: { en: 'Optional. The calendar shows the location name; hovering shows this address, clicking copies it, and press-and-hold opens Google or Apple Maps.',
+        ru: 'Необязательно. В календаре видно название места; при наведении показывается этот адрес, нажатие копирует его, а долгое нажатие открывает Google или Apple Карты.' } },
+      defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultAddress || null, null) },
     { name: 'description', label: { en: 'Description', ru: 'Описание' }, type: 'textarea' },
     {
       name: 'visibility', label: { en: 'Who can see it?', ru: 'Кто видит?' }, type: 'select', required: true, defaultValue: 'inherit',

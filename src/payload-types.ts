@@ -266,6 +266,7 @@ export interface Community {
   calendarDefaultDurationMinutes?: number | null;
   calendarDefaultReminderMinutes?: number | null;
   calendarDefaultLocation?: string | null;
+  calendarDefaultAddress?: string | null;
   calendarFeedVersion?: number | null;
   allowDirectoryListing?: boolean | null;
   contentServerEnabled?: boolean | null;
@@ -583,6 +584,10 @@ export interface Event {
   endsAt?: string | null;
   timeZone: string;
   location?: string | null;
+  /**
+   * Optional. The calendar shows the location name; hovering shows this address, clicking copies it, and press-and-hold opens Google or Apple Maps.
+   */
+  address?: string | null;
   description?: string | null;
   /**
    * For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.
@@ -2022,6 +2027,7 @@ export interface CommunitiesSelect<T extends boolean = true> {
   calendarDefaultDurationMinutes?: T;
   calendarDefaultReminderMinutes?: T;
   calendarDefaultLocation?: T;
+  calendarDefaultAddress?: T;
   calendarFeedVersion?: T;
   allowDirectoryListing?: T;
   contentServerEnabled?: T;
@@ -2701,6 +2707,7 @@ export interface EventsSelect<T extends boolean = true> {
   endsAt?: T;
   timeZone?: T;
   location?: T;
+  address?: T;
   description?: T;
   visibility?: T;
   recurrence?: T;

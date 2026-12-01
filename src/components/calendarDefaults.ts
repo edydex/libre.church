@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 
 export type CalendarDefaults = {
   communityId: number; timeZone: string; defaultVisibility: 'members' | 'public'; defaultStartTime: string
-  defaultDurationMinutes: number; defaultReminderMinutes: number | null; defaultLocation: string
+  defaultDurationMinutes: number; defaultReminderMinutes: number | null; defaultLocation: string; defaultAddress: string
 }
 
 const FALLBACK: CalendarDefaults = { communityId: 0, timeZone: 'America/Los_Angeles', defaultVisibility: 'members', defaultStartTime: '10:00',
-  defaultDurationMinutes: 60, defaultReminderMinutes: 60, defaultLocation: '' }
+  defaultDurationMinutes: 60, defaultReminderMinutes: 60, defaultLocation: '', defaultAddress: '' }
 let cached: Promise<CalendarDefaults> | null = null
 
 export function loadCalendarDefaults(refresh = false) {

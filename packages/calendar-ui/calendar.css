@@ -1,4 +1,5 @@
-.church-calendar { --cal-line: #b5bdb744; --cal-accent: #4d9475; color: inherit; width: 100%; }
+/* One-time events are light blue and repeating events green, so either can be tuned out with its filter. */
+.church-calendar { --cal-line: #b5bdb744; --cal-accent: #4d9475; --cal-event: #3b8fd9; --cal-recurring: #3f9a5c; color: inherit; width: 100%; }
 .church-calendar button,.church-calendar a { font: inherit; color: inherit; cursor: pointer; }
 .church-calendar button:focus-visible,.church-calendar a:focus-visible { outline: 3px solid var(--cal-accent); outline-offset: -2px; }
 .church-calendar__toolbar { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
@@ -7,6 +8,10 @@
 .church-calendar__filters { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; padding: .25rem 0 1rem; }
 .church-calendar__filters label { display: flex; align-items: center; gap: .4rem; min-height: 2rem; }
 .church-calendar__filters input { width: 1.1rem; height: 1.1rem; accent-color: var(--cal-accent); }
+.church-calendar__filter { --cal-kind: var(--cal-event); }
+.church-calendar__filter[data-kind=recurring] { --cal-kind: var(--cal-recurring); }
+.church-calendar__filter input { accent-color: var(--cal-kind); }
+.church-calendar__swatch { width: .85rem; height: .85rem; border-radius: .2rem; background: color-mix(in srgb, var(--cal-kind) 35%, var(--cal-background, #fff)); border: 1px solid var(--cal-kind); border-left-width: 3px; }
 .church-calendar__filters small { opacity: .7; font-size: .75rem; }
 .church-calendar__weekdays,.church-calendar__week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
 .church-calendar__week { min-height: 6.5rem; }
@@ -16,8 +21,9 @@
 .church-calendar__day[data-outside] { opacity: .45; }
 .church-calendar__day[data-selected] { box-shadow: inset 0 0 0 2px var(--cal-accent); }
 .church-calendar__date { display: block; min-height: 2.5rem; width: 100%; text-align: left; padding: .3rem; border: 0; background: transparent; font-weight: 600 !important; }
-.church-calendar__event { position: relative; z-index: 1; display: block; background: color-mix(in srgb, var(--cal-accent) 22%, var(--cal-background, #fff)); border: 1px solid #4d94752b; border-radius: .3rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: .3rem .4rem; margin: 0 .15rem .2rem; text-align: left; font-size: .75rem !important; }
-.church-calendar__event[data-continues-before] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.church-calendar__event { --cal-kind: var(--cal-event); position: relative; z-index: 1; display: block; background: color-mix(in srgb, var(--cal-kind) 24%, var(--cal-background, #fff)); border: 1px solid color-mix(in srgb, var(--cal-kind) 40%, transparent); border-left: 3px solid var(--cal-kind); border-radius: .3rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: .3rem .4rem; margin: 0 .15rem .2rem; text-align: left; font-size: .75rem !important; }
+.church-calendar__event[data-recurring] { --cal-kind: var(--cal-recurring); }
+.church-calendar__event[data-continues-before] { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 1px; }
 .church-calendar__event[data-continues-after] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dark .church-calendar { --cal-background: #1f2937; }
 [data-theme="dark"] .church-calendar { --cal-background: #171717; }
@@ -44,6 +50,30 @@
 .church-event__website { display: inline-block; text-decoration: underline; margin: 1.5rem 0; }
 .church-event__notice { padding: .75rem 1rem; border-radius: .6rem; background: #b88a4222; margin: 0 0 1.5rem; }
 .church-event__add { display: inline-block; margin: 1rem 1rem 0 0; padding: .6rem 1.1rem; border: 1px solid currentColor; border-radius: 999px; text-decoration: none; font-weight: 600; }
+
+/* An event's place: hover shows the address, click copies it, press-and-hold or right-click offers maps. */
+.church-location { position: relative; display: inline-block; max-width: 100%; }
+.church-location__place { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: .2em;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.church-location__place:hover { text-decoration-style: solid; }
+.church-location__place:focus-visible { outline: 3px solid var(--cal-accent, #4d9475); outline-offset: 2px; border-radius: .2rem; }
+.church-location__tip { position: absolute; left: 0; top: calc(100% + .35rem); z-index: 20; display: none; width: max-content; max-width: min(22rem, calc(100vw - 2rem));
+  padding: .5rem .7rem; border-radius: .5rem; background: #1f2937; color: #fff; font-size: .85rem; line-height: 1.35; box-shadow: 0 6px 20px #0003; pointer-events: none; }
+.church-location__tip span { display: block; font-weight: 600; }
+.church-location__tip small { display: block; opacity: .75; font-size: .75rem; margin-top: .2rem; }
+.church-location__place:hover + .church-location__tip, .church-location__place:focus-visible + .church-location__tip { display: block; }
+.church-location__place[aria-expanded=true] + .church-location__tip { display: none; }
+@media (hover: none) { .church-location__place:hover + .church-location__tip { display: none; } }
+.church-location__menu { position: absolute; left: 0; top: calc(100% + .35rem); z-index: 30; display: grid; min-width: 14rem; max-width: calc(100vw - 2rem); padding: .3rem;
+  border: 1px solid #8886; border-radius: .7rem; background: var(--cal-background, #fff); color: inherit; box-shadow: 0 10px 30px #0003; }
+.church-location__menu a, .church-location__menu button { display: flex; align-items: center; box-sizing: border-box; min-height: 2.75rem; padding: .5rem .9rem; border: 0; border-radius: .45rem; background: none;
+  font: inherit; font-size: .95rem; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.church-location__menu a:hover, .church-location__menu button:hover, .church-location__menu :focus-visible { background: #8882; outline: none; }
+.church-location__status { display: block; font-size: .8rem; opacity: .75; min-height: 0; }
+.church-location__status:empty { display: none; }
+@media (prefers-color-scheme: dark) { .church-location__menu { --cal-background: #1f2937; } }
+.dark .church-location__menu { --cal-background: #1f2937; }
+[data-theme="dark"] .church-location__menu { --cal-background: #171717; }
 
 /* Event sign-up form (website only) */
 .church-signup { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid #8884; }

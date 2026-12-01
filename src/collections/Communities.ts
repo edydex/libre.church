@@ -54,6 +54,7 @@ export const Communities: CollectionConfig = {
     { name: 'calendarDefaultDurationMinutes', type: 'number', min: 5, max: 1440, defaultValue: 60, admin: { hidden: true } },
     { name: 'calendarDefaultReminderMinutes', type: 'number', min: 0, max: 40320, defaultValue: 60, admin: { hidden: true } },
     { name: 'calendarDefaultLocation', type: 'text', maxLength: 300, admin: { hidden: true } },
+    { name: 'calendarDefaultAddress', type: 'text', maxLength: 300, admin: { hidden: true } },
     // Part of the members' calendar subscription link; raising it replaces the old link.
     { name: 'calendarFeedVersion', type: 'number', defaultValue: 1, hidden: true, access: { create: () => false, update: () => false } },
     { name: 'allowDirectoryListing', label: 'Show a public member directory', type: 'checkbox', defaultValue: false },

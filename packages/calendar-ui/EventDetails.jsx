@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { canonicalTimeZone, formatEventDate, formatEventTime, localDate, safeEventUrl } from '../calendar-core/index.js'
+import LocationLink from './LocationLink.jsx'
 import './calendar.css'
 
 async function defaultLoad(path) {
@@ -47,7 +48,7 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
           {event.endsAt && <div><dt>Ends</dt><dd>{formatEventTime(event.endsAt, event.timeZone)}</dd></div>}
           <div><dt>Time zone</dt><dd>{(canonicalTimeZone(event.timeZone) || 'UTC').replaceAll('_', ' ')}</dd></div>
         </>}
-        {event.location && <div><dt>Location</dt><dd>{event.location}</dd></div>}
+        {(event.location || event.address) && <div><dt>Location</dt><dd><LocationLink location={event.location} address={event.address} /></dd></div>}
       </dl>
       {event.description && <p className="church-event__description">{event.description}</p>}
       {safeEventUrl(event.url) && <a className="church-event__website" href={safeEventUrl(event.url)} target="_blank" rel="noopener noreferrer">Registration or event website ↗</a>}

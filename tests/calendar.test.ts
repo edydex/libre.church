@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allTimeZones, buildIcs, canonicalTimeZone, COMMON_TIME_ZONES, dateException, formatEventDate, formatEventTime, eventOccurrences, eventIsPublic, localToInstant, localDateTime, monthDays, timeZoneLabel, validTimeOfDay } from '../packages/calendar-core/index.js'
+import { allTimeZones, buildIcs, canonicalTimeZone, COMMON_TIME_ZONES, dateException, eventAddress, eventPlaceText, mapLinks, formatEventDate, formatEventTime, eventOccurrences, eventIsPublic, localToInstant, localDateTime, monthDays, timeZoneLabel, validTimeOfDay } from '../packages/calendar-core/index.js'
 const zone = 'America/Los_Angeles'
 const event = { id: 1, title: 'Worship', startsAt: localToInstant('2026-10-25T10:00', zone), endsAt: localToInstant('2026-10-25T11:00', zone), timeZone: zone, recurrence: 'weekly', repeatInterval: 1 }
 test('weekly services keep their Pacific wall time across daylight saving changes', () => {
@@ -134,4 +134,24 @@ test('monthly repeats can follow a weekday: the first Friday or the last Monday 
   assert.equal(monthlyRepeatLabel('last-weekday', '2026-11-30', 'ru'), 'Каждый месяц в последний понедельник')
   assert.equal(monthlyRepeatLabel('weekday', '2026-12-06', 'ru'), 'Каждый месяц в первое воскресенье')
   assert.equal(monthlyRepeatLabel('date', '2026-12-04', 'ru'), 'Каждый месяц 4-го числа')
+})
+
+test('a place name can carry a street address: copied, opened in maps and given to calendar apps', () => {
+  const church = { location: 'Word of Truth Bible Church', address: '22975 24th Ave S #7109, Des Moines, WA 98198' }
+  assert.equal(eventAddress(church), church.address)
+  assert.equal(eventAddress({ location: '  Main   hall ' }), 'Main hall', 'without an address, the place name is used')
+  assert.equal(eventAddress({}), '')
+  assert.equal(eventPlaceText(church), 'Word of Truth Bible Church, 22975 24th Ave S #7109, Des Moines, WA 98198')
+  assert.equal(eventPlaceText({ location: 'Des Moines', address: '22975 24th Ave S, Des Moines, WA' }), '22975 24th Ave S, Des Moines, WA', 'no repeated name')
+  assert.equal(eventPlaceText({ address: '1 Main St' }), '1 Main St')
+  assert.deepEqual(mapLinks(church.address), {
+    google: 'https://www.google.com/maps/search/?api=1&query=22975%2024th%20Ave%20S%20%237109%2C%20Des%20Moines%2C%20WA%2098198',
+    apple: 'https://maps.apple.com/?q=22975%2024th%20Ave%20S%20%237109%2C%20Des%20Moines%2C%20WA%2098198' })
+
+  // A date moved to another place drops the series' address, so maps find the new place.
+  const dates = eventOccurrences({ ...sunday, ...church }, '2026-11-01', '2026-11-22')
+  assert.deepEqual(dates.map(item => [item.location, eventAddress(item)]), [
+    [church.location, church.address], ['Chapel', 'Chapel'], [church.location, church.address]])
+  const file = buildIcs(dates.slice(0, 1)).replace(/\r\n /g, '')
+  assert.match(file, /LOCATION:Word of Truth Bible Church\\, 22975 24th Ave S #7109\\, Des Moines\\, WA 98198/)
 })

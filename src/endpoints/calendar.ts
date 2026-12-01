@@ -35,7 +35,7 @@ const notCancelled: Where = { or: [{ cancelled: { equals: false } }, { cancelled
 
 function visibleEvent(doc: any, access: { authenticated: boolean; manager: boolean }, communityId: number | string) {
   return { id: doc.id, title: doc.title, description: doc.description, startsAt: doc.startsAt, endsAt: doc.endsAt,
-    timeZone: canonicalTimeZone(doc.timeZone) || 'UTC', allDay: Boolean(doc.allDay), location: doc.location, url: doc.url,
+    timeZone: canonicalTimeZone(doc.timeZone) || 'UTC', allDay: Boolean(doc.allDay), location: doc.location, address: doc.address || null, url: doc.url,
     recurrence: doc.recurrence, repeatInterval: doc.repeatInterval, repeatUntil: doc.repeatUntil, monthlyPattern: doc.monthlyPattern || 'date',
     // Used to work out each date; never returned as a list.
     exceptions: Array.isArray(doc.exceptions) ? doc.exceptions : [],
@@ -76,7 +76,7 @@ function settingsBody(id: number, church: any) {
     defaultStartTime: validTimeOfDay(church.calendarDefaultStartTime) ? church.calendarDefaultStartTime : '10:00',
     defaultDurationMinutes: Number(church.calendarDefaultDurationMinutes) || 60,
     defaultReminderMinutes: church.calendarDefaultReminderMinutes ?? null,
-    defaultLocation: church.calendarDefaultLocation || '' }
+    defaultLocation: church.calendarDefaultLocation || '', defaultAddress: church.calendarDefaultAddress || '' }
 }
 const fileName = (title: string) => `${String(title || 'church-event').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'church-event'}.ics`
 
@@ -187,9 +187,10 @@ export const calendarEndpoints: Endpoint[] = [
       const reminder = body.defaultReminderMinutes === null || body.defaultReminderMinutes === '' || body.defaultReminderMinutes === undefined ? null : Number(body.defaultReminderMinutes)
       if (reminder !== null && (!Number.isInteger(reminder) || reminder < 0 || reminder > 40320)) return json(req, { error: 'Choose a valid reminder.' }, 400)
       const location = typeof body.defaultLocation === 'string' ? body.defaultLocation.trim().slice(0, 300) : ''
+      const address = typeof body.defaultAddress === 'string' ? body.defaultAddress.trim().slice(0, 300) : ''
       const updated = await req.payload.update({ collection: 'communities', id, overrideAccess: true, req, data: {
         timeZone, calendarDefaultVisibility: body.defaultVisibility, calendarDefaultStartTime: startTime, calendarDefaultDurationMinutes: duration,
-        calendarDefaultReminderMinutes: reminder, calendarDefaultLocation: location || null } })
+        calendarDefaultReminderMinutes: reminder, calendarDefaultLocation: location || null, calendarDefaultAddress: address || null } })
       return json(req, settingsBody(Number(id), updated))
     } catch (error) { req.payload.logger.error({ err: error }, 'Calendar settings failed'); return json(req, { error: 'Could not save calendar settings.' }, 500) }
   } })),

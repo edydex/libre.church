@@ -12,7 +12,7 @@ import './EventsCalendar.css'
 
 type Draft = {
   id?: number; title: string; allDay: boolean; startDate: string; startTime: string; endDate: string; endTime: string; timeZone: string
-  visibility: string; recurrence: string; monthlyPattern: string; repeatInterval: number | string; repeatUntil: string; location: string; description: string; url: string
+  visibility: string; recurrence: string; monthlyPattern: string; repeatInterval: number | string; repeatUntil: string; location: string; address: string; description: string; url: string
   rsvpEnabled: boolean; defaultReminderMinutes: number | null; hasSignUp?: boolean
 }
 type Occurrence = { id: number; date: string; title: string; startsAt: string; endsAt?: string | null; timeZone: string; recurring?: boolean
@@ -86,7 +86,7 @@ export default function EventsCalendar() {
     const start = instant(date, settings.defaultStartTime, zone)
     const end = Number.isFinite(start) ? parts(start + settings.defaultDurationMinutes * 60000, zone) : { date, time: '' }
     setDialog({ kind: 'event', draft: { title: '', allDay: false, startDate: date, startTime: settings.defaultStartTime, endDate: end.date, endTime: end.time,
-      timeZone: zone, visibility: 'inherit', recurrence: 'none', monthlyPattern: 'date', repeatInterval: 1, repeatUntil: '', location: settings.defaultLocation, description: '', url: '',
+      timeZone: zone, visibility: 'inherit', recurrence: 'none', monthlyPattern: 'date', repeatInterval: 1, repeatUntil: '', location: settings.defaultLocation, address: settings.defaultAddress, description: '', url: '',
       rsvpEnabled: true, defaultReminderMinutes: settings.defaultReminderMinutes } })
   }
 
@@ -99,7 +99,7 @@ export default function EventsCalendar() {
       const end = doc.endsAt ? parts(doc.allDay ? Date.parse(doc.endsAt) - 1 : doc.endsAt, zone) : { date: '', time: '' }
       setDialog({ kind: 'event', draft: { id: doc.id, title: doc.title, allDay: Boolean(doc.allDay), startDate: start.date, startTime: start.time,
         endDate: end.date, endTime: doc.allDay ? '' : end.time, timeZone: zone, visibility: doc.visibility || 'inherit', recurrence: doc.recurrence || 'none', monthlyPattern: doc.monthlyPattern || 'date',
-        repeatInterval: doc.repeatInterval || 1, repeatUntil: doc.repeatUntil || '', location: doc.location || '', description: doc.description || '',
+        repeatInterval: doc.repeatInterval || 1, repeatUntil: doc.repeatUntil || '', location: doc.location || '', address: doc.address || '', description: doc.description || '',
         url: doc.url || '', rsvpEnabled: Boolean(doc.rsvpEnabled), defaultReminderMinutes: doc.defaultReminderMinutes ?? null,
         hasSignUp: Boolean(doc.registration?.enabled) } })
     } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) }
@@ -129,6 +129,12 @@ export default function EventsCalendar() {
       if ('startDate' in change && before.allDay && (!next.endDate || next.endDate < next.startDate)) next.endDate = next.startDate
       // "First Friday" only makes sense while the first date is still a first Friday.
       if ('startDate' in change && !monthlyPatternChoices(next.startDate).includes(next.monthlyPattern as 'date')) next.monthlyPattern = 'date'
+      // The church's default address belongs to the church's default place: another place clears it, the default place brings it back.
+      const home = settings?.defaultLocation?.trim(), homeAddress = settings?.defaultAddress?.trim()
+      if ('location' in change && !('address' in change) && home && homeAddress) {
+        if (next.location.trim() === home && !before.address.trim()) next.address = homeAddress
+        else if (next.location.trim() !== home && before.address.trim() === homeAddress) next.address = ''
+      }
       return { kind: 'event', draft: next }
     })
   }
@@ -149,7 +155,7 @@ export default function EventsCalendar() {
     if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) { setError(t('The end must be after the start.')); return }
     const data = { title: draft.title, allDay: draft.allDay, startsAt, endsAt, timeZone: zone, visibility: draft.visibility, recurrence: draft.recurrence,
       monthlyPattern: draft.recurrence === 'monthly' ? draft.monthlyPattern : 'date',
-      repeatInterval: Number(draft.repeatInterval) || 1, repeatUntil: draft.repeatUntil || null, location: draft.location, description: draft.description,
+      repeatInterval: Number(draft.repeatInterval) || 1, repeatUntil: draft.repeatUntil || null, location: draft.location, address: draft.address.trim() || null, description: draft.description,
       url: draft.url, rsvpEnabled: draft.rsvpEnabled, defaultReminderMinutes: draft.defaultReminderMinutes,
       ...(draft.id ? {} : { community: settings?.communityId }) }
     await run(async () => {
@@ -251,7 +257,10 @@ export default function EventsCalendar() {
           <option value="members">{t('Members only')}</option><option value="public">{t('Public — everyone')}</option>
         </select>)}
       </div>
-      {field(t('Location'), <input value={settings.defaultLocation} maxLength={300} placeholder={t('For example: Main hall, 123 Church St')} onChange={event => setSettings({ ...settings, defaultLocation: event.target.value })} />)}
+      <div className="heritage-events__row">
+        {field(t('Location'), <input value={settings.defaultLocation} maxLength={300} placeholder={t('For example: Main church building')} onChange={event => setSettings({ ...settings, defaultLocation: event.target.value })} />)}
+        {field(t('Address (for maps)'), <input value={settings.defaultAddress} maxLength={300} placeholder={t('For example: 123 Church St, Seattle, WA 98101')} autoComplete="street-address" onChange={event => setSettings({ ...settings, defaultAddress: event.target.value })} />)}
+      </div>
       <p>{t('These apply to new events. Changing who can see “Church default” events applies right away; existing events keep their times.')}</p>
       <div className="heritage-events__actions"><button className="heritage-events__primary" disabled={busy}>{t('Save defaults')}</button>
         <button type="button" onClick={() => setPanel(null)}>{t('Close')}</button></div>
@@ -387,6 +396,10 @@ export default function EventsCalendar() {
           </div>}
           <div className="heritage-events__row">
             {field(t('Location'), <input value={draft.location} onChange={event => updateDraft({ location: event.target.value })} />)}
+            {field(t('Address (for maps)'), <input value={draft.address} maxLength={300} autoComplete="street-address" onChange={event => updateDraft({ address: event.target.value })} />,
+              t('People see the location name. Hovering shows this address, clicking copies it, and holding opens maps.'))}
+          </div>
+          <div className="heritage-events__row">
             {field(t('Reminder'), <ReminderSelect value={draft.defaultReminderMinutes} onChange={minutes => updateDraft({ defaultReminderMinutes: minutes })} />,
               t('For members who add it to their phone calendar.'))}
           </div>

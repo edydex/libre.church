@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import CalendarGrid from './CalendarGrid.jsx'
+import LocationLink from './LocationLink.jsx'
 import { localDate, monthDays, eventPagePath, formatEventTime, eventIncludesDate } from '../calendar-core/index.js'
 
 async function defaultLoad(path) {
@@ -15,7 +16,7 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
-  const [filters, setFilters] = useState({ events: true, recurring: false })
+  const [filters, setFilters] = useState({ events: true, recurring: true })
   const [refresh, setRefresh] = useState(0)
   useEffect(() => {
     let active = true
@@ -38,6 +39,7 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
       {events.map(event => <article key={event.instanceId}>
         <h3><a href={eventHref(event)}>{event.title} →</a></h3>
         <p>{formatEventTime(event.startsAt, event.timeZone)}</p>
+        {(event.location || event.address) && <p><LocationLink location={event.location} address={event.address} /></p>}
       </article>)}
     </div>}
   </div>

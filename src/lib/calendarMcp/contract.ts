@@ -6,7 +6,7 @@ const identity = z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]*
 export const eventFields = z.object({
   title: z.string().trim().min(1).max(250), description: z.string().max(8000).optional(),
   startsAt: z.string().max(40), endsAt: z.string().max(40).nullable().optional(), timeZone: z.string().max(80),
-  location: z.string().max(500).optional(), url: z.string().max(2000).url().regex(/^https:\/\//).or(z.literal('')).optional(),
+  location: z.string().max(500).optional(), address: z.string().max(300).optional(), url: z.string().max(2000).url().regex(/^https:\/\//).or(z.literal('')).optional(),
   visibility: z.enum(['inherit', 'public', 'members', 'leaders']).default('inherit'),
 }).strict()
 export const createInput = z.object({ requestId: identity, source: identity, sourceId: identity, event: eventFields }).strict()
@@ -47,7 +47,7 @@ export function normalizeEvent(input: z.input<typeof eventFields>) {
 export function eventProjection(doc: any) {
   return { id: Number(doc.id), version: String(doc.calendarVersion ?? doc.calendar_version), title: doc.title,
     description: doc.description ?? '', startsAt: new Date(doc.startsAt).toISOString(), endsAt: doc.endsAt ? new Date(doc.endsAt).toISOString() : null,
-    timeZone: doc.timeZone, location: doc.location ?? '', url: doc.url ?? '', visibility: doc.visibility,
+    timeZone: doc.timeZone, location: doc.location ?? '', address: doc.address ?? '', url: doc.url ?? '', visibility: doc.visibility,
     recurrence: doc.recurrence || 'none', repeatInterval: Number(doc.repeatInterval || 1), repeatUntil: doc.repeatUntil || null,
     monthlyPattern: doc.monthlyPattern || 'date',
     cancelled: Boolean(doc.cancelled) }

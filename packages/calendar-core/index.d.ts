@@ -23,6 +23,9 @@ export function timeZoneLabel(zone: unknown, locale?: string, at?: number): stri
 export function formatEventDate(value: string, zone?: string, locale?: string): string
 export function buildIcs(occurrences: Array<Record<string, any>>, options?: { name?: string; timeZone?: string; host?: string; pageUrl?: (event: Record<string, any>) => string; refreshHours?: number; now?: number }): string
 export function safeEventUrl(value: unknown): string
+export function eventAddress(event: Record<string, any> | null | undefined): string
+export function eventPlaceText(event: Record<string, any> | null | undefined): string
+export function mapLinks(place: string): { google: string; apple: string }
 export function weekdayOf(date: string): number
 export function weekOfMonth(date: string): number
 export function isLastWeekOfMonth(date: string): boolean

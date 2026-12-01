@@ -59,7 +59,7 @@ export async function updateEvent(req: PayloadRequest, authority: Authority, raw
     if (String(doc.calendarVersion) !== input.expectedVersion) throw new CalendarMcpError('VERSION_CONFLICT', 'A person or another integration changed this event. Read it again and review the new version before retrying.', 412)
     if (doc.cancelled) throw new CalendarMcpError('CANCELLED', 'A cancelled event requires a church manager to restore it.', 409)
     const merged = normalizeEvent({ title: doc.title, description: doc.description ?? '', startsAt: doc.startsAt,
-      endsAt: doc.endsAt ?? null, timeZone: doc.timeZone, location: doc.location ?? '', url: doc.url ?? '', visibility: doc.visibility, ...input.changes })
+      endsAt: doc.endsAt ?? null, timeZone: doc.timeZone, location: doc.location ?? '', address: doc.address ?? '', url: doc.url ?? '', visibility: doc.visibility, ...input.changes })
     const data = Object.fromEntries(Object.keys(input.changes).map(key => [key, merged[key as keyof typeof merged]]))
     await req.payload.update({ collection: 'events', id: input.eventId, overrideAccess: true, req, data, depth: 0 })
     const current = eventProjection(await findEvent(req, db, authority, input.eventId))

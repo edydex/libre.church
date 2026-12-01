@@ -74,9 +74,9 @@ test('calendar: defaults, all-day events, single-date changes, calendar files an
       assert.equal((await settings(await request('/community/calendar/settings', { headers: managerAuth,
         body: { timeZone: zone, defaultVisibility: 'members', defaultStartTime: '25:00' } }))).status, 400)
       const saved = await (await settings(await request('/community/calendar/settings', { headers: managerAuth, body: { timeZone: 'PST', defaultVisibility: 'members',
-        defaultStartTime: '10:30', defaultDurationMinutes: 90, defaultReminderMinutes: null, defaultLocation: 'Main hall' } }))).json()
+        defaultStartTime: '10:30', defaultDurationMinutes: 90, defaultReminderMinutes: null, defaultLocation: 'Main hall', defaultAddress: '  1 Church St, Des Moines, WA ' } }))).json()
       assert.deepEqual(saved, { communityId: church.id, timeZone: zone, defaultVisibility: 'members', defaultStartTime: '10:30',
-        defaultDurationMinutes: 90, defaultReminderMinutes: null, defaultLocation: 'Main hall' })
+        defaultDurationMinutes: 90, defaultReminderMinutes: null, defaultLocation: 'Main hall', defaultAddress: '1 Church St, Des Moines, WA' })
 
       const create = (data: Record<string, unknown>) => payload.create({ collection: 'events', overrideAccess: false, user: manager, data })
       const today = localDate(Date.now(), zone)
@@ -85,6 +85,7 @@ test('calendar: defaults, all-day events, single-date changes, calendar files an
         endsAt: localToInstant(`${sundayDate}T12:00`, zone), recurrence: 'weekly', repeatInterval: 1, visibility: 'public' })
       assert.equal(sunday.timeZone, zone, 'the church time zone is the default')
       assert.equal(sunday.location, 'Main hall')
+      assert.equal(sunday.address, '1 Church St, Des Moines, WA', 'the church address comes with the church place')
       assert.equal(sunday.defaultReminderMinutes ?? null, null, 'the church default reminder is none')
       assert.equal(sunday.community?.id ?? sunday.community, church.id)
 
@@ -112,6 +113,7 @@ test('calendar: defaults, all-day events, single-date changes, calendar files an
       assert.ok(visitor.every((event: any) => !('exceptions' in event) && !('defaultReminderMinutes' in event)))
       const evening = visitor.find((event: any) => event.date === third)
       assert.deepEqual([localDateTime(evening.startsAt, zone).slice(11), evening.title, evening.note], ['18:00', 'Evening service', 'Joint service'])
+      assert.deepEqual([visitor[0].location, visitor[0].address], ['Main hall', '1 Church St, Des Moines, WA'], 'visitors get the address for maps')
       assert.deepEqual((await month(managerAuth, '&includeCancelled=1')).filter((event: any) => event.cancelled).map((event: any) => event.date), [second])
 
       // All-day events become whole dates; an event saved before "cancelled" had a value still shows.

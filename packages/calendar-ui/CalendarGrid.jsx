@@ -11,7 +11,7 @@ function startTime(event, timeZone, locale) {
   try { return new Date(event.startsAt).toLocaleTimeString(locale || 'en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M$/i, (_, half) => half.toLowerCase()) } catch { return '' }
 }
 
-export default function CalendarGrid({ month, onMonthChange, events = [], timeZone = 'UTC', onDateSelect, onEventSelect, eventHref, selectedDate, busy = false, defaultRecurring = false, create = false, onFilterChange, showEmpty = true, locale, labels, showTimes = false }) {
+export default function CalendarGrid({ month, onMonthChange, events = [], timeZone = 'UTC', onDateSelect, onEventSelect, eventHref, selectedDate, busy = false, defaultRecurring = true, create = false, onFilterChange, showEmpty = true, locale, labels, showTimes = false }) {
   const text = { ...ENGLISH, ...labels }
   // 2026-11-01 is a Sunday; the weekday names follow the chosen language.
   const weekdays = locale ? Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2026, 10, 1 + day, 12)).toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' })) : ENGLISH_DAYS
@@ -29,8 +29,8 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
       <button type="button" onClick={() => onMonthChange(localDate(Date.now(), timeZone).slice(0, 7))}>{text.today}</button>
     </div>
     <div className="church-calendar__filters">
-      <label><input type="checkbox" checked={showEvents} onChange={event => { setShowEvents(event.target.checked); onFilterChange?.({ events: event.target.checked, recurring: showRecurring }) }} /> {text.events}</label>
-      <label><input type="checkbox" checked={showRecurring} onChange={event => { setShowRecurring(event.target.checked); onFilterChange?.({ events: showEvents, recurring: event.target.checked }) }} /> {text.recurring}</label>
+      <label className="church-calendar__filter" data-kind="events"><input type="checkbox" checked={showEvents} onChange={event => { setShowEvents(event.target.checked); onFilterChange?.({ events: event.target.checked, recurring: showRecurring }) }} /><span className="church-calendar__swatch" aria-hidden="true" />{text.events}</label>
+      <label className="church-calendar__filter" data-kind="recurring"><input type="checkbox" checked={showRecurring} onChange={event => { setShowRecurring(event.target.checked); onFilterChange?.({ events: showEvents, recurring: event.target.checked }) }} /><span className="church-calendar__swatch" aria-hidden="true" />{text.recurring}</label>
       <small>{timeZone.replaceAll('_', ' ')}{busy ? ` · ${text.loading}` : ''}</small>
     </div>
     <div className="church-calendar__weekdays" aria-hidden="true">{weekdays.map(day => <span key={day}>{day}</span>)}</div>
@@ -44,7 +44,7 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
         })}
         {week.entries.map(({ event, start, end, lane, continuesBefore, continuesAfter }) => {
           const Tag = eventHref ? 'a' : 'button'
-          return <Tag key={event.instanceId} {...(eventHref ? { href: eventHref(event) } : { type: 'button', onClick: () => onEventSelect?.(event) })} className="church-calendar__event" style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: lane + 2 }} data-continues-before={continuesBefore || undefined} data-continues-after={continuesAfter || undefined} data-cancelled={event.cancelled || undefined} data-changed={event.changed || undefined} title={event.cancelled ? `${event.title} (${text.cancelled})` : event.title}>{continuesBefore && <span aria-hidden="true">‹ </span>}{showTimes && !event.allDay && !continuesBefore && <span className="church-calendar__time">{startTime(event, timeZone, locale)} </span>}{event.title}{continuesAfter && <span aria-hidden="true"> ›</span>}</Tag>
+          return <Tag key={event.instanceId} {...(eventHref ? { href: eventHref(event) } : { type: 'button', onClick: () => onEventSelect?.(event) })} className="church-calendar__event" style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: lane + 2 }} data-continues-before={continuesBefore || undefined} data-continues-after={continuesAfter || undefined} data-recurring={event.recurring || undefined} data-cancelled={event.cancelled || undefined} data-changed={event.changed || undefined} title={event.cancelled ? `${event.title} (${text.cancelled})` : event.title}>{continuesBefore && <span aria-hidden="true">‹ </span>}{showTimes && !event.allDay && !continuesBefore && <span className="church-calendar__time">{startTime(event, timeZone, locale)} </span>}{event.title}{continuesAfter && <span aria-hidden="true"> ›</span>}</Tag>
         })}
       </div>)}
     </div>
