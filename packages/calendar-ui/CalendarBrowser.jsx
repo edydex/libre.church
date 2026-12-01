@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import CalendarGrid from './CalendarGrid.jsx'
 import LocationLink from './LocationLink.jsx'
 import { localDate, monthDays, eventPagePath, formatEventTime, eventIncludesDate } from '../calendar-core/index.js'
@@ -17,20 +17,25 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
   const [filters, setFilters] = useState({ events: true, recurring: true })
-  const [refresh, setRefresh] = useState(0)
+  // Months already loaded stay in memory until the page reloads, so paging back and forth is instant.
+  const cache = useRef({ load: null, months: new Map() })
   useEffect(() => {
+    if (cache.current.load !== load) cache.current = { load, months: new Map() }
+    const months = cache.current.months
+    setError(''); setSelected(null)
+    if (months.has(month)) { setResult(months.get(month)); setBusy(false); return undefined }
     let active = true
-    setBusy(true); setError(''); setSelected(null); setResult(value => ({ ...value, events: [] }))
+    setBusy(true); setResult(value => ({ ...value, events: [] }))
     const days = monthDays(month)
     load(`community/calendar?from=${days[0]}&to=${days.at(-1)}`)
-      .then(value => { if (active) setResult(value) })
+      .then(value => { months.set(month, value); if (active) setResult(value) })
       .catch(reason => { if (active) setError(reason.message || 'Could not load the calendar.') })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [month, load, refresh])
+  }, [month, load])
   const events = selected ? result.events.filter(event => (event.recurring ? filters.recurring : filters.events)).filter(event => event.instanceId === selected || eventIncludesDate(event, selected, result.timeZone)) : []
   return <div className="church-calendar-browser">
-    <div className="church-calendar__toolbar"><h2>Calendar</h2><button type="button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>Refresh</button></div>
+    <div className="church-calendar__toolbar"><h2>Calendar</h2></div>
     <CalendarGrid month={month} onMonthChange={setMonth} events={result.events} timeZone={result.timeZone} busy={busy} showEmpty={!error} onFilterChange={setFilters} selectedDate={selected} onDateSelect={setSelected} eventHref={eventHref} showTimes={showTimes} />
     {error && <p role="alert">{error}</p>}
     {!busy && !error && !result.authenticated && <p className="church-calendar__empty">Public events are shown. Church members can sign in through Heritage to see member events.</p>}

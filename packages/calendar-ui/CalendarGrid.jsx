@@ -26,13 +26,15 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
       <button type="button" aria-label={text.previousMonth} onClick={() => onMonthChange(shiftMonth(month, -1))}>‹</button>
       <h3 aria-live="polite">{heading}</h3>
       <button type="button" aria-label={text.nextMonth} onClick={() => onMonthChange(shiftMonth(month, 1))}>›</button>
-      <button type="button" onClick={() => onMonthChange(localDate(Date.now(), timeZone).slice(0, 7))}>{text.today}</button>
+      <button type="button" className="church-calendar__today" onClick={() => onMonthChange(localDate(Date.now(), timeZone).slice(0, 7))}>{text.today}</button>
     </div>
     <div className="church-calendar__filters">
-      <label className="church-calendar__filter" data-kind="events"><input type="checkbox" checked={showEvents} onChange={event => { setShowEvents(event.target.checked); onFilterChange?.({ events: event.target.checked, recurring: showRecurring }) }} /><span className="church-calendar__swatch" aria-hidden="true" />{text.events}</label>
-      <label className="church-calendar__filter" data-kind="recurring"><input type="checkbox" checked={showRecurring} onChange={event => { setShowRecurring(event.target.checked); onFilterChange?.({ events: showEvents, recurring: event.target.checked }) }} /><span className="church-calendar__swatch" aria-hidden="true" />{text.recurring}</label>
-      <small>{timeZone.replaceAll('_', ' ')}{busy ? ` · ${text.loading}` : ''}</small>
+      <label className="church-calendar__filter" data-kind="events"><input type="checkbox" checked={showEvents} onChange={event => { setShowEvents(event.target.checked); onFilterChange?.({ events: event.target.checked, recurring: showRecurring }) }} /><span className="church-calendar__chip">{text.events}</span></label>
+      <label className="church-calendar__filter" data-kind="recurring"><input type="checkbox" checked={showRecurring} onChange={event => { setShowRecurring(event.target.checked); onFilterChange?.({ events: showEvents, recurring: event.target.checked }) }} /><span className="church-calendar__chip">{text.recurring}</span></label>
+      <small className="church-calendar__zone">{timeZone.replaceAll('_', ' ')}</small>
     </div>
+    <div className="church-calendar__days" data-busy={busy || undefined}>
+    {busy && <div className="church-calendar__loading" role="status">{text.loading}</div>}
     <div className="church-calendar__weekdays" aria-hidden="true">{weekdays.map(day => <span key={day}>{day}</span>)}</div>
     <div className="church-calendar__grid">
       {weeks.map(week => <div key={week.dates[0]} className="church-calendar__week" style={{ gridTemplateRows: `2.75rem repeat(${Math.max(1, week.lanes)}, minmax(1.8rem, auto)) minmax(.4rem, 1fr)` }}>
@@ -47,6 +49,7 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
           return <Tag key={event.instanceId} {...(eventHref ? { href: eventHref(event) } : { type: 'button', onClick: () => onEventSelect?.(event) })} className="church-calendar__event" style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: lane + 2 }} data-continues-before={continuesBefore || undefined} data-continues-after={continuesAfter || undefined} data-recurring={event.recurring || undefined} data-cancelled={event.cancelled || undefined} data-changed={event.changed || undefined} title={event.cancelled ? `${event.title} (${text.cancelled})` : event.title}>{continuesBefore && <span aria-hidden="true">‹ </span>}{showTimes && !event.allDay && !continuesBefore && <span className="church-calendar__time">{startTime(event, timeZone, locale)} </span>}{event.title}{continuesAfter && <span aria-hidden="true"> ›</span>}</Tag>
         })}
       </div>)}
+    </div>
     </div>
     {!busy && showEmpty && !visible.length && <p className="church-calendar__empty">{text.empty}</p>}
   </section>
