@@ -34,5 +34,10 @@ export default function ConnectPage() {
       <div><h2>{found.name}</h2>{found.description && <p className="muted">{found.description}</p>}<p className="muted">{new URL(found.origin).host}</p></div>
       <button type="button" className="button button--primary" onClick={choose}>Use this church</button>
     </div>}
+    <div className="stack connect__about">
+      <h2>A shared home for church life</h2>
+      <p className="muted">Each church runs its own Heritage Community server, so its members, events and songs stay with the church. There is no shared sign-in here: you sign in to your own church.</p>
+      <p className="muted">Church leaders: <a href="https://github.com/edydex/heritage-community" target="_blank" rel="noopener noreferrer">set up your church’s server ↗</a>. It works with <a href="https://libre.faith" target="_blank" rel="noopener noreferrer">Heritage Bible</a> and <a href="https://libre.show" target="_blank" rel="noopener noreferrer">SyncShow</a>.</p>
+    </div>
   </section>
 }
