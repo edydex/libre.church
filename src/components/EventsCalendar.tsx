@@ -151,6 +151,8 @@ export default function EventsCalendar() {
     event.preventDefault()
     if (dialog?.kind !== 'event') return
     const draft = dialog.draft
+    // "All settings" saves the dialog first, so nothing typed here is lost, then opens the event's full page.
+    const openAll = ((event.nativeEvent as SubmitEvent).submitter as HTMLElement | null)?.dataset.open === 'all'
     const zone = draft.timeZone
     let startsAt: string, endsAt: string | null
     try {
@@ -167,8 +169,10 @@ export default function EventsCalendar() {
       url: draft.url, rsvpEnabled: draft.rsvpEnabled, defaultReminderMinutes: draft.defaultReminderMinutes,
       ...(draft.id ? {} : { community: settings?.communityId }) }
     await run(async () => {
-      await api(draft.id ? `events/${draft.id}` : 'events', { method: draft.id ? 'PATCH' : 'POST', body: JSON.stringify(data) })
+      const saved = await api(draft.id ? `events/${draft.id}` : 'events', { method: draft.id ? 'PATCH' : 'POST', body: JSON.stringify(data) })
       setDialog(null)
+      const id = draft.id ?? saved?.doc?.id
+      if (openAll && id) { router.push(`/admin/collections/events/${encodeURIComponent(String(id))}`); return }
       return t('Event saved.')
     })
   }
@@ -367,7 +371,11 @@ export default function EventsCalendar() {
         </form>}
 
         {draft && <form onSubmit={saveEvent} className="heritage-events__form">
-          <div className="church-calendar__toolbar"><h2>{draft.id ? t('Edit event') : t('New event')}</h2><button type="button" disabled={busy} onClick={() => setDialog(null)}>{t('Close')}</button></div>
+          <div className="church-calendar__toolbar"><h2>{draft.id ? t('Edit event') : t('New event')}</h2>
+            <span className="heritage-events__header-actions">
+              <button type="submit" data-open="all" disabled={busy} title={t('Saves this event and opens its full page: sign-ups, Zeffy, reminders and single-date changes.')}>{t('All settings')} →</button>
+              <button type="button" disabled={busy} onClick={() => setDialog(null)}>{t('Close')}</button>
+            </span></div>
           {draft.id && draft.recurrence !== 'none' && <p className="heritage-events__hint">{t('Changes here apply to every date of this repeating event.')}</p>}
           {field(t('Title'), <input autoFocus required value={draft.title} onChange={event => updateDraft({ title: event.target.value })} />)}
           <label className="heritage-events__check"><input type="checkbox" checked={draft.allDay} onChange={event => updateDraft({ allDay: event.target.checked })} /> {t('All day')}</label>
@@ -428,7 +436,6 @@ export default function EventsCalendar() {
             {field(t('Registration or event website (optional)'), <input placeholder="https://…" type="url" value={draft.url} onChange={event => updateDraft({ url: event.target.value })} />)}
             <label className="heritage-events__check"><input type="checkbox" checked={draft.rsvpEnabled} onChange={event => updateDraft({ rsvpEnabled: event.target.checked })} /> {t('Let members RSVP')}</label>
           </details>
-          {draft.id && <a className="heritage-events__link" href={`/admin/collections/events/${draft.id}`}>{draft.hasSignUp ? t('Sign-up form and more options →') : t('Add a sign-up form or cancel the event →')}</a>}
           {error && <p role="alert">{error}</p>}
           <div className="heritage-events__actions"><button className="heritage-events__primary" disabled={busy}>{busy ? t('Saving…') : t('Save event')}</button></div>
         </form>}

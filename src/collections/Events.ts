@@ -61,173 +61,201 @@ export const Events: CollectionConfig = {
       access: { update: updateRelationAsSystemAdmin },
       admin: { hidden: true },
     },
-    { name: 'title', label: { en: 'Title', ru: 'Название' }, type: 'text', required: true },
-    { name: 'allDay', label: { en: 'All day', ru: 'Весь день' }, type: 'checkbox', defaultValue: false },
+    // The event page is long, so it is grouped into tabs. Unnamed tabs only change the layout:
+    // every field keeps its place in the saved event.
     {
-      type: 'row',
-      fields: [
-        { name: 'startsAt', label: { en: 'Starts', ru: 'Начало' }, type: 'date', required: true, index: true,
-          admin: { date: { pickerAppearance: 'dayAndTime' }, components: { Field: '@/components/EventTimeField#default' } } },
-        { name: 'endsAt', label: { en: 'Ends', ru: 'Окончание' }, type: 'date',
-          admin: { date: { pickerAppearance: 'dayAndTime' }, components: { Field: '@/components/EventTimeField#default' } } },
-      ],
-    },
-    {
-      name: 'timeZone', label: { en: 'Time zone', ru: 'Часовой пояс' }, type: 'text', required: true,
-      defaultValue: async ({ req }) => churchDefault(req, church => canonicalTimeZone(church.timeZone) || null, 'America/Los_Angeles'),
-      admin: { components: { Field: '@/components/TimeZoneField#default' } },
-    },
-    { name: 'location', label: { en: 'Location', ru: 'Место' }, type: 'text',
-      defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultLocation || null, null) },
-    { name: 'address', label: { en: 'Address (for maps)', ru: 'Адрес (для карт)' }, type: 'text', maxLength: 300,
-      admin: { description: { en: 'Optional. The calendar shows the location name; clicking it shows this address with Copy address and Google or Apple Maps.',
-        ru: 'Необязательно. В календаре видно название места; нажатие на него показывает этот адрес с кнопками «Скопировать адрес» и Google или Apple Карты.' } },
-      defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultAddress || null, null) },
-    { name: 'description', label: { en: 'Description', ru: 'Описание' }, type: 'textarea' },
-    {
-      name: 'visibility', label: { en: 'Who can see it?', ru: 'Кто видит?' }, type: 'select', required: true, defaultValue: 'inherit',
-      options: [
-        { label: { en: 'Church default', ru: 'Как в настройках церкви' }, value: 'inherit' },
-        { label: { en: 'Public — everyone', ru: 'Все' }, value: 'public' },
-        { label: { en: 'Members only', ru: 'Только члены церкви' }, value: 'members' },
-        { label: { en: 'Leaders only', ru: 'Только руководители' }, value: 'leaders' },
-      ],
-      admin: { description: {
-        en: 'For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.',
-        ru: 'Для повторяющегося события это относится ко всей серии. «Только руководители» — владелец, администраторы и руководители церкви, например для пасторского совета.',
-      } },
-    },
-    {
-      name: 'recurrence', label: { en: 'Repeats', ru: 'Повторение' }, type: 'select', defaultValue: 'none',
-      options: [
-        { label: { en: 'Does not repeat', ru: 'Не повторяется' }, value: 'none' },
-        { label: { en: 'Weekly', ru: 'Каждую неделю' }, value: 'weekly' },
-        { label: { en: 'Monthly', ru: 'Каждый месяц' }, value: 'monthly' },
-      ],
-    },
-    {
-      name: 'monthlyPattern',
-      label: { en: 'Each month on', ru: 'Каждый месяц' },
-      type: 'select',
-      defaultValue: 'date',
-      options: [
-        { label: { en: 'The same date (for example the 4th)', ru: 'В то же число (например, 4-го)' }, value: 'date' },
-        { label: { en: 'The same weekday of that week (for example the first Friday)', ru: 'В тот же день недели (например, в первую пятницу)' }, value: 'weekday' },
-        { label: { en: 'The last such weekday (for example the last Monday)', ru: 'В последний такой день недели (например, в последний понедельник)' }, value: 'last-weekday' },
-      ],
-      admin: {
-        condition: data => data.recurrence === 'monthly',
-        description: { en: 'Named from the first date. Change the first date to choose another day.', ru: 'По первой дате. Чтобы выбрать другой день, измените первую дату.' },
-        components: { Field: '@/components/MonthlyPatternField#default' },
-      },
-    },
-    {
-      type: 'row',
-      admin: { condition: data => data.recurrence && data.recurrence !== 'none' },
-      fields: [
-        { name: 'repeatInterval', label: { en: 'Repeat every', ru: 'Повторять каждые' }, type: 'number', min: 1, max: 52, defaultValue: 1,
-          admin: { components: { Field: '@/components/RepeatIntervalField#default' } } },
-        { name: 'repeatUntil', label: { en: 'Repeat until (optional)', ru: 'Повторять до (необязательно)' }, type: 'text',
-          admin: { components: { Field: '@/components/DateOnlyField#default' } } },
-      ],
-    },
-    {
-      name: 'repeatPreview', type: 'ui',
-      admin: { condition: data => data.recurrence && data.recurrence !== 'none', components: { Field: '@/components/RepeatPreviewField#default' } },
-    },
-    {
-      name: 'showWithEvents', type: 'checkbox', defaultValue: false,
-      label: { en: 'Show with one-time events', ru: 'Показывать вместе с разовыми событиями' },
-      admin: {
-        condition: data => data.recurrence && data.recurrence !== 'none',
-        description: { en: 'The calendar shows it in the one-time events’ colour and under their filter. It still repeats.',
-          ru: 'Календарь показывает его цветом разовых событий и в их фильтре. Событие всё равно повторяется.' },
-      },
-    },
-    {
-      name: 'exceptions',
-      label: { en: 'Changes to single dates', ru: 'Изменения в отдельные дни' },
-      labels: { singular: { en: 'Date change', ru: 'Изменение' }, plural: { en: 'Date changes', ru: 'Изменения' } },
-      type: 'array',
-      maxRows: 200,
-      admin: {
-        condition: data => data.recurrence && data.recurrence !== 'none',
-        initCollapsed: true,
-        description: {
-          en: 'Cancel one date, or give one date a different time, title or place. Every other date stays the same.',
-          ru: 'Отмените один день или измените для него время, название или место. Остальные дни не меняются.',
-        },
-        components: { RowLabel: '@/components/EventExceptionRowLabel#default' },
-      },
-      fields: [
+      type: 'tabs',
+      tabs: [
         {
-          type: 'row',
+          label: { en: 'Details', ru: 'Основное' },
           fields: [
-            { name: 'date', label: { en: 'Date', ru: 'Дата' }, type: 'text', required: true,
-              admin: { width: '40%', components: { Field: '@/components/DateOnlyField#default' } } },
-            { name: 'cancelled', label: { en: 'Cancelled on this date', ru: 'В этот день отменено' }, type: 'checkbox', defaultValue: false,
-              admin: { width: '60%', style: { alignSelf: 'end' } } },
+          { name: 'title', label: { en: 'Title', ru: 'Название' }, type: 'text', required: true },
+          { name: 'allDay', label: { en: 'All day', ru: 'Весь день' }, type: 'checkbox', defaultValue: false },
+          {
+            type: 'row',
+            fields: [
+              { name: 'startsAt', label: { en: 'Starts', ru: 'Начало' }, type: 'date', required: true, index: true,
+                admin: { date: { pickerAppearance: 'dayAndTime' }, components: { Field: '@/components/EventTimeField#default' } } },
+              { name: 'endsAt', label: { en: 'Ends', ru: 'Окончание' }, type: 'date',
+                admin: { date: { pickerAppearance: 'dayAndTime' }, components: { Field: '@/components/EventTimeField#default' } } },
+            ],
+          },
+          {
+            name: 'timeZone', label: { en: 'Time zone', ru: 'Часовой пояс' }, type: 'text', required: true,
+            defaultValue: async ({ req }) => churchDefault(req, church => canonicalTimeZone(church.timeZone) || null, 'America/Los_Angeles'),
+            admin: { components: { Field: '@/components/TimeZoneField#default' } },
+          },
+          { name: 'location', label: { en: 'Location', ru: 'Место' }, type: 'text',
+            defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultLocation || null, null) },
+          { name: 'address', label: { en: 'Address (for maps)', ru: 'Адрес (для карт)' }, type: 'text', maxLength: 300,
+            admin: { description: { en: 'Optional. The calendar shows the location name; clicking it shows this address with Copy address and Google or Apple Maps.',
+              ru: 'Необязательно. В календаре видно название места; нажатие на него показывает этот адрес с кнопками «Скопировать адрес» и Google или Apple Карты.' } },
+            defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultAddress || null, null) },
+          { name: 'description', label: { en: 'Description', ru: 'Описание' }, type: 'textarea' },
+          {
+            name: 'visibility', label: { en: 'Who can see it?', ru: 'Кто видит?' }, type: 'select', required: true, defaultValue: 'inherit',
+            options: [
+              { label: { en: 'Church default', ru: 'Как в настройках церкви' }, value: 'inherit' },
+              { label: { en: 'Public — everyone', ru: 'Все' }, value: 'public' },
+              { label: { en: 'Members only', ru: 'Только члены церкви' }, value: 'members' },
+              { label: { en: 'Leaders only', ru: 'Только руководители' }, value: 'leaders' },
+            ],
+            admin: { description: {
+              en: 'For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.',
+              ru: 'Для повторяющегося события это относится ко всей серии. «Только руководители» — владелец, администраторы и руководители церкви, например для пасторского совета.',
+            } },
+          },
+          { name: 'cancelled', label: { en: 'Event is cancelled', ru: 'Событие отменено' }, type: 'checkbox', defaultValue: false,
+            admin: { description: { en: 'For a recurring event this cancels every date. To cancel one date, use Changes to single dates.', ru: 'Для повторяющегося события это отменяет все дни. Чтобы отменить один день, используйте «Изменения в отдельные дни».' } } },
           ],
         },
         {
-          type: 'row',
-          admin: { condition: (_data, siblingData) => !siblingData?.cancelled },
+          label: { en: 'Repeats', ru: 'Повторение' },
+          description: { en: 'Leave “Does not repeat” for a one-time event.', ru: 'Для разового события оставьте «Не повторяется».' },
           fields: [
-            { name: 'startTime', label: { en: 'New start time', ru: 'Новое время начала' }, type: 'text', validate: timeOfDay,
-              admin: { width: '50%', components: { Field: '@/components/TimeOfDayField#default' } } },
-            { name: 'endTime', label: { en: 'New end time', ru: 'Новое время окончания' }, type: 'text', validate: timeOfDay,
-              admin: { width: '50%', components: { Field: '@/components/TimeOfDayField#default' } } },
+          {
+            name: 'recurrence', label: { en: 'Repeats', ru: 'Повторение' }, type: 'select', defaultValue: 'none',
+            options: [
+              { label: { en: 'Does not repeat', ru: 'Не повторяется' }, value: 'none' },
+              { label: { en: 'Weekly', ru: 'Каждую неделю' }, value: 'weekly' },
+              { label: { en: 'Monthly', ru: 'Каждый месяц' }, value: 'monthly' },
+            ],
+          },
+          {
+            name: 'monthlyPattern',
+            label: { en: 'Each month on', ru: 'Каждый месяц' },
+            type: 'select',
+            defaultValue: 'date',
+            options: [
+              { label: { en: 'The same date (for example the 4th)', ru: 'В то же число (например, 4-го)' }, value: 'date' },
+              { label: { en: 'The same weekday of that week (for example the first Friday)', ru: 'В тот же день недели (например, в первую пятницу)' }, value: 'weekday' },
+              { label: { en: 'The last such weekday (for example the last Monday)', ru: 'В последний такой день недели (например, в последний понедельник)' }, value: 'last-weekday' },
+            ],
+            admin: {
+              condition: data => data.recurrence === 'monthly',
+              description: { en: 'Named from the first date. Change the first date to choose another day.', ru: 'По первой дате. Чтобы выбрать другой день, измените первую дату.' },
+              components: { Field: '@/components/MonthlyPatternField#default' },
+            },
+          },
+          {
+            type: 'row',
+            admin: { condition: data => data.recurrence && data.recurrence !== 'none' },
+            fields: [
+              { name: 'repeatInterval', label: { en: 'Repeat every', ru: 'Повторять каждые' }, type: 'number', min: 1, max: 52, defaultValue: 1,
+                admin: { components: { Field: '@/components/RepeatIntervalField#default' } } },
+              { name: 'repeatUntil', label: { en: 'Repeat until (optional)', ru: 'Повторять до (необязательно)' }, type: 'text',
+                admin: { components: { Field: '@/components/DateOnlyField#default' } } },
+            ],
+          },
+          {
+            name: 'repeatPreview', type: 'ui',
+            admin: { condition: data => data.recurrence && data.recurrence !== 'none', components: { Field: '@/components/RepeatPreviewField#default' } },
+          },
+          {
+            name: 'showWithEvents', type: 'checkbox', defaultValue: false,
+            label: { en: 'Show with one-time events', ru: 'Показывать вместе с разовыми событиями' },
+            admin: {
+              condition: data => data.recurrence && data.recurrence !== 'none',
+              description: { en: 'The calendar shows it in the one-time events’ colour and under their filter. It still repeats.',
+                ru: 'Календарь показывает его цветом разовых событий и в их фильтре. Событие всё равно повторяется.' },
+            },
+          },
+          {
+            name: 'exceptions',
+            label: { en: 'Changes to single dates', ru: 'Изменения в отдельные дни' },
+            labels: { singular: { en: 'Date change', ru: 'Изменение' }, plural: { en: 'Date changes', ru: 'Изменения' } },
+            type: 'array',
+            maxRows: 200,
+            admin: {
+              condition: data => data.recurrence && data.recurrence !== 'none',
+              initCollapsed: true,
+              description: {
+                en: 'Cancel one date, or give one date a different time, title or place. Every other date stays the same.',
+                ru: 'Отмените один день или измените для него время, название или место. Остальные дни не меняются.',
+              },
+              components: { RowLabel: '@/components/EventExceptionRowLabel#default' },
+            },
+            fields: [
+              {
+                type: 'row',
+                fields: [
+                  { name: 'date', label: { en: 'Date', ru: 'Дата' }, type: 'text', required: true,
+                    admin: { width: '40%', components: { Field: '@/components/DateOnlyField#default' } } },
+                  { name: 'cancelled', label: { en: 'Cancelled on this date', ru: 'В этот день отменено' }, type: 'checkbox', defaultValue: false,
+                    admin: { width: '60%', style: { alignSelf: 'end' } } },
+                ],
+              },
+              {
+                type: 'row',
+                admin: { condition: (_data, siblingData) => !siblingData?.cancelled },
+                fields: [
+                  { name: 'startTime', label: { en: 'New start time', ru: 'Новое время начала' }, type: 'text', validate: timeOfDay,
+                    admin: { width: '50%', components: { Field: '@/components/TimeOfDayField#default' } } },
+                  { name: 'endTime', label: { en: 'New end time', ru: 'Новое время окончания' }, type: 'text', validate: timeOfDay,
+                    admin: { width: '50%', components: { Field: '@/components/TimeOfDayField#default' } } },
+                ],
+              },
+              {
+                type: 'row',
+                admin: { condition: (_data, siblingData) => !siblingData?.cancelled },
+                fields: [
+                  { name: 'title', label: { en: 'Different title', ru: 'Другое название' }, type: 'text', admin: { width: '50%' } },
+                  { name: 'location', label: { en: 'Different place', ru: 'Другое место' }, type: 'text', admin: { width: '50%' } },
+                ],
+              },
+              { name: 'note', label: { en: 'Note for this date', ru: 'Пояснение для этого дня' }, type: 'text', maxLength: 300,
+                admin: { placeholder: 'Christmas Eve service' } },
+            ],
+          },
           ],
         },
         {
-          type: 'row',
-          admin: { condition: (_data, siblingData) => !siblingData?.cancelled },
+          label: { en: 'Sign-ups', ru: 'Регистрация' },
           fields: [
-            { name: 'title', label: { en: 'Different title', ru: 'Другое название' }, type: 'text', admin: { width: '50%' } },
-            { name: 'location', label: { en: 'Different place', ru: 'Другое место' }, type: 'text', admin: { width: '50%' } },
+          { name: 'registrationsPanel', type: 'ui', admin: { components: { Field: '@/components/EventRegistrationsPanel#default' } } },
+          {
+            name: 'registration',
+            label: { en: 'Sign-up form', ru: 'Форма регистрации' },
+            type: 'json',
+            validate: (value: unknown, { data }: { data?: { recurrence?: unknown } }) => validateRegistrationField(value, data?.recurrence),
+            hooks: { beforeChange: [({ value }) => value == null ? null : normalizeRegistrationSettings(value)] },
+            admin: { components: { Field: '@/components/RegistrationSettingsField#default' } },
+          },
+          {
+            name: 'zeffyUrl',
+            label: { en: 'Zeffy sign-up and payment form', ru: 'Форма регистрации и оплаты Zeffy' },
+            type: 'text',
+            maxLength: 500,
+            validate: (value: unknown) => !value || Boolean(zeffyForm(value)) || 'Paste a link to a Zeffy form (https://www.zeffy.com/…) or its embed code.',
+            // Payload runs this before validate: tidy a good link, but leave a bad one for validate to refuse.
+            hooks: { beforeChange: [({ value }) => zeffyForm(value)?.url ?? (value ? value : null)] },
+            admin: { components: { Field: '@/components/ZeffyFormField#default' } },
+          },
+          // Which Zeffy campaign the form belongs to, so its orders land on this event.
+          { name: 'zeffyCampaignId', type: 'text', index: true, maxLength: 100, admin: { hidden: true } },
+          // Zeffy ticket types paid another way (cash, check, Zelle); those orders wait for a manager to tick Paid.
+          {
+            name: 'zeffyCashRateIds', type: 'json', admin: { hidden: true },
+            validate: (value: unknown) => value == null || (Array.isArray(value) && value.length <= 100 && value.every(item => typeof item === 'string' && item.length <= 100)) || 'Invalid cash ticket types.',
+          },
           ],
         },
-        { name: 'note', label: { en: 'Note for this date', ru: 'Пояснение для этого дня' }, type: 'text', maxLength: 300,
-          admin: { placeholder: 'Christmas Eve service' } },
+        {
+          label: { en: 'Reminders & more', ru: 'Напоминания и другое' },
+          fields: [
+          {
+            name: 'defaultReminderMinutes',
+            label: { en: 'Reminder in members’ calendars', ru: 'Напоминание в календаре' },
+            type: 'number', min: 0, max: 40320,
+            defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultReminderMinutes ?? null, null),
+            admin: { components: { Field: '@/components/ReminderField#default' } },
+          },
+          { name: 'url', label: { en: 'Registration or event website (optional)', ru: 'Сайт события или регистрации (необязательно)' }, type: 'text',
+            admin: { description: { en: 'An external website for registration or more information. Use a complete https:// address, or leave blank. The church event details page is created automatically.', ru: 'Внешний сайт для регистрации или подробностей. Укажите полный адрес https:// или оставьте пустым. Страница события создаётся автоматически.' } } },
+          { name: 'rsvpEnabled', label: { en: 'Let members RSVP', ru: 'Члены церкви могут ответить, придут ли' }, type: 'checkbox', defaultValue: true },
+          ],
+        },
       ],
     },
-    {
-      name: 'defaultReminderMinutes',
-      label: { en: 'Reminder in members’ calendars', ru: 'Напоминание в календаре' },
-      type: 'number', min: 0, max: 40320,
-      defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultReminderMinutes ?? null, null),
-      admin: { components: { Field: '@/components/ReminderField#default' } },
-    },
-    { name: 'url', label: { en: 'Registration or event website (optional)', ru: 'Сайт события или регистрации (необязательно)' }, type: 'text',
-      admin: { description: { en: 'An external website for registration or more information. Use a complete https:// address, or leave blank. The church event details page is created automatically.', ru: 'Внешний сайт для регистрации или подробностей. Укажите полный адрес https:// или оставьте пустым. Страница события создаётся автоматически.' } } },
-    { name: 'rsvpEnabled', label: { en: 'Let members RSVP', ru: 'Члены церкви могут ответить, придут ли' }, type: 'checkbox', defaultValue: true },
-    { name: 'cancelled', label: { en: 'Event is cancelled', ru: 'Событие отменено' }, type: 'checkbox', defaultValue: false,
-      admin: { description: { en: 'For a recurring event this cancels every date. To cancel one date, use Changes to single dates.', ru: 'Для повторяющегося события это отменяет все дни. Чтобы отменить один день, используйте «Изменения в отдельные дни».' } } },
-    {
-      name: 'zeffyUrl',
-      label: { en: 'Zeffy sign-up and payment form', ru: 'Форма регистрации и оплаты Zeffy' },
-      type: 'text',
-      maxLength: 500,
-      validate: (value: unknown) => !value || Boolean(zeffyForm(value)) || 'Paste a link to a Zeffy form (https://www.zeffy.com/…) or its embed code.',
-      // Payload runs this before validate: tidy a good link, but leave a bad one for validate to refuse.
-      hooks: { beforeChange: [({ value }) => zeffyForm(value)?.url ?? (value ? value : null)] },
-      admin: { components: { Field: '@/components/ZeffyFormField#default' } },
-    },
-    // Which Zeffy campaign the form belongs to, so its orders land on this event.
-    { name: 'zeffyCampaignId', type: 'text', index: true, maxLength: 100, admin: { hidden: true } },
-    // Zeffy ticket types paid another way (cash, check, Zelle); those orders wait for a manager to tick Paid.
-    {
-      name: 'zeffyCashRateIds', type: 'json', admin: { hidden: true },
-      validate: (value: unknown) => value == null || (Array.isArray(value) && value.length <= 100 && value.every(item => typeof item === 'string' && item.length <= 100)) || 'Invalid cash ticket types.',
-    },
-    {
-      name: 'registration',
-      label: { en: 'Sign-up form', ru: 'Форма регистрации' },
-      type: 'json',
-      validate: (value: unknown, { data }: { data?: { recurrence?: unknown } }) => validateRegistrationField(value, data?.recurrence),
-      hooks: { beforeChange: [({ value }) => value == null ? null : normalizeRegistrationSettings(value)] },
-      admin: { components: { Field: '@/components/RegistrationSettingsField#default' } },
-    },
-    { name: 'registrationsPanel', type: 'ui', admin: { components: { Field: '@/components/EventRegistrationsPanel#default' } } },
   ],
 }

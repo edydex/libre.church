@@ -597,6 +597,10 @@ export interface Event {
    * For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.
    */
   visibility: 'inherit' | 'public' | 'members' | 'leaders';
+  /**
+   * For a recurring event this cancels every date. To cancel one date, use Changes to single dates.
+   */
+  cancelled?: boolean | null;
   recurrence?: ('none' | 'weekly' | 'monthly') | null;
   /**
    * Named from the first date. Change the first date to choose another day.
@@ -623,16 +627,15 @@ export interface Event {
         id?: string | null;
       }[]
     | null;
-  defaultReminderMinutes?: number | null;
-  /**
-   * An external website for registration or more information. Use a complete https:// address, or leave blank. The church event details page is created automatically.
-   */
-  url?: string | null;
-  rsvpEnabled?: boolean | null;
-  /**
-   * For a recurring event this cancels every date. To cancel one date, use Changes to single dates.
-   */
-  cancelled?: boolean | null;
+  registration?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   zeffyUrl?: string | null;
   zeffyCampaignId?: string | null;
   zeffyCashRateIds?:
@@ -644,15 +647,12 @@ export interface Event {
     | number
     | boolean
     | null;
-  registration?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
+  defaultReminderMinutes?: number | null;
+  /**
+   * An external website for registration or more information. Use a complete https:// address, or leave blank. The church event details page is created automatically.
+   */
+  url?: string | null;
+  rsvpEnabled?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2734,6 +2734,7 @@ export interface EventsSelect<T extends boolean = true> {
   address?: T;
   description?: T;
   visibility?: T;
+  cancelled?: T;
   recurrence?: T;
   monthlyPattern?: T;
   repeatInterval?: T;
@@ -2751,14 +2752,13 @@ export interface EventsSelect<T extends boolean = true> {
         note?: T;
         id?: T;
       };
-  defaultReminderMinutes?: T;
-  url?: T;
-  rsvpEnabled?: T;
-  cancelled?: T;
+  registration?: T;
   zeffyUrl?: T;
   zeffyCampaignId?: T;
   zeffyCashRateIds?: T;
-  registration?: T;
+  defaultReminderMinutes?: T;
+  url?: T;
+  rsvpEnabled?: T;
   updatedAt?: T;
   createdAt?: T;
 }

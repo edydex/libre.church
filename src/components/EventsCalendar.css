@@ -42,3 +42,6 @@
   .heritage-events__row .heritage-events__row { grid-template-columns: 1fr 1fr; }
   .heritage-events__dialog { padding: 16px; }
 }
+
+/* "All settings →" next to Close in the event dialog's header. */
+.heritage-events__header-actions { display: inline-flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; }
