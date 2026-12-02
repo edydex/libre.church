@@ -2322,3 +2322,25 @@ body:has(.heritage-planner-frame) .template-default__nav-toggler-wrapper,
 .heritage-zeffy__steps p { margin: 0 0 .35rem; }
 .heritage-zeffy__steps code { overflow-wrap: anywhere; padding: .2rem .4rem; border-radius: 4px; background: var(--theme-elevation-50); }
 .heritage-zeffy fieldset h4 { margin: .6rem 0 .2rem; }
+.heritage-zeffy h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+/* Payload's own "success" palette is blue; connected should read as green. */
+.heritage-zeffy { --zeffy-ok-bg: #ecfdf3; --zeffy-ok-line: #12b76a; --zeffy-ok-text: #05603a; --zeffy-ok-badge: #067647; }
+html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14); --zeffy-ok-line: #32d583; --zeffy-ok-text: #75e0a7; --zeffy-ok-badge: #067647; }
+.heritage-zeffy__badge { padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600;
+  background: var(--zeffy-ok-badge); color: #fff; }
+.heritage-zeffy__status { display: grid; gap: .25rem; margin: .6rem 0 .8rem; padding: .75rem 1rem; border-radius: 6px;
+  border-left: 4px solid var(--theme-elevation-400); background: var(--theme-elevation-50); }
+.heritage-zeffy__status strong { font-size: 1rem; }
+.heritage-zeffy__status--ok { border-left-color: var(--zeffy-ok-line); background: var(--zeffy-ok-bg); }
+.heritage-zeffy__status--ok strong { color: var(--zeffy-ok-text); }
+.heritage-zeffy__status--warn { border-left-color: var(--theme-warning-600); background: var(--theme-warning-100); }
+.heritage-zeffy__status--warn strong { color: var(--theme-warning-800); }
+.heritage-zeffy__status--error { border-left-color: var(--theme-error-500); background: var(--theme-error-50); }
+.heritage-zeffy__status--error strong { color: var(--theme-error-750); }
+.heritage-zeffy__summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; margin: 0 0 .8rem; }
+.heritage-zeffy__summary dt { font-weight: 600; }
+.heritage-zeffy__summary dd { margin: 0; overflow-wrap: anywhere; }
+.heritage-zeffy__summary code { padding: .1rem .35rem; border-radius: 4px; background: var(--theme-elevation-50); }
+.heritage-zeffy__change > summary { cursor: pointer; padding: .3rem 0; font-weight: 600; }
+.heritage-zeffy__change[open] > summary { margin-bottom: .4rem; }
+@media (max-width: 600px) { .heritage-zeffy__summary { grid-template-columns: minmax(0, 1fr); gap: .1rem; } .heritage-zeffy__summary dd { margin-bottom: .4rem; } }
