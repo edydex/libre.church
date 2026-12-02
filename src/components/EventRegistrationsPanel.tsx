@@ -15,12 +15,16 @@ const STATUS_LABELS: Record<RegistrationStatus, string> = { confirmed: 'Confirme
 // Organizer view on the event's edit page: who signed up, who paid, export.
 export default function EventRegistrationsPanel() {
   const t = useWorkspaceText()
-  const { id } = useDocumentInfo()
+  const { id, savedDocumentData } = useDocumentInfo()
   const settings = useFormFields(([fields]) => fields.registration?.value) as { enabled?: boolean; capacity?: number | null; currency?: string } | null
   const zeffyUrl = useFormFields(([fields]) => fields.zeffyUrl?.value) as string | null
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<number | null>(null)
+  // The server reads the saved form link, so a changed, unsaved link has to be saved first.
+  const modified = (zeffyUrl || null) !== ((savedDocumentData?.zeffyUrl as string | null | undefined) || null)
+  const [importing, setImporting] = useState(false)
+  const [imported, setImported] = useState('')
 
   const load = useCallback(async () => {
     if (!id) return
@@ -39,6 +43,20 @@ export default function EventRegistrationsPanel() {
     const response = await fetch(`/api/event-registrations/${row.id}`, { method: 'PATCH', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
     if (!response.ok) { setError(t('Could not save. Reloading the list.')); void load() }
+  }
+
+  // Orders placed before Zeffy was connected (or a notification that never came) are fetched from Zeffy.
+  const importZeffy = async () => {
+    setImporting(true); setImported(''); setError('')
+    try {
+      const response = await fetch(`/api/community/zeffy/events/${encodeURIComponent(String(id))}/import`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || t('Could not reach Zeffy. Try again in a few minutes.'))
+      setImported(result.total
+        ? t('From Zeffy: {created} added, {updated} already here, {skipped} not added (cancelled, failed or without an email).', result)
+        : t('Zeffy has no orders for this form yet.'))
+      await load()
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) } finally { setImporting(false) }
   }
 
   // Zeffy orders land here too, so the list shows for an event with a Zeffy form even without our own form.
@@ -60,7 +78,11 @@ export default function EventRegistrationsPanel() {
       <a href={`/api/community/calendar/events/${encodeURIComponent(String(id))}/registrations.csv`}>{t('Download spreadsheet (CSV)')}</a>
       {' · '}<a href={`/events/${encodeURIComponent(String(id))}`} target="_blank" rel="noopener noreferrer">{t('Open the public sign-up page')}</a>
       {' · '}<button type="button" onClick={() => void load()}>{t('Refresh')}</button>
+      {zeffyUrl && <>{' · '}<button type="button" disabled={importing || modified} onClick={() => void importZeffy()}
+        title={modified ? t('Save the event first.') : undefined}>{importing ? t('Asking Zeffy…') : t('Bring in Zeffy orders')}</button></>}
     </p>
+    {zeffyUrl && modified && <p className="heritage-registration-settings__hint">{t('Save the event before bringing in Zeffy orders.')}</p>}
+    {imported && <p role="status" className="heritage-registration-settings__hint">{imported}</p>}
     {error && <p role="alert" className="heritage-registration-settings__error">{error}</p>}
     {rows === null && !error && <p>{t('Loading…')}</p>}
     {rows?.length === 0 && <p>{t('No one has signed up yet.')}</p>}

@@ -9,7 +9,7 @@ import config from '../src/payload.config.ts'
 import { migrations } from '../src/migrations/index.ts'
 import { calendarEndpoints } from '../src/endpoints/calendar.ts'
 import { eventRegistrationEndpoints } from '../src/endpoints/eventRegistration.ts'
-import { zeffyCampaignResponse, zeffyCampaignsResponse, zeffyConnectionResponse, zeffyWebhookResponse } from '../src/endpoints/zeffy.ts'
+import { zeffyCampaignResponse, zeffyCampaignsResponse, zeffyConnectionResponse, zeffyImportResponse, zeffyWebhookResponse } from '../src/endpoints/zeffy.ts'
 import { ZEFFY_NOTES, type ZeffyPayment } from '../src/lib/zeffy.ts'
 import { assertDisposableLiveDatabase } from './lib/disposableLiveDatabase.ts'
 
@@ -64,6 +64,14 @@ test('Zeffy: a church connects once, each Zeffy order lands in the event’s Sig
           currency: 'usd', rates: [{ id: 'adult', title: 'Adult', amount: 15000, currency: 'usd', is_add_on: false }, { id: 'cash', title: 'Pay cash at church', amount: 0, currency: 'usd', is_add_on: false },
             { id: 'tshirt', title: 'T-shirt', amount: 2000, currency: 'usd', is_add_on: true }] })
         if (path === '/campaigns/camp-gift') return Response.json({ id: 'camp-gift', title: 'Building fund', url: 'https://zeffy.com/en-US/donation-form/building-fund', rates: [] })
+        if (path === '/payments') {
+          // Two per page, so the import has to follow Zeffy's cursor; one listed order lacks its tickets.
+          const all = [...payments.values()].filter(item => item.campaign_id === address.searchParams.get('campaign'))
+          const after = address.searchParams.get('starting_after')
+          const start = after ? all.findIndex(item => item.id === after) + 1 : 0
+          const data = all.slice(start, start + 2).map(item => item.id === 'pay-early' ? { ...item, items: undefined } : item)
+          return Response.json({ object: 'list', data, has_more: start + 2 < all.length, next_cursor: data.at(-1)?.id ?? null })
+        }
         const payment = payments.get(path.replace('/payments/', ''))
         if (path.startsWith('/payments/') && payment) return Response.json(payment)
         return Response.json({ error: { code: 'resource_not_found' } }, { status: 404 })
@@ -222,11 +230,38 @@ test('Zeffy: a church connects once, each Zeffy order lands in the event’s Sig
       assert.ok(status.lastEventAt)
       assert.equal((await rows()).filter(row => row.email === 'late@example.invalid').length, 1)
 
-      // Disconnected: notifications are refused (Zeffy retries for three days) and nothing changes.
+      // An order placed before Zeffy was connected never sends a notification: managers bring it in from Zeffy.
+      payments.set('pay-early', order('pay-early', { buyer: { email: 'early@example.invalid', first_name: 'Early', last_name: 'Bird' } }))
+      const importFor = async (eventId: number, headers: Record<string, string>) => zeffyImportResponse(await request('post', undefined, { headers, params: { id: String(eventId) } }), { fetch: zeffy })
+      assert.equal((await importFor(event.id, {})).status, 401)
+      assert.equal((await importFor(event.id, await login('member@example.invalid'))).status, 403)
+      assert.equal((await importFor(999999, leaderHeaders)).status, 404)
       const before = (await rows()).length
+      const first = await (await importFor(event.id, leaderHeaders)).json()
+      const known = [...payments.values()].filter(item => item.campaign_id === 'camp-retreat').length
+      assert.deepEqual([first.created, first.total, first.created + first.updated + first.skipped, first.complete], [1, known, known, true])
+      const early = (await rows()).find(row => row.email === 'early@example.invalid')
+      assert.deepEqual([early.paid, early.paidNote, early.zeffyPaymentId], [true, ZEFFY_NOTES.card, 'pay-early'])
+      assert.equal((await rows()).length, before + 1)
+      const again = await (await importFor(event.id, leaderHeaders)).json()
+      assert.deepEqual([again.created, again.updated], [0, first.updated + 1], 'repeating adds nothing twice')
+      assert.equal((await rows()).length, before + 1)
+      // A link that is not one of the church's forms, and an event without a form, are explained.
+      const stranger = await payload.create({ collection: 'events', overrideAccess: false, user: leader, data: { community: church.id, title: 'Picnic',
+        startsAt: '2027-06-06T17:00:00.000Z', timeZone: 'America/Los_Angeles', zeffyUrl: 'https://www.zeffy.com/en-US/ticketing/someone-elses-picnic' } })
+      const strangerResult = await importFor(stranger.id, leaderHeaders)
+      assert.equal(strangerResult.status, 404)
+      assert.match((await strangerResult.json()).error, /not one of the church’s Zeffy forms/)
+      const plain = await payload.create({ collection: 'events', overrideAccess: false, user: leader, data: { community: church.id, title: 'Prayer',
+        startsAt: '2027-06-07T17:00:00.000Z', timeZone: 'America/Los_Angeles' } })
+      assert.equal((await importFor(plain.id, leaderHeaders)).status, 400)
+
+      // Disconnected: notifications are refused (Zeffy retries for three days) and nothing changes.
+      const beforeDisconnect = (await rows()).length
       await connect('delete')
       assert.equal((await notify('payment.completed', payments.get('pay-late')!)).status, 503)
-      assert.equal((await rows()).length, before)
+      assert.equal((await rows()).length, beforeDisconnect)
+      assert.equal((await importFor(event.id, leaderHeaders)).status, 409, 'nothing to ask Zeffy with')
 
       // Removing the form from the event forgets its campaign and cash ticket types.
       const cleared = await payload.update({ collection: 'events', id: event.id, overrideAccess: false, user: leader, data: { zeffyUrl: '' } })

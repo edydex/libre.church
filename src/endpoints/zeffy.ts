@@ -116,21 +116,30 @@ async function apiKeyFor(req: PayloadRequest) {
   return { denied, apiKey }
 }
 
+type ZeffyList<T> = { data?: T[]; has_more?: boolean; next_cursor?: string | null }
+
+/** Every page of a Zeffy list, up to a limit, following Zeffy's cursor. */
+async function zeffyListAll<T extends { id: string }>(apiKey: string, path: string, maxPages: number, fetchImpl?: typeof fetch) {
+  const items: T[] = []
+  let after = ''
+  for (let page = 0; page < maxPages; page++) {
+    const join = path.includes('?') ? '&' : '?'
+    const result = await zeffyApi<ZeffyList<T>>(apiKey, `${path}${join}limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ''}`, fetchImpl)
+    const batch = Array.isArray(result.data) ? result.data : []
+    items.push(...batch)
+    if (!result.has_more || !batch.length) return { items, complete: true }
+    after = result.next_cursor || batch.at(-1)!.id
+  }
+  return { items, complete: false }
+}
+
 /** The church's Zeffy forms, newest first, for choosing one on an event. */
 export async function zeffyCampaignsResponse(req: PayloadRequest, options: Options = {}) {
   try {
     const { denied, apiKey } = await apiKeyFor(req)
     if (denied) return denied
     if (!apiKey) return json(req, { connected: false, campaigns: [] })
-    const campaigns: ZeffyCampaign[] = []
-    let after = ''
-    for (let page = 0; page < 5; page++) {
-      const result = await zeffyApi<{ data?: ZeffyCampaign[]; has_more?: boolean; next_cursor?: string | null }>(apiKey, `/campaigns?limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ''}`, options.fetch)
-      const batch = Array.isArray(result.data) ? result.data : []
-      campaigns.push(...batch)
-      if (!result.has_more || !batch.length) break
-      after = result.next_cursor || batch.at(-1)!.id
-    }
+    const { items: campaigns } = await zeffyListAll<ZeffyCampaign>(apiKey, '/campaigns', 5, options.fetch)
     return json(req, { connected: true, campaigns: campaigns.sort((a, b) => Number(b.created || 0) - Number(a.created || 0)).map(campaignSummary) })
   } catch (error) { return failure(req, error, 'Zeffy campaigns failed') }
 }
@@ -279,9 +288,56 @@ export async function zeffyWebhookResponse(req: PayloadRequest, options: Options
   }
 }
 
+/**
+ * Bring in an event's Zeffy orders by asking Zeffy for them, for orders placed before Zeffy was
+ * connected or notifications that never arrived. Safe to repeat: each order is matched by its
+ * Zeffy id, exactly as the webhook does, so nothing is added twice.
+ */
+export async function zeffyImportResponse(req: PayloadRequest, options: Options = {}) {
+  try {
+    const { denied, apiKey } = await apiKeyFor(req)
+    if (denied) return denied
+    if (!apiKey) return json(req, { error: 'Connect Zeffy in Church settings first.' }, 409)
+    const communityId = (await church(req)).id
+    const eventId = Number(req.routeParams?.id)
+    const event = Number.isSafeInteger(eventId) && eventId > 0
+      ? await req.payload.findByID({ collection: 'events', id: eventId, depth: 0, overrideAccess: true, showHiddenFields: true, req, disableErrors: true }) as Record<string, any> | null
+      : null
+    const eventCommunity = event && (typeof event.community === 'object' ? event.community?.id : event.community)
+    if (!event || Number(eventCommunity) !== communityId) return json(req, { error: 'Event not found.' }, 404)
+    const form = zeffyForm(event.zeffyUrl)
+    if (!form) return json(req, { error: 'Save a Zeffy form on this event first.' }, 400)
+
+    // The event remembers its form once an order arrives; before that, find it by its link.
+    let campaignId = String(event.zeffyCampaignId || '')
+    if (!campaignId) {
+      const { items } = await zeffyListAll<ZeffyCampaign>(apiKey, '/campaigns', 5, options.fetch)
+      campaignId = items.find(campaign => zeffyForm(campaign.url)?.slug === form.slug)?.id || ''
+      if (!campaignId) return json(req, { error: 'This Zeffy link is not one of the church’s Zeffy forms. Check the link, or connect the Zeffy account that owns it.' }, 404)
+      await req.payload.update({ collection: 'events', id: event.id, overrideAccess: true, req, data: { zeffyCampaignId: campaignId } as any })
+      event.zeffyCampaignId = campaignId
+    }
+    let campaign: ZeffyCampaign | null = null
+    try { campaign = await zeffyApi<ZeffyCampaign>(apiKey, `/campaigns/${encodeURIComponent(campaignId)}`, options.fetch) } catch (error) {
+      if (!(error instanceof ZeffyApiError) || error.status !== 404) throw error
+    }
+    const { items: payments, complete } = await zeffyListAll<ZeffyPayment>(apiKey, `/payments?campaign=${encodeURIComponent(campaignId)}`, 50, options.fetch)
+    const counts = { created: 0, updated: 0, skipped: 0 }
+    for (const listed of payments) {
+      if (String(listed.campaign_id || campaignId) !== campaignId) continue
+      // The list normally carries the whole order; read it again only if the tickets are missing.
+      const payment = Array.isArray(listed.items) ? listed
+        : await zeffyApi<ZeffyPayment>(apiKey, `/payments/${encodeURIComponent(listed.id)}`, options.fetch)
+      counts[await saveOrder(req, communityId, payment, event, campaign) as keyof typeof counts] += 1
+    }
+    return json(req, { ok: true, ...counts, total: payments.length, complete })
+  } catch (error) { return failure(req, error, 'Zeffy order import failed') }
+}
+
 export const zeffyEndpoints: Endpoint[] = [
   ...(['get', 'put', 'delete'] as const).map(method => ({ path: '/community/zeffy/connection', method, handler: (req: PayloadRequest) => zeffyConnectionResponse(req) })),
   { path: '/community/zeffy/campaigns', method: 'get', handler: req => zeffyCampaignsResponse(req) },
   { path: '/community/zeffy/campaigns/:id', method: 'get', handler: req => zeffyCampaignResponse(req) },
   { path: '/community/zeffy/webhook', method: 'post', handler: req => zeffyWebhookResponse(req) },
+  { path: '/community/zeffy/events/:id/import', method: 'post', handler: req => zeffyImportResponse(req) },
 ]
