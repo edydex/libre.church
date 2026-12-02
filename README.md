@@ -1,0 +1,47 @@
+# libre.church
+
+The church app of the Heritage suite: your church's **calendar and events**, **your serving
+schedule** and **the church's songs**, straight from your own church's server.
+
+- **Heritage** (the Bible app) is for reading and studying the Bible, reading plans and notes.
+- **libre.church** (this app) is for the local church: what's on, when you serve, what we sing.
+- **SyncShow** runs the screens on Sunday.
+
+Every church runs its own [Heritage Community](https://github.com/edydex/heritage-community)
+server. The app keeps no data of its own and talks only to the church you choose.
+
+## What it does today
+
+- **Find your church** by its address (for example `yourchurch.heritage.faith`).
+- **Calendar**: public events for everyone, members-only events once you sign in. Event pages
+  show times, places (with copy address and maps), files you may download, and Zeffy sign-ups.
+- **Serving**: see when you serve, answer requests ("I'll be there" / "I can't make it"),
+  add away dates, and, for home group leaders, answer "meeting this week?".
+- **Songs**: the church's published songs, with lyrics, a second language and chords.
+- **Sign in** with a one-time link by email. No password; sessions last 30 days.
+
+Church servers allow `https://libre.church` by default and send sign-in links that open it
+(`app: "church"`); see the server's `LIBRE_CHURCH_APP_URL` setting.
+
+## Develop
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test
+npm run build    # static site in dist/
+```
+
+For a local church server, set `LIBRE_CHURCH_APP_URL=http://localhost:5173` on it so its
+sign-in emails open your dev app.
+
+The calendar components are shared with the church server. They live in
+`community-server/packages` of the Heritage repository and are copied into `vendor/`:
+
+```bash
+npm run sync-shared -- ../heritage_study_bible
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

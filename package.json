@@ -1,0 +1,28 @@
+{
+  "name": "libre-church",
+  "private": true,
+  "version": "0.1.0",
+  "description": "libre.church: the church app for your own church's Heritage Community server. Calendar, events, serving and songs.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "sync-shared": "scripts/sync-shared.sh"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@vitejs/plugin-react": "^5.0.0",
+    "happy-dom": "^20.10.6",
+    "vite": "^6.0.0",
+    "vitest": "^4.0.0"
+  }
+}
