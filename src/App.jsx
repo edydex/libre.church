@@ -1,4 +1,6 @@
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { listenForAppLinks } from './lib/native.js'
 import { ChurchProvider, useChurchState } from './ChurchContext.jsx'
 import { CalendarPage, EventPage } from './pages/CalendarPage.jsx'
 import CallbackPage from './pages/CallbackPage.jsx'
@@ -18,6 +20,8 @@ const TABS = [
 function Shell() {
   const { church } = useChurchState()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => listenForAppLinks(navigate), [navigate])
   // The sign-in link works before a church is chosen: it names the church itself.
   if (!church && pathname !== '/callback') return <div className="app app--welcome"><main className="app__main"><ConnectPage /></main></div>
   return <div className="app">

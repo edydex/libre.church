@@ -57,3 +57,14 @@ describe('signing in', () => {
     expect(currentSession()).toBe(null)
   })
 })
+
+describe('the Android app', () => {
+  it('turns its sign-in link into the app’s own page, and nothing else', async () => {
+    const { appLink, appRoute } = await import('./native.js')
+    expect(appRoute('church.libre.app://callback?server=https%3A%2F%2Fwotbc.example&token=abc')).toBe('/callback?server=https%3A%2F%2Fwotbc.example&token=abc')
+    expect(appRoute('church.libre.app://elsewhere?token=abc')).toBe(null)
+    expect(appRoute('https://libre.church/callback?token=abc')).toBe(null)
+    expect(appRoute('not a link')).toBe(null)
+    expect(appLink('?server=x&token=y')).toBe('church.libre.app://callback?server=x&token=y')
+  })
+})

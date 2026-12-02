@@ -1,0 +1,9 @@
+{
+  "appId": "church.libre.app",
+  "appName": "libre.church",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false
+  }
+}
