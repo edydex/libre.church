@@ -1,0 +1,59 @@
+name: Android preview APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'public/**'
+      - 'vendor/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - 'vite.config.js'
+      - '.github/workflows/android.yml'
+
+concurrency:
+  group: android-preview
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # Capacitor 8 builds its Android library for Java 21.
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Build
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          # Each build gets a higher version number so phones accept it as an update.
+          ./gradlew assembleDebug -PversionCode=${{ github.run_number }} --no-daemon
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "libre-church-preview-${{ github.run_number }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libre-church-preview-apk
+          path: libre-church-preview-*.apk
+          retention-days: 30

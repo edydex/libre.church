@@ -71,7 +71,8 @@ function deviceIdentity() {
     id = `libre-church-${crypto.randomUUID()}`
     write(DEVICE_KEY, id)
   }
-  return { deviceId: id, deviceName: 'libre.church', platform: 'web' }
+  const android = typeof window !== 'undefined' && window.Capacitor?.getPlatform?.() === 'android'
+  return { deviceId: id, deviceName: android ? 'libre.church for Android' : 'libre.church', platform: android ? 'android' : 'web' }
 }
 
 /** A request to the church's API, signed in when there is a session. */
