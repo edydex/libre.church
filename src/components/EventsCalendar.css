@@ -45,3 +45,8 @@
 
 /* "All settings →" next to Close in the event dialog's header. */
 .heritage-events__header-actions { display: inline-flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; }
+
+/* Under "Change one date": that date's files and the way to give it its own page. */
+.heritage-events__date-extras { border-top: 1px solid var(--theme-elevation-150, #ddd); margin-top: .5rem; padding-top: .8rem; }
+.heritage-events__date-extras h3 { font-size: 1rem; font-weight: 600; margin: .6rem 0 .2rem; }
+.heritage-events__date-extras .heritage-event-files__drop { margin-bottom: .6rem; }

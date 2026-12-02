@@ -626,6 +626,7 @@ export interface Event {
         title?: string | null;
         location?: string | null;
         note?: string | null;
+        separateEvent?: (number | null) | Event;
         id?: string | null;
       }[]
     | null;
@@ -2780,6 +2781,7 @@ export interface EventsSelect<T extends boolean = true> {
         title?: T;
         location?: T;
         note?: T;
+        separateEvent?: T;
         id?: T;
       };
   registration?: T;

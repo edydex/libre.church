@@ -33,16 +33,18 @@ export const EventFiles: CollectionConfig = {
   upload: { staticDir: EVENT_FILES_DIR, mimeTypes: EVENT_FILE_TYPES },
   access: { read: eventFileAccess, create: createCommunityContent, update: eventFileAccess, delete: eventFileAccess },
   hooks: {
-    beforeValidate: [async ({ data, req, originalDoc, operation }) => {
+    beforeValidate: [async ({ data, req, originalDoc, operation, context }) => {
       if (!data) return data
       const size = Number((req.file as { size?: number } | undefined)?.size ?? data.filesize ?? 0)
       if (size > EVENT_FILE_MAX_BYTES) throw new APIError('Files can be up to 50 MB.', 413, undefined, true)
       const next = { ...data }
       if (typeof next.title === 'string') next.title = next.title.trim().slice(0, 200) || null
       if (!next.title && !(operation === 'update' && originalDoc?.title) && req.file?.name) next.title = String(req.file.name).replace(/\.[^.]+$/, '').slice(0, 200)
-      // A file belongs to an event in the same church; it never moves to another event.
-      const eventId = relationId(operation === 'update' ? originalDoc?.event : next.event)
-      if (operation === 'update' && next.event != null && String(relationId(next.event)) !== String(relationId(originalDoc?.event))) {
+      // A file belongs to an event in the same church; it never moves to another event (except with
+      // its date, when that date of a repeating event is given its own event on the server).
+      const moving = operation === 'update' && Boolean(context?.moveEventFile)
+      const eventId = relationId(operation === 'update' && !moving ? originalDoc?.event : next.event)
+      if (operation === 'update' && !moving && next.event != null && String(relationId(next.event)) !== String(relationId(originalDoc?.event))) {
         throw new APIError('A file stays with the event it was added to.', 400, undefined, true)
       }
       if (eventId) {

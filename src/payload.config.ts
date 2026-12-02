@@ -45,6 +45,7 @@ import { People } from '@/collections/People'
 import { Events } from '@/collections/Events'
 import { EventFiles } from '@/collections/EventFiles'
 import { eventFileEndpoints } from '@/endpoints/eventFiles'
+import { eventDateEndpoints } from '@/endpoints/eventDates'
 import { Media } from '@/collections/Media'
 import { Memberships } from '@/collections/Memberships'
 import { PlanCohorts } from '@/collections/PlanCohorts'
@@ -291,6 +292,7 @@ export default buildConfig({
     ...zeffyEndpoints,
     ...peopleAccessEndpoints,
     ...eventFileEndpoints,
+    ...eventDateEndpoints,
     ...calendarMcpEndpoints,
     ...sermonPresentationEndpoints,
     ...serviceHistoryEndpoints,

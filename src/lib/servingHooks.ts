@@ -74,12 +74,14 @@ export const prepareTeam: CollectionBeforeChangeHook = async ({ data, originalDo
 
 const FIXED_ASSIGNMENT_FIELDS = ['community', 'event', 'date', 'team', 'positionId', 'position', 'person', 'scheduledBy'] as const
 
-export const prepareServingAssignment: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+export const prepareServingAssignment: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req, context }) => {
   const next = { ...data }
   const system = systemWrite(req)
   if (operation === 'update' && originalDoc) {
     // Who, when and where never change; remove the assignment and schedule again instead.
-    for (const key of FIXED_ASSIGNMENT_FIELDS) next[key] = originalDoc[key]
+    // The one exception is server code giving that date its own event: the event changes, the date stays.
+    const movedEvent = context?.moveServingToEvent != null ? Number(context.moveServingToEvent) : null
+    for (const key of FIXED_ASSIGNMENT_FIELDS) next[key] = key === 'event' && movedEvent ? movedEvent : originalDoc[key]
     if (!system) next.requestedAt = originalDoc.requestedAt ?? null
   } else {
     const communityId = await communityFor(req, next.community)

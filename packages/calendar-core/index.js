@@ -145,6 +145,7 @@ export function eventOccurrences(event, from, to, options = {}) {
       : recurrence === 'monthly' ? months % interval === 0 && monthlyMatch(date, startDate, event.monthlyPattern) : date === startDate
     if (!occurs) continue
     const change = recurrence === 'none' ? null : dateException(event, date)
+    if (change?.separateEvent) continue
     if (change?.cancelled && !options.includeCancelled) continue
     let startsAt, endsAt
     try {

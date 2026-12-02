@@ -211,6 +211,9 @@ export const Events: CollectionConfig = {
               },
               { name: 'note', label: { en: 'Note for this date', ru: 'Пояснение для этого дня' }, type: 'text', maxLength: 300,
                 admin: { placeholder: 'Christmas Eve service' } },
+              // This date has its own one-time event (its own page, sign-ups and files); the series skips it.
+              // Deleting that event clears this (the database sets it to null) and the date comes back.
+              { name: 'separateEvent', type: 'relationship', relationTo: 'events', admin: { hidden: true } },
             ],
           },
           ],

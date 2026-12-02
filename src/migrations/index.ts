@@ -9,6 +9,7 @@ import * as eventAddresses from './20261201_120000_event_addresses';
 import * as zeffyPayments from './20261202_120000_zeffy_payments';
 import * as eventShowWithEvents from './20261203_120000_event_show_with_events';
 import * as eventFiles from './20261204_120000_event_files';
+import * as eventSeparateDates from './20261205_120000_event_separate_dates';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -175,4 +176,5 @@ export const migrations = [
   { name: '20261202_120000_zeffy_payments', up: zeffyPayments.up, down: zeffyPayments.down },
   { name: '20261203_120000_event_show_with_events', up: eventShowWithEvents.up, down: eventShowWithEvents.down },
   { name: '20261204_120000_event_files', up: eventFiles.up, down: eventFiles.down },
+  { name: '20261205_120000_event_separate_dates', up: eventSeparateDates.up, down: eventSeparateDates.down },
 ];

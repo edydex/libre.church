@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { listedAsRecurring } from '../packages/calendar-core/index.js'
+import { eventOccurrences, listedAsRecurring } from '../packages/calendar-core/index.js'
 import { monthlyPatternLabel, nextDates, patternFits, repeatSummary } from '../src/lib/repeatWording.ts'
 
 test('monthly choices are named from the first date, in English and Russian', () => {
@@ -51,4 +51,12 @@ test('a repeating event can be listed with the one-time events without stopping 
   assert.equal(listedAsRecurring({ recurring: true, showWithEvents: true }), false)
   assert.equal(listedAsRecurring({ recurring: false, showWithEvents: false }), false)
   assert.equal(listedAsRecurring(null), false)
+})
+
+test('a date given its own page is skipped by the series everywhere, even where cancelled dates are shown', () => {
+  const series = { id: 1, startsAt: '2026-12-06T18:00:00.000Z', endsAt: '2026-12-06T19:00:00.000Z', timeZone: 'America/Los_Angeles', recurrence: 'weekly',
+    exceptions: [{ date: '2026-12-13', separateEvent: 9 }, { date: '2026-12-20', cancelled: true }] }
+  const dates = (options = {}) => eventOccurrences(series, '2026-12-01', '2026-12-31', options).map(item => item.date)
+  assert.deepEqual(dates(), ['2026-12-06', '2026-12-27'])
+  assert.deepEqual(dates({ includeCancelled: true }), ['2026-12-06', '2026-12-20', '2026-12-27'])
 })

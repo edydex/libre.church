@@ -5,7 +5,7 @@ import {
 } from '../../packages/calendar-core/index.js'
 
 type DateChange = { id?: string; date?: string; cancelled?: boolean; startTime?: string | null; endTime?: string | null
-  title?: string | null; location?: string | null; note?: string | null }
+  title?: string | null; location?: string | null; note?: string | null; separateEvent?: unknown }
 
 const repeats = (value: Record<string, any>) => Boolean(value.recurrence && value.recurrence !== 'none')
 const clean = (value: unknown) => typeof value === 'string' ? value.trim() || null : null
@@ -91,6 +91,9 @@ export const prepareCalendarEvent: CollectionBeforeValidateHook = async ({ data,
       if (endTime && !validTimeOfDay(endTime)) return invalid(`exceptions.${index}.endTime`, 'Enter a time such as 12:00.')
       if (startTime && endTime && endTime <= startTime) return invalid(`exceptions.${index}.endTime`, 'The end must be after the start.')
       const cancelled = Boolean(row.cancelled)
+      // A date given its own page keeps only that link: the new event holds its time, title and place.
+      const separate = row.separateEvent && typeof row.separateEvent === 'object' ? (row.separateEvent as { id?: unknown }).id : row.separateEvent
+      if (separate) { kept.push({ ...(row.id ? { id: row.id } : {}), date, cancelled: false, startTime: null, endTime: null, title: null, location: null, note: null, separateEvent: separate }); return }
       kept.push({ ...(row.id ? { id: row.id } : {}), date, cancelled, startTime: cancelled ? null : startTime, endTime: cancelled ? null : endTime,
         title: cancelled ? null : clean(row.title), location: cancelled ? null : clean(row.location), note: clean(row.note) })
     })

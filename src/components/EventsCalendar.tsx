@@ -5,6 +5,7 @@ import CalendarGrid from '../../packages/calendar-ui/CalendarGrid.jsx'
 import { addDays, canonicalTimeZone, localDate, localDateTime, localToInstant, monthDays, monthlyPatternChoices, timeZoneLabel } from '../../packages/calendar-core/index.js'
 import { formatServiceDay } from '../lib/serving'
 import { durationLabel, loadCalendarDefaults, monthlyRepeatLabel, type CalendarDefaults } from './calendarDefaults'
+import EventFilesManager from './EventFilesManager'
 import ReminderSelect from './ReminderSelect'
 import RepeatPreviewBox from './RepeatPreview'
 import TimeZoneSelect from './TimeZoneSelect'
@@ -198,6 +199,20 @@ export default function EventsCalendar() {
     return message
   })
 
+  /** Give one date of a repeating event its own one-time event, then open its full page. */
+  async function separateDate(occurrence: Occurrence) {
+    const day = formatServiceDay(occurrence.date, t.language, true)
+    if (!window.confirm(t('Give {date} its own page? It becomes a one-time event where you can add sign-ups, a Zeffy form or anything else just for that date. Files for that date and the people serving that day move with it. {title} will no longer show on {date} (deleting the new event brings the date back).', { date: day, title: occurrence.title }))) return
+    setBusy(true); setError('')
+    try {
+      const response = await fetch(`/api/community/calendar/events/${occurrence.id}/dates/${occurrence.date}/separate`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
+      const result = await response.json().catch(() => ({}))
+      if (response.status === 409 && result.id) { router.push(`/admin/collections/events/${result.id}`); return }
+      if (!response.ok) throw new Error(result.error || 'Could not save. Please try again.')
+      router.push(`/admin/collections/events/${result.id}`)
+    } catch (reason) { setError(t((reason as Error).message)); setBusy(false) }
+  }
+
   async function submitDateChange(event: FormEvent) {
     event.preventDefault()
     if (dialog?.kind !== 'date') return
@@ -369,6 +384,14 @@ export default function EventsCalendar() {
             {change.existing && <button type="button" disabled={busy} onClick={() => void saveDate(change.occurrence, null, t('{date} is back to the usual time.', { date: formatServiceDay(change.occurrence.date, t.language, true) }))}>{t('Undo the change')}</button>}
           </div>
         </form>}
+
+        {change && !change.cancelled && <div className="heritage-events__form heritage-events__date-extras">
+          <h3>{t('Files for this date')}</h3>
+          <EventFilesManager eventId={change.occurrence.id} repeats fixedDate={change.occurrence.date} />
+          <h3>{t('Sign-ups or more for this date?')}</h3>
+          <p className="heritage-events__hint">{t('Give this date its own page to add a sign-up form, a Zeffy form, its own description or anything else that is only for this date.')}</p>
+          <div className="heritage-events__actions"><button type="button" disabled={busy} onClick={() => void separateDate(change.occurrence)}>{t('Give this date its own page →')}</button></div>
+        </div>}
 
         {draft && <form onSubmit={saveEvent} className="heritage-events__form">
           <div className="church-calendar__toolbar"><h2>{draft.id ? t('Edit event') : t('New event')}</h2>
