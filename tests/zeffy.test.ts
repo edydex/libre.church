@@ -47,7 +47,8 @@ test('integration secrets are sealed per purpose and cannot be read back with an
     assert.equal(openSecret(sealed, 'zeffy-api-key'), 'zeffy_live_key_1234567890')
     assert.equal(openSecret(sealed, 'zeffy-webhook-secret'), null)
     const parts = sealed.split('.')
-    parts[3] = `${parts[3].slice(0, -1)}${parts[3].endsWith('A') ? 'B' : 'A'}`
+    // Flip a real byte: the last base64 character can carry only padding bits that decoders ignore.
+    const body = Buffer.from(parts[3], 'base64url'); body[0] ^= 1; parts[3] = body.toString('base64url')
     assert.equal(openSecret(parts.join('.'), 'zeffy-api-key'), null)
     process.env.PAYLOAD_SECRET = 'a-different-payload-secret-that-is-long-enough'
     assert.equal(openSecret(sealed, 'zeffy-api-key'), null, 'a changed PAYLOAD_SECRET asks for the key again')

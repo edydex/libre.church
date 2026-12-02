@@ -20,6 +20,7 @@ export default function AdminNav() {
   const related: Record<string, string[]> = {
     '/admin/people': ['/admin/collections/users', '/admin/collections/memberships', '/admin/collections/community-invites', '/admin/collections/people', '/admin/collections/households', '/admin/collections/home-groups'],
     '/admin/serving': ['/admin/collections/teams', '/admin/collections/serving-assignments', '/admin/collections/serving-blockouts'],
+    '/admin/church-settings': ['/admin/collections/communities'],
   }
   const link = (href: string, label: string) => <Link key={href} href={href}
     aria-current={isWorkspaceLinkActive(pathname, href) || (related[href] || []).some(path => pathname.startsWith(path)) ? 'page' : undefined}>{label}</Link>
@@ -47,6 +48,7 @@ export default function AdminNav() {
           {link('/admin/serving', ru ? 'Служение' : 'Serving')}
           {link('/admin/collections/reading-plans', ru ? 'Планы чтения' : 'Reading plans')}
           {link('/admin/collections/books', ru ? 'Книги' : 'Books')}
+          {link('/admin/church-settings', ru ? 'Настройки церкви' : 'Church settings')}
         </div>
         <div className="heritage-admin-nav__footer">
           <a href="/" target="_blank" rel="noreferrer">{ru ? 'Сайт церкви ↗' : 'Church website ↗'}</a>

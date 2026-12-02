@@ -162,6 +162,7 @@ export default buildConfig({
       views: {
         people: { Component: '@/components/People', exact: true, meta: { title: 'People' }, path: '/people' },
         serving: { Component: '@/components/Serving', exact: true, meta: { title: 'Serving' }, path: '/serving' },
+        churchSettings: { Component: '@/components/ChurchSettings', exact: true, meta: { title: 'Church settings' }, path: '/church-settings' },
         dashboard: {
           Component: '@/components/AdminDashboard',
           exact: true,

@@ -1,4 +1,4 @@
-export type WorkspacePath = '/admin' | '/admin/live-translation' | '/admin/plan-service' | '/admin/prepare-sermon' | '/admin/sermon-publications'
+export type WorkspacePath = '/admin' | '/admin/church-settings' | '/admin/live-translation' | '/admin/plan-service' | '/admin/prepare-sermon' | '/admin/sermon-publications'
 type SearchParams = Readonly<Record<string, string | readonly string[] | undefined>>
 
 /** Return only to a known workspace page, retaining its selected service/sermon. */
@@ -17,6 +17,11 @@ export function workspaceSignInHref(path: WorkspacePath, searchParams?: SearchPa
 /** Authentication remains Payload's responsibility; API role checks still apply. */
 export function workspaceSignInRedirect(user: unknown, path: WorkspacePath, searchParams?: SearchParams): string | null {
   return user ? null : workspaceSignInHref(path, searchParams)
+}
+
+/** The church's one settings record; the list view only when this server has none yet. */
+export function churchSettingsHref(communityId: number | null): string {
+  return Number.isSafeInteger(communityId) && Number(communityId) > 0 ? `/admin/collections/communities/${communityId}` : '/admin/collections/communities'
 }
 
 export class TranslationAccessError extends Error {

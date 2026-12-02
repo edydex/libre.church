@@ -60,6 +60,7 @@ import { WorkspaceLocalizationProvider as WorkspaceLocalizationProvider_81c48168
 import { default as default_e0b48401a02b5ae04fb61f404a26aaaf } from '@/components/WorkspaceActivityProvider'
 import { default as default_628fe6ba015feadf63f9f21be796721b } from '@/components/People'
 import { default as default_87008e549ebe4179e05b74889afad30c } from '@/components/Serving'
+import { default as default_da4b43bb0c416255d26b791177244c87 } from '@/components/ChurchSettings'
 import { default as default_d2e5e8cdcf265e3c61c4d683161d9698 } from '@/components/AdminDashboard'
 import { default as default_e0426a678041ec284c3119b11a0f7516 } from '@/components/BibleTranslations'
 import { default as default_c47a6a2000b141a0bb5c4ccc6ddb6ea0 } from '@/components/LiveTranslation'
@@ -132,6 +133,7 @@ export const importMap = {
   "@/components/WorkspaceActivityProvider#default": default_e0b48401a02b5ae04fb61f404a26aaaf,
   "@/components/People#default": default_628fe6ba015feadf63f9f21be796721b,
   "@/components/Serving#default": default_87008e549ebe4179e05b74889afad30c,
+  "@/components/ChurchSettings#default": default_da4b43bb0c416255d26b791177244c87,
   "@/components/AdminDashboard#default": default_d2e5e8cdcf265e3c61c4d683161d9698,
   "@/components/BibleTranslations#default": default_e0426a678041ec284c3119b11a0f7516,
   "@/components/LiveTranslation#default": default_c47a6a2000b141a0bb5c4ccc6ddb6ea0,

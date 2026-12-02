@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  workspaceSignInHref, workspaceSignInRedirect, translationAccessProblem, TranslationAccessError,
+  churchSettingsHref, workspaceSignInHref, workspaceSignInRedirect, translationAccessProblem, TranslationAccessError,
   type WorkspacePath,
 } from '../src/lib/workspaceNavigation.ts'
 
 test('anonymous custom workspace pages return to their own destination after sign-in', () => {
-  const paths: WorkspacePath[] = ['/admin', '/admin/live-translation', '/admin/plan-service', '/admin/prepare-sermon', '/admin/sermon-publications']
+  const paths: WorkspacePath[] = ['/admin', '/admin/church-settings', '/admin/live-translation', '/admin/plan-service', '/admin/prepare-sermon', '/admin/sermon-publications']
   for (const path of paths) {
     const href = workspaceSignInRedirect(null, path)
     assert.equal(new URL(href!, 'https://church.example').pathname, '/admin/login')
@@ -14,6 +14,12 @@ test('anonymous custom workspace pages return to their own destination after sig
     // This UI guard does not reinterpret or replace the existing API role checks.
     assert.equal(workspaceSignInRedirect({ id: 7 }, path), null)
   }
+})
+
+test('the Church settings link opens this server\'s own settings record, or the list before setup', () => {
+  assert.equal(churchSettingsHref(1), '/admin/collections/communities/1')
+  assert.equal(churchSettingsHref(42), '/admin/collections/communities/42')
+  for (const missing of [null, 0, -1, 1.5, Number.NaN]) assert.equal(churchSettingsHref(missing), '/admin/collections/communities', String(missing))
 })
 
 test('the selected service survives sign-in without accepting a caller-supplied destination', () => {
