@@ -55,6 +55,7 @@ import { default as default_182e239a319c74795f85367a837bbe36 } from '@/component
 import { default as default_c7295520b98a92860201eb6e333a5dad } from '@/components/EventRegistrationsPanel'
 import { default as default_d390e27bb755b7e554e36db7be804442 } from '@/components/RegistrationSettingsField'
 import { default as default_c70bb9ef8b577a7a4a1364b61dab1f81 } from '@/components/ZeffyFormField'
+import { default as default_11a11c277f6e59acc2a19ea09ad8fdad } from '@/components/EventFilesPanel'
 import { default as default_c03da918e88e4a667a6b0a5791aa38fd } from '@/components/ReminderField'
 import { default as default_11da70e19fc4e82f9e441f9ef3707d09 } from '@/components/EventsCalendar'
 import { default as default_a202ad21aea188adfad41087711ba85c } from '@/components/AdminNav'
@@ -131,6 +132,7 @@ export const importMap = {
   "@/components/EventRegistrationsPanel#default": default_c7295520b98a92860201eb6e333a5dad,
   "@/components/RegistrationSettingsField#default": default_d390e27bb755b7e554e36db7be804442,
   "@/components/ZeffyFormField#default": default_c70bb9ef8b577a7a4a1364b61dab1f81,
+  "@/components/EventFilesPanel#default": default_11a11c277f6e59acc2a19ea09ad8fdad,
   "@/components/ReminderField#default": default_c03da918e88e4a667a6b0a5791aa38fd,
   "@/components/EventsCalendar#default": default_11da70e19fc4e82f9e441f9ef3707d09,
   "@/components/AdminNav#default": default_a202ad21aea188adfad41087711ba85c,

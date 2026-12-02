@@ -40,6 +40,12 @@ export const Events: CollectionConfig = {
     delete: manageCommunityContent,
   },
   hooks: {
+    // An event's files go with it, from the disk too (the database alone would leave them behind).
+    beforeDelete: [async ({ id, req }) => {
+      // Focused configurations (some tests) run without event files.
+      if (!req.payload.collections?.['event-files']) return
+      await req.payload.delete({ collection: 'event-files', where: { event: { equals: id } }, overrideAccess: true, req })
+    }],
     beforeValidate: [prepareCalendarEvent],
     // Without a Zeffy form there is nothing to match orders to or to pay in cash.
     beforeChange: [({ data }) => {
@@ -238,6 +244,13 @@ export const Events: CollectionConfig = {
             name: 'zeffyCashRateIds', type: 'json', admin: { hidden: true },
             validate: (value: unknown) => value == null || (Array.isArray(value) && value.length <= 100 && value.every(item => typeof item === 'string' && item.length <= 100)) || 'Invalid cash ticket types.',
           },
+          ],
+        },
+        {
+          label: { en: 'Files', ru: 'Файлы' },
+          description: { en: 'Brochures, lesson material or private paperwork. Choose who can download each file.', ru: 'Буклеты, материалы занятий или личные документы. Выберите, кто может скачать каждый файл.' },
+          fields: [
+            { name: 'filesPanel', type: 'ui', admin: { components: { Field: '@/components/EventFilesPanel#default' } } },
           ],
         },
         {

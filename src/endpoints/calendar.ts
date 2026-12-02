@@ -1,3 +1,4 @@
+import { eventFileLinks } from '@/endpoints/eventFiles'
 import { headersWithCors, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { sql } from 'drizzle-orm'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
@@ -126,7 +127,9 @@ export const calendarEndpoints: Endpoint[] = [
         const withReminder = { ...event, defaultReminderMinutes: doc.defaultReminderMinutes ?? null }
         return calendarFile(req, buildIcs([withReminder], { timeZone: church.timeZone, host: calendarHost, pageUrl: eventPageUrl }), fileName(event.title), false)
       }
-      return json(req, { event, authenticated: access.authenticated, canManage: access.manager })
+      // Files the viewer may download on this date, each with its own expiring link.
+      const files = await eventFileLinks(req, doc.id, access, doc.recurrence && doc.recurrence !== 'none' ? occurrenceDate : null)
+      return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.manager })
     } catch (error) { req.payload.logger.error({ err: error }, 'Event details failed'); return json(req, { error: 'Could not load this event. Please try again.' }, 500) }
   } })),
   // Calendar subscriptions: public events for everyone, every event behind the members' private link.

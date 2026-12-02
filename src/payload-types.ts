@@ -103,6 +103,7 @@ export interface Config {
     'plan-cohorts': PlanCohort;
     'plan-notes': PlanNote;
     events: Event;
+    'event-files': EventFile;
     'event-rsvps': EventRsvp;
     'event-registrations': EventRegistration;
     'encrypted-sync': EncryptedSync;
@@ -157,6 +158,7 @@ export interface Config {
     'plan-cohorts': PlanCohortsSelect<false> | PlanCohortsSelect<true>;
     'plan-notes': PlanNotesSelect<false> | PlanNotesSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
+    'event-files': EventFilesSelect<false> | EventFilesSelect<true>;
     'event-rsvps': EventRsvpsSelect<false> | EventRsvpsSelect<true>;
     'event-registrations': EventRegistrationsSelect<false> | EventRegistrationsSelect<true>;
     'encrypted-sync': EncryptedSyncSelect<false> | EncryptedSyncSelect<true>;
@@ -1551,6 +1553,30 @@ export interface PlanNote {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-files".
+ */
+export interface EventFile {
+  id: number;
+  community: number | Community;
+  event: number | Event;
+  title?: string | null;
+  visibility: 'event' | 'members' | 'leaders' | 'private';
+  date?: string | null;
+  uploadedBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
  * Member responses recorded from the Heritage app.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1854,6 +1880,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'events';
         value: number | Event;
+      } | null)
+    | ({
+        relationTo: 'event-files';
+        value: number | EventFile;
       } | null)
     | ({
         relationTo: 'event-rsvps';
@@ -2761,6 +2791,29 @@ export interface EventsSelect<T extends boolean = true> {
   rsvpEnabled?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-files_select".
+ */
+export interface EventFilesSelect<T extends boolean = true> {
+  community?: T;
+  event?: T;
+  title?: T;
+  visibility?: T;
+  date?: T;
+  uploadedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

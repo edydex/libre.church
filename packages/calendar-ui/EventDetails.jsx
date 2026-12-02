@@ -18,6 +18,20 @@ function lastDay(event) {
   return localDate(last, event.timeZone) > localDate(event.startsAt, event.timeZone) ? new Date(last).toISOString() : null
 }
 
+const fileSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+
+/** Files the server chose for this viewer and date; each link expires, so they are never cached here. */
+function EventFiles({ files }) {
+  if (!Array.isArray(files) || !files.length) return null
+  return <section className="church-event__files" aria-label="Files">
+    <h2>Files</h2>
+    <ul>{files.map(file => <li key={file.id}>
+      <a href={file.url} download rel="noopener">{file.title || file.filename}</a>
+      <small>{[fileSize(Number(file.size) || 0), file.visibility === 'members' ? 'Members only' : file.visibility === 'leaders' ? 'Leaders only' : file.visibility === 'private' ? 'Private' : null].filter(Boolean).join(' · ')}</small>
+    </li>)}</ul>
+  </section>
+}
+
 /** embedForms shows a Zeffy form inside the page; otherwise (e.g. in the app) it opens on zeffy.com. */
 export default function EventDetails({ eventId, date, load = defaultLoad, backHref = '/calendar', renderActions, embedForms = false }) {
   const [result, setResult] = useState(null)
@@ -53,6 +67,7 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
         {(event.location || event.address) && <div><dt>Location</dt><dd><LocationLink location={event.location} address={event.address} /></dd></div>}
       </dl>
       {event.description && <p className="church-event__description">{event.description}</p>}
+      {!event.cancelled && <EventFiles files={event.files} />}
       {safeEventUrl(event.url) && <a className="church-event__website" href={safeEventUrl(event.url)} target="_blank" rel="noopener noreferrer">Registration or event website ↗</a>}
       {!event.cancelled && zeffyForm(event.zeffyUrl) && (embedForms ? <ZeffyEmbed link={event.zeffyUrl} />
         : <a className="church-event__website" href={zeffyForm(event.zeffyUrl).url} target="_blank" rel="noopener noreferrer">Sign up and pay on Zeffy ↗</a>)}

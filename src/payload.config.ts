@@ -43,6 +43,8 @@ import { ServingBlockouts } from '@/collections/ServingBlockouts'
 import { servingEndpoints } from '@/endpoints/serving'
 import { People } from '@/collections/People'
 import { Events } from '@/collections/Events'
+import { EventFiles } from '@/collections/EventFiles'
+import { eventFileEndpoints } from '@/endpoints/eventFiles'
 import { Media } from '@/collections/Media'
 import { Memberships } from '@/collections/Memberships'
 import { PlanCohorts } from '@/collections/PlanCohorts'
@@ -248,6 +250,7 @@ export default buildConfig({
     PlanCohorts,
     PlanNotes,
     Events,
+    EventFiles,
     EventRsvps,
     EventRegistrations,
     EncryptedSync,
@@ -287,6 +290,7 @@ export default buildConfig({
     ...homeGroupEndpoints,
     ...zeffyEndpoints,
     ...peopleAccessEndpoints,
+    ...eventFileEndpoints,
     ...calendarMcpEndpoints,
     ...sermonPresentationEndpoints,
     ...serviceHistoryEndpoints,

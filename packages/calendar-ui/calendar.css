@@ -130,3 +130,11 @@
 .church-zeffy__loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0; background: #fff; color: #5d6670; }
 .church-zeffy__open { display: inline-block; margin-top: .6rem; font-size: .9rem; }
 .church-zeffy > .church-zeffy__open:only-child { margin-top: 0; padding: .7rem 1.2rem; border-radius: .6rem; background: var(--green, #2f6b4f); color: #fff; font-weight: 600; text-decoration: none; }
+
+/* Files attached to an event: name, then size and who may download it. */
+.church-event__files { margin: 1.2rem 0; }
+.church-event__files h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+.church-event__files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.church-event__files li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.church-event__files a { font-weight: 600; overflow-wrap: anywhere; }
+.church-event__files small { color: var(--cal-muted, #5d6670); }
