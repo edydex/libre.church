@@ -2344,3 +2344,12 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-zeffy__change > summary { cursor: pointer; padding: .3rem 0; font-weight: 600; }
 .heritage-zeffy__change[open] > summary { margin-bottom: .4rem; }
 @media (max-width: 600px) { .heritage-zeffy__summary { grid-template-columns: minmax(0, 1fr); gap: .1rem; } .heritage-zeffy__summary dd { margin-bottom: .4rem; } }
+
+/* Event repeat settings: "Repeat every [1] month" and the next dates it will really have. */
+.heritage-repeat-every__row { display: flex; align-items: center; gap: .6rem; }
+.heritage-repeat-every__row input { width: 5.5rem; min-height: 2.5rem; padding: .4rem .6rem; border: 1px solid var(--theme-elevation-250);
+  border-radius: var(--style-radius-s, 4px); background: var(--theme-input-bg, var(--theme-bg)); color: var(--theme-text); font: inherit; }
+.heritage-repeat-preview { margin: 0 0 1.2rem; padding: .7rem 1rem; border-left: 4px solid var(--theme-elevation-400); border-radius: 6px; background: var(--theme-elevation-50); }
+.heritage-repeat-preview p { margin: 0; }
+.heritage-repeat-preview p + p { margin-top: .3rem; }
+.heritage-repeat-preview__cancelled { text-decoration: line-through; opacity: .7; }

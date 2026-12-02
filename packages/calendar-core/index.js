@@ -169,6 +169,8 @@ export function eventOccurrences(event, from, to, options = {}) {
 }
 const clean = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
 /** The text to copy or look up on a map: the street address when there is one, otherwise the place's name. */
+/** The calendar groups and colours a repeating event with the one-time events when it is marked to show with them. */
+export function listedAsRecurring(event) { return Boolean(event?.recurring && !event?.showWithEvents) }
 export function eventAddress(event) { return clean(event?.address) || clean(event?.location) }
 /** "Word of Truth Bible Church, 22975 24th Ave S" for calendar apps, without repeating a name the address already contains. */
 export function eventPlaceText(event) {

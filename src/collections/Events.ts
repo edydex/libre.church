@@ -80,8 +80,8 @@ export const Events: CollectionConfig = {
     { name: 'location', label: { en: 'Location', ru: 'Место' }, type: 'text',
       defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultLocation || null, null) },
     { name: 'address', label: { en: 'Address (for maps)', ru: 'Адрес (для карт)' }, type: 'text', maxLength: 300,
-      admin: { description: { en: 'Optional. The calendar shows the location name; hovering shows this address, clicking copies it, and press-and-hold opens Google or Apple Maps.',
-        ru: 'Необязательно. В календаре видно название места; при наведении показывается этот адрес, нажатие копирует его, а долгое нажатие открывает Google или Apple Карты.' } },
+      admin: { description: { en: 'Optional. The calendar shows the location name; clicking it shows this address with Copy address and Google or Apple Maps.',
+        ru: 'Необязательно. В календаре видно название места; нажатие на него показывает этот адрес с кнопками «Скопировать адрес» и Google или Apple Карты.' } },
       defaultValue: async ({ req }) => churchDefault(req, church => church.calendarDefaultAddress || null, null) },
     { name: 'description', label: { en: 'Description', ru: 'Описание' }, type: 'textarea' },
     {
@@ -117,17 +117,32 @@ export const Events: CollectionConfig = {
       ],
       admin: {
         condition: data => data.recurrence === 'monthly',
-        description: { en: 'Worked out from the first date.', ru: 'Определяется по первой дате.' },
+        description: { en: 'Named from the first date. Change the first date to choose another day.', ru: 'По первой дате. Чтобы выбрать другой день, измените первую дату.' },
+        components: { Field: '@/components/MonthlyPatternField#default' },
       },
     },
     {
       type: 'row',
       admin: { condition: data => data.recurrence && data.recurrence !== 'none' },
       fields: [
-        { name: 'repeatInterval', label: { en: 'Every (weeks or months)', ru: 'Каждые (недель или месяцев)' }, type: 'number', min: 1, max: 52, defaultValue: 1 },
+        { name: 'repeatInterval', label: { en: 'Repeat every', ru: 'Повторять каждые' }, type: 'number', min: 1, max: 52, defaultValue: 1,
+          admin: { components: { Field: '@/components/RepeatIntervalField#default' } } },
         { name: 'repeatUntil', label: { en: 'Repeat until (optional)', ru: 'Повторять до (необязательно)' }, type: 'text',
           admin: { components: { Field: '@/components/DateOnlyField#default' } } },
       ],
+    },
+    {
+      name: 'repeatPreview', type: 'ui',
+      admin: { condition: data => data.recurrence && data.recurrence !== 'none', components: { Field: '@/components/RepeatPreviewField#default' } },
+    },
+    {
+      name: 'showWithEvents', type: 'checkbox', defaultValue: false,
+      label: { en: 'Show with one-time events', ru: 'Показывать вместе с разовыми событиями' },
+      admin: {
+        condition: data => data.recurrence && data.recurrence !== 'none',
+        description: { en: 'The calendar shows it in the one-time events’ colour and under their filter. It still repeats.',
+          ru: 'Календарь показывает его цветом разовых событий и в их фильтре. Событие всё равно повторяется.' },
+      },
     },
     {
       name: 'exceptions',

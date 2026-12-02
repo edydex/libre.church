@@ -32,3 +32,4 @@ export function weekOfMonth(date: string): number
 export function isLastWeekOfMonth(date: string): boolean
 export const MONTHLY_PATTERNS: readonly ['date', 'weekday', 'last-weekday']
 export function monthlyPatternChoices(startDate: string): Array<'date' | 'weekday' | 'last-weekday'>
+export function listedAsRecurring(event: Record<string, any> | null | undefined): boolean

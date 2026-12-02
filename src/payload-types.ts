@@ -589,7 +589,7 @@ export interface Event {
   timeZone: string;
   location?: string | null;
   /**
-   * Optional. The calendar shows the location name; hovering shows this address, clicking copies it, and press-and-hold opens Google or Apple Maps.
+   * Optional. The calendar shows the location name; clicking it shows this address with Copy address and Google or Apple Maps.
    */
   address?: string | null;
   description?: string | null;
@@ -599,11 +599,15 @@ export interface Event {
   visibility: 'inherit' | 'public' | 'members' | 'leaders';
   recurrence?: ('none' | 'weekly' | 'monthly') | null;
   /**
-   * Worked out from the first date.
+   * Named from the first date. Change the first date to choose another day.
    */
   monthlyPattern?: ('date' | 'weekday' | 'last-weekday') | null;
   repeatInterval?: number | null;
   repeatUntil?: string | null;
+  /**
+   * The calendar shows it in the one-time events’ colour and under their filter. It still repeats.
+   */
+  showWithEvents?: boolean | null;
   /**
    * Cancel one date, or give one date a different time, title or place. Every other date stays the same.
    */
@@ -2734,6 +2738,7 @@ export interface EventsSelect<T extends boolean = true> {
   monthlyPattern?: T;
   repeatInterval?: T;
   repeatUntil?: T;
+  showWithEvents?: T;
   exceptions?:
     | T
     | {

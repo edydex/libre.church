@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import CalendarGrid from './CalendarGrid.jsx'
 import LocationLink from './LocationLink.jsx'
-import { localDate, monthDays, eventPagePath, formatEventTime, eventIncludesDate } from '../calendar-core/index.js'
+import { localDate, monthDays, eventPagePath, formatEventTime, eventIncludesDate, listedAsRecurring } from '../calendar-core/index.js'
 
 async function defaultLoad(path) {
   const response = await fetch(`/api/${path}`, { cache: 'no-store', credentials: 'same-origin' })
@@ -35,7 +35,7 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
   }, [month, load, attempt])
-  const events = selected ? result.events.filter(event => (event.recurring ? filters.recurring : filters.events)).filter(event => event.instanceId === selected || eventIncludesDate(event, selected, result.timeZone)) : []
+  const events = selected ? result.events.filter(event => (listedAsRecurring(event) ? filters.recurring : filters.events)).filter(event => event.instanceId === selected || eventIncludesDate(event, selected, result.timeZone)) : []
   return <div className="church-calendar-browser">
     <div className="church-calendar__toolbar"><h2>Calendar</h2></div>
     <CalendarGrid month={month} onMonthChange={setMonth} events={result.events} timeZone={result.timeZone} busy={busy} showEmpty={!error} onFilterChange={setFilters} selectedDate={selected} onDateSelect={setSelected} eventHref={eventHref} showTimes={showTimes} />

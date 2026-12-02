@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { localDate, calendarWeeks, eventIncludesDate, shiftMonth, canonicalTimeZone } from '../calendar-core/index.js'
+import { localDate, calendarWeeks, eventIncludesDate, shiftMonth, canonicalTimeZone, listedAsRecurring } from '../calendar-core/index.js'
 import './calendar.css'
 
 const ENGLISH = { previousMonth: 'Previous month', nextMonth: 'Next month', today: 'Today', events: 'Events', recurring: 'Recurring', loading: 'Loading…',
@@ -18,7 +18,7 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
   timeZone = canonicalTimeZone(timeZone) || 'UTC'
   const [showEvents, setShowEvents] = useState(true)
   const [showRecurring, setShowRecurring] = useState(defaultRecurring)
-  const visible = events.filter(event => event.recurring ? showRecurring : showEvents)
+  const visible = events.filter(event => listedAsRecurring(event) ? showRecurring : showEvents)
   const weeks = calendarWeeks(month, visible, timeZone)
   const monthName = value => new Date(`${value}-15T12:00:00Z`).toLocaleDateString(locale || 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const heading = monthName(month)
@@ -50,7 +50,7 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
         })}
         {week.entries.map(({ event, start, end, lane, continuesBefore, continuesAfter }) => {
           const Tag = eventHref ? 'a' : 'button'
-          return <Tag key={event.instanceId} {...(eventHref ? { href: eventHref(event) } : { type: 'button', onClick: () => onEventSelect?.(event) })} className="church-calendar__event" style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: lane + 2 }} data-continues-before={continuesBefore || undefined} data-continues-after={continuesAfter || undefined} data-recurring={event.recurring || undefined} data-cancelled={event.cancelled || undefined} data-changed={event.changed || undefined} title={event.cancelled ? `${event.title} (${text.cancelled})` : event.title}>{continuesBefore && <span aria-hidden="true">‹ </span>}{showTimes && !event.allDay && !continuesBefore && <span className="church-calendar__time">{startTime(event, timeZone, locale)} </span>}{event.title}{continuesAfter && <span aria-hidden="true"> ›</span>}</Tag>
+          return <Tag key={event.instanceId} {...(eventHref ? { href: eventHref(event) } : { type: 'button', onClick: () => onEventSelect?.(event) })} className="church-calendar__event" style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: lane + 2 }} data-continues-before={continuesBefore || undefined} data-continues-after={continuesAfter || undefined} data-recurring={listedAsRecurring(event) || undefined} data-cancelled={event.cancelled || undefined} data-changed={event.changed || undefined} title={event.cancelled ? `${event.title} (${text.cancelled})` : event.title}>{continuesBefore && <span aria-hidden="true">‹ </span>}{showTimes && !event.allDay && !continuesBefore && <span className="church-calendar__time">{startTime(event, timeZone, locale)} </span>}{event.title}{continuesAfter && <span aria-hidden="true"> ›</span>}</Tag>
         })}
       </div>)}
     </div>

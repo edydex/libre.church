@@ -38,6 +38,7 @@ function visibleEvent(doc: any, access: { authenticated: boolean; manager: boole
     timeZone: canonicalTimeZone(doc.timeZone) || 'UTC', allDay: Boolean(doc.allDay), location: doc.location, address: doc.address || null, url: doc.url,
     zeffyUrl: zeffyForm(doc.zeffyUrl)?.url ?? null,
     recurrence: doc.recurrence, repeatInterval: doc.repeatInterval, repeatUntil: doc.repeatUntil, monthlyPattern: doc.monthlyPattern || 'date',
+    showWithEvents: Boolean(doc.showWithEvents),
     // Used to work out each date; never returned as a list.
     exceptions: Array.isArray(doc.exceptions) ? doc.exceptions : [],
     ...(access.authenticated ? { community: communityId, rsvpEnabled: doc.rsvpEnabled, defaultReminderMinutes: doc.defaultReminderMinutes ?? null } : {}),

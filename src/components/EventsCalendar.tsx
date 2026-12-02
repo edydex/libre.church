@@ -6,13 +6,14 @@ import { addDays, canonicalTimeZone, localDate, localDateTime, localToInstant, m
 import { formatServiceDay } from '../lib/serving'
 import { durationLabel, loadCalendarDefaults, monthlyRepeatLabel, type CalendarDefaults } from './calendarDefaults'
 import ReminderSelect from './ReminderSelect'
+import RepeatPreviewBox from './RepeatPreview'
 import TimeZoneSelect from './TimeZoneSelect'
 import { useWorkspaceText } from './useWorkspaceText'
 import './EventsCalendar.css'
 
 type Draft = {
   id?: number; title: string; allDay: boolean; startDate: string; startTime: string; endDate: string; endTime: string; timeZone: string
-  visibility: string; recurrence: string; monthlyPattern: string; repeatInterval: number | string; repeatUntil: string; location: string; address: string; description: string; url: string
+  visibility: string; recurrence: string; monthlyPattern: string; repeatInterval: number | string; repeatUntil: string; showWithEvents: boolean; location: string; address: string; description: string; url: string
   rsvpEnabled: boolean; defaultReminderMinutes: number | null; hasSignUp?: boolean
 }
 type Occurrence = { id: number; date: string; title: string; startsAt: string; endsAt?: string | null; timeZone: string; recurring?: boolean
@@ -36,6 +37,13 @@ function parts(instant: number | string, zone: string) {
   return { date: local.slice(0, 10), time: local.slice(11) }
 }
 
+/** The dialog's draft as the series the calendar will work dates out from (for the next-dates preview). */
+function draftSeries(draft: Draft) {
+  let startsAt: string | null = null
+  try { startsAt = localToInstant(`${draft.startDate}T${draft.allDay ? '00:00' : draft.startTime || '00:00'}`, draft.timeZone) } catch { /* not a real time yet */ }
+  return { startsAt, endsAt: null, timeZone: draft.timeZone, allDay: draft.allDay, recurrence: draft.recurrence, monthlyPattern: draft.monthlyPattern,
+    repeatInterval: Number(draft.repeatInterval) || 1, repeatUntil: draft.repeatUntil || null }
+}
 function instant(date: string, time: string, zone: string) {
   try { return Date.parse(localToInstant(`${date}T${time}`, zone)) } catch { return NaN }
 }
@@ -86,7 +94,7 @@ export default function EventsCalendar() {
     const start = instant(date, settings.defaultStartTime, zone)
     const end = Number.isFinite(start) ? parts(start + settings.defaultDurationMinutes * 60000, zone) : { date, time: '' }
     setDialog({ kind: 'event', draft: { title: '', allDay: false, startDate: date, startTime: settings.defaultStartTime, endDate: end.date, endTime: end.time,
-      timeZone: zone, visibility: 'inherit', recurrence: 'none', monthlyPattern: 'date', repeatInterval: 1, repeatUntil: '', location: settings.defaultLocation, address: settings.defaultAddress, description: '', url: '',
+      timeZone: zone, visibility: 'inherit', recurrence: 'none', monthlyPattern: 'date', repeatInterval: 1, repeatUntil: '', showWithEvents: false, location: settings.defaultLocation, address: settings.defaultAddress, description: '', url: '',
       rsvpEnabled: true, defaultReminderMinutes: settings.defaultReminderMinutes } })
   }
 
@@ -99,7 +107,7 @@ export default function EventsCalendar() {
       const end = doc.endsAt ? parts(doc.allDay ? Date.parse(doc.endsAt) - 1 : doc.endsAt, zone) : { date: '', time: '' }
       setDialog({ kind: 'event', draft: { id: doc.id, title: doc.title, allDay: Boolean(doc.allDay), startDate: start.date, startTime: start.time,
         endDate: end.date, endTime: doc.allDay ? '' : end.time, timeZone: zone, visibility: doc.visibility || 'inherit', recurrence: doc.recurrence || 'none', monthlyPattern: doc.monthlyPattern || 'date',
-        repeatInterval: doc.repeatInterval || 1, repeatUntil: doc.repeatUntil || '', location: doc.location || '', address: doc.address || '', description: doc.description || '',
+        repeatInterval: doc.repeatInterval || 1, repeatUntil: doc.repeatUntil || '', showWithEvents: Boolean(doc.showWithEvents), location: doc.location || '', address: doc.address || '', description: doc.description || '',
         url: doc.url || '', rsvpEnabled: Boolean(doc.rsvpEnabled), defaultReminderMinutes: doc.defaultReminderMinutes ?? null,
         hasSignUp: Boolean(doc.registration?.enabled) } })
     } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) }
@@ -155,7 +163,7 @@ export default function EventsCalendar() {
     if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) { setError(t('The end must be after the start.')); return }
     const data = { title: draft.title, allDay: draft.allDay, startsAt, endsAt, timeZone: zone, visibility: draft.visibility, recurrence: draft.recurrence,
       monthlyPattern: draft.recurrence === 'monthly' ? draft.monthlyPattern : 'date',
-      repeatInterval: Number(draft.repeatInterval) || 1, repeatUntil: draft.repeatUntil || null, location: draft.location, address: draft.address.trim() || null, description: draft.description,
+      repeatInterval: Number(draft.repeatInterval) || 1, repeatUntil: draft.repeatUntil || null, showWithEvents: draft.recurrence !== 'none' && draft.showWithEvents, location: draft.location, address: draft.address.trim() || null, description: draft.description,
       url: draft.url, rsvpEnabled: draft.rsvpEnabled, defaultReminderMinutes: draft.defaultReminderMinutes,
       ...(draft.id ? {} : { community: settings?.communityId }) }
     await run(async () => {
@@ -390,14 +398,26 @@ export default function EventsCalendar() {
             </select>)}
           </div>
           {draft.recurrence !== 'none' && <div className="heritage-events__row">
-            {field(draft.recurrence === 'weekly' ? t('Every how many weeks') : t('Every how many months'),
-              <input type="number" min="1" max="52" required value={draft.repeatInterval} onChange={event => updateDraft({ repeatInterval: event.target.value })} />)}
+            {field(t('Repeat every'), <span className="heritage-repeat-every__row">
+              <input type="number" min="1" max="52" required value={draft.repeatInterval} onWheel={event => event.currentTarget.blur()}
+                onChange={event => updateDraft({ repeatInterval: event.target.value })} />
+              <span>{t.language === 'ru' ? (draft.recurrence === 'weekly' ? 'нед.' : 'мес.')
+                : draft.recurrence === 'weekly' ? (Number(draft.repeatInterval) === 1 ? 'week' : 'weeks') : (Number(draft.repeatInterval) === 1 ? 'month' : 'months')}</span>
+            </span>, t(draft.recurrence === 'weekly'
+              ? '1 means every week, 2 every other week. It is not a number of times: to stop, set “Repeat until”.'
+              : '1 means every month, 2 every other month. It is not a number of times: to stop, set “Repeat until”.'))}
             {field(t('Repeat until (optional)'), <input type="date" min={draft.startDate} value={draft.repeatUntil} onChange={event => updateDraft({ repeatUntil: event.target.value })} />)}
           </div>}
+          {draft.recurrence !== 'none' && <RepeatPreviewBox event={draftSeries(draft)} />}
+          {draft.recurrence !== 'none' && <label className="heritage-events__check">
+            <input type="checkbox" checked={draft.showWithEvents} onChange={event => updateDraft({ showWithEvents: event.target.checked })} />
+            {' '}{t('Show with one-time events')}
+            <small>{t('The calendar shows it in the one-time events’ colour and under their filter. It still repeats.')}</small>
+          </label>}
           <div className="heritage-events__row">
             {field(t('Location'), <input value={draft.location} onChange={event => updateDraft({ location: event.target.value })} />)}
             {field(t('Address (for maps)'), <input value={draft.address} maxLength={300} autoComplete="street-address" onChange={event => updateDraft({ address: event.target.value })} />,
-              t('People see the location name. Hovering shows this address, clicking copies it, and holding opens maps.'))}
+              t('People see the location name. Clicking it shows this address, Copy address and maps.'))}
           </div>
           <div className="heritage-events__row">
             {field(t('Reminder'), <ReminderSelect value={draft.defaultReminderMinutes} onChange={minutes => updateDraft({ defaultReminderMinutes: minutes })} />,
