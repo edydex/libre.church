@@ -3,26 +3,31 @@
 import Link from 'next/link'
 import { SetStepNav } from '@payloadcms/ui'
 import { useMemo, useState } from 'react'
-import type { PersonDirectoryRow } from '../lib/peopleDirectory'
+import type { AssignableRole, PersonAccess } from '../lib/peopleAccess'
 import {
   addressLines, ageOn, birthdayMonth, buildDirectory, formatDateOnly, HOUSEHOLD_ROLE_LABELS, PERSON_STATUS_LABELS, PERSON_STATUSES,
   peopleCsv, personSearchText, type DirectoryPerson, type HouseholdRecord, type PersonRecord, type PersonStatus,
 } from '../lib/peopleProfiles'
-import PeopleClient from './PeopleClient'
+import PersonAccessCell, { ROLE_LABELS } from './PersonAccess'
 import HomeGroupsPanel, { type HomeGroupsData } from './HomeGroupsPanel'
 import { useWorkspaceText } from './useWorkspaceText'
 
-type Tab = 'people' | 'households' | 'groups' | 'accounts'
+type Tab = 'people' | 'households' | 'groups'
+type AccessFilter = 'all' | 'admin' | 'leader' | 'member' | 'invited' | 'none'
+type UnmatchedInvitation = { id: number; email: string; role: AssignableRole; sentAt: string | null }
 
-export default function PeopleDirectory({ people, households, accounts, canView, canEdit, systemAdmin, churchConfigured, initialTab = 'people', homeGroups }: {
-  people: PersonRecord[]; households: HouseholdRecord[]; accounts: PersonDirectoryRow[]
-  canView: boolean; canEdit: boolean; systemAdmin: boolean; churchConfigured: boolean; initialTab?: Tab; homeGroups?: HomeGroupsData
+export default function PeopleDirectory({ people, households, access: initialAccess, unmatchedInvitations, canView, canEdit, canManageAccess, churchConfigured, initialTab = 'people', homeGroups }: {
+  people: PersonRecord[]; households: HouseholdRecord[]; access: Record<string, PersonAccess>; unmatchedInvitations: UnmatchedInvitation[]
+  canView: boolean; canEdit: boolean; canManageAccess: boolean; churchConfigured: boolean; initialTab?: Tab; homeGroups?: HomeGroupsData
 }) {
   const t = useWorkspaceText()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<'all' | PersonStatus>('all')
   const [month, setMonth] = useState(0)
+  const [accessFilter, setAccessFilter] = useState<AccessFilter>('all')
+  const [access, setAccess] = useState(initialAccess)
+  const [unmatched, setUnmatched] = useState(unmatchedInvitations)
   const directory = useMemo(() => buildDirectory(people, households, t.language), [people, households, t.language])
 
   const choose = (value: Tab) => {
@@ -40,8 +45,16 @@ export default function PeopleDirectory({ people, households, accounts, canView,
   </section>
 
   const query = search.trim().toLocaleLowerCase()
+  const accessKind = (id: number | string): AccessFilter => {
+    const value = access[String(id)]
+    if (!value || value.state === 'none') return 'none'
+    if (value.state === 'invited') return 'invited'
+    return value.role === 'owner' || value.role === 'admin' ? 'admin' : value.role === 'leader' ? 'leader' : value.role === 'member' ? 'member' : 'none'
+  }
+  const accessCount = (value: AccessFilter) => directory.people.filter(person => accessKind(person.id) === value).length
   const shownPeople = directory.people.filter(person => (!query || personSearchText(person).includes(query))
-    && (status === 'all' || person.status === status) && (!month || birthdayMonth(person) === month))
+    && (status === 'all' || person.status === status) && (!month || birthdayMonth(person) === month)
+    && (accessFilter === 'all' || accessKind(person.id) === accessFilter))
   const shownHouseholds = directory.households.filter(household => !query || [household.name, household.phone,
     ...addressLines(household.address), ...household.members.map(personSearchText)].join(' ').toLocaleLowerCase().includes(query))
   const count = (value: PersonStatus) => directory.people.filter(person => person.status === value).length
@@ -62,8 +75,7 @@ export default function PeopleDirectory({ people, households, accounts, canView,
     return `${formatDateOnly(person.birthDate, t.language, false)}${age != null ? ` (${age})` : ''}`
   }
 
-  const tabs: Array<[Tab, string]> = [['people', t('People')], ['households', t('Households')], ['groups', t('Home groups')],
-    ...(systemAdmin ? [['accounts', t('Accounts & invitations')] as [Tab, string]] : [])]
+  const tabs: Array<[Tab, string]> = [['people', t('People')], ['households', t('Households')], ['groups', t('Home groups')]]
 
   return <section className="heritage-people heritage-directory">
     <SetStepNav nav={[{ label: t('People') }]} />
@@ -85,7 +97,7 @@ export default function PeopleDirectory({ people, households, accounts, canView,
         onClick={() => choose(value)}>{label}</button>)}
     </div>
 
-    {tab !== 'accounts' && tab !== 'groups' && <div className="heritage-people__filters">
+    {tab !== 'groups' && <div className="heritage-people__filters">
       <label>{t('Search')}<input type="search" value={search} onChange={event => setSearch(event.target.value)}
         placeholder={t('Name, email, phone or household')} /></label>
       {tab === 'people' && <>
@@ -97,6 +109,14 @@ export default function PeopleDirectory({ people, households, accounts, canView,
           <option value={0}>{t('Any month')}</option>
           {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{monthName(index + 1)}</option>)}
         </select></label>
+        <label>{t('Access')}<select value={accessFilter} onChange={event => setAccessFilter(event.target.value as AccessFilter)}>
+          <option value="all">{t('Everyone')}</option>
+          <option value="admin">{t('Administrators')} ({accessCount('admin')})</option>
+          <option value="leader">{t('Leaders')} ({accessCount('leader')})</option>
+          <option value="member">{t('Basic')} ({accessCount('member')})</option>
+          <option value="invited">{t('Invited')} ({accessCount('invited')})</option>
+          <option value="none">{t('No account')} ({accessCount('none')})</option>
+        </select></label>
         {canEdit && <button type="button" className="heritage-directory__secondary" onClick={download} disabled={!shownPeople.length}>
           {t('Export {count} to CSV', { count: shownPeople.length })}</button>}
       </>}
@@ -104,7 +124,7 @@ export default function PeopleDirectory({ people, households, accounts, canView,
 
     {tab === 'people' && <>
       {shownPeople.length > 0 && <div className="heritage-people__table"><table><thead><tr>
-        <th>{t('Name')}</th><th>{t('Status')}</th><th>{t('Household')}</th><th>{t('Contact')}</th><th>{t('Birthday')}</th><th>{t('Account')}</th>
+        <th>{t('Name')}</th><th>{t('Status')}</th><th>{t('Household')}</th><th>{t('Contact')}</th><th>{t('Birthday')}</th><th>{t('Access')}</th>
       </tr></thead><tbody>{shownPeople.map(person => <tr key={person.id}>
         <td><Link href={`/admin/collections/people/${person.id}`}><strong>{person.fullName}</strong></Link>
           {person.preferredName && <small>{[person.firstName, person.lastName].filter(Boolean).join(' ')}</small>}</td>
@@ -116,10 +136,21 @@ export default function PeopleDirectory({ people, households, accounts, canView,
           {person.phone && <a href={`tel:${person.phone.replace(/[^\d+]/g, '')}`}>{person.phone}</a>}
           {!person.email && !person.phone && '—'}</td>
         <td>{birthday(person)}</td>
-        <td>{person.hasAccount ? t('Signs in') : '—'}</td>
+        <td><PersonAccessCell personId={person.id} name={person.fullName} access={access[String(person.id)]} canManage={canManageAccess}
+          onChange={next => setAccess(current => ({ ...current, [String(person.id)]: next }))} /></td>
       </tr>)}</tbody></table></div>}
       {!directory.people.length && <p>{canEdit ? t('No one is in the directory yet. Add a person or a household to start.') : t('No one is in the directory yet.')}</p>}
       {directory.people.length > 0 && !shownPeople.length && <p>{t('No people match your search.')}</p>}
+      <p className="heritage-access__legend">{t('Access: Administrators manage everything, including access. Leaders plan services and manage songs, events, serving and home groups. Basic means they sign in to the Heritage app. Invite people from their row; they choose their own password.')}</p>
+      {canManageAccess && unmatched.length > 0 && <div className="heritage-access__unmatched">
+        <h2>{t('Invitations for people not in the directory')}</h2>
+        <ul>{unmatched.map(invitation => <li key={invitation.id}>{invitation.email} · {t('Invited as {role}', { role: t(ROLE_LABELS[invitation.role]) })}
+          {' '}<button type="button" onClick={async () => {
+            if (!window.confirm(t('Cancel the invitation for {name}?', { name: invitation.email }))) return
+            const response = await fetch(`/api/community/invitations/${invitation.id}/cancel`, { method: 'POST', credentials: 'same-origin' })
+            if (response.ok) setUnmatched(current => current.filter(item => item.id !== invitation.id))
+          }}>{t('Cancel invitation')}</button></li>)}</ul>
+      </div>}
     </>}
 
     {tab === 'households' && <>
@@ -138,6 +169,5 @@ export default function PeopleDirectory({ people, households, accounts, canView,
     </>}
 
     {tab === 'groups' && <HomeGroupsPanel data={homeGroups || { groups: [], weeks: [], today: '' }} people={people} />}
-    {tab === 'accounts' && systemAdmin && <PeopleClient rows={accounts} permitted churchConfigured={churchConfigured} />}
   </section>
 }

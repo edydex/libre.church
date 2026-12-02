@@ -1,37 +1,51 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildPeopleDirectory } from '../src/lib/peopleDirectory.ts'
+import { canManageAccess, inviteProblem, peopleAccess, roleChangeProblem } from '../src/lib/peopleAccess.ts'
 import { workspaceAccountLanguageResponse } from '../src/endpoints/workspaceAccount.ts'
 import { sendWorkspaceInvitation } from '../src/lib/workspaceInvitation.ts'
 import { workspaceInvitationContent, workspaceLanguageURL } from '../src/lib/workspaceLanguage.ts'
 
-test('People joins accounts, current roles and invitations without hiding pending people', () => {
-  const rows = buildPeopleDirectory([
-    { id: 1, email: 'OWNER@example.test', displayName: 'Owner', systemRole: 'system-admin', preferredLanguage: 'en' },
-    { id: 2, email: 'direct@example.test', displayName: 'Direct account', systemRole: 'member', preferredLanguage: 'ru' },
-  ], [ { id: 8, user: 1, role: 'owner', joinedAt: '2026-01-01' } ], [
-    { id: 11, email: 'owner@example.test', role: 'leader', active: false, emailSentAt: '2026-01-01', acceptedAt: '2026-01-02' },
-    { id: 12, email: 'pending@example.test', displayName: 'Pending pastor', role: 'admin', active: true, emailSentAt: '2026-01-03', preferredLanguage: 'ru' },
-    { id: 13, email: 'draft@example.test', role: 'member', active: true },
-    { id: 14, email: 'revoked@example.test', role: 'leader', active: false },
-  ])
-  assert.equal(rows.length, 5)
-  const owner = rows.find(row => row.email === 'owner@example.test')!
-  assert.equal(owner.role, 'owner', 'invitation never replaces current church role in directory')
-  assert.equal(owner.invitationStatus, 'accepted')
-  assert.equal(owner.serverAdmin, true)
-  assert.equal(rows.find(row => row.email === 'pending@example.test')!.accountId, null)
-  assert.equal(rows.find(row => row.email === 'pending@example.test')!.invitationStatus, 'pending')
-  assert.equal(rows.find(row => row.email === 'pending@example.test')!.language, 'ru')
-  assert.equal(rows.find(row => row.email === 'draft@example.test')!.invitationStatus, 'not-sent')
-  assert.equal(rows.find(row => row.email === 'revoked@example.test')!.invitationStatus, 'revoked')
-  assert.equal(rows.find(row => row.email === 'direct@example.test')!.role, null)
+test('People shows each person’s access: an invitation never replaces a current role, and stray invitations are listed', () => {
+  const people = [
+    { id: 1, email: 'OWNER@example.test', user: 1 }, { id: 2, email: 'pending@example.test', user: null },
+    { id: 3, email: 'draft@example.test' }, { id: 4, email: 'revoked@example.test' }, { id: 5, email: null }, { id: 6, email: 'me@example.test', user: { id: 9 } },
+  ]
+  const { access, unmatched } = peopleAccess(people, [{ id: 1, systemRole: 'system-admin' }, { id: 9, systemRole: 'member' }],
+    [{ user: 1, role: 'owner' }, { user: { id: 9 }, role: 'admin' }], [
+      { id: 11, email: 'owner@example.test', role: 'leader', active: true, emailSentAt: '2026-01-01' },
+      { id: 12, email: 'pending@example.test', role: 'admin', active: true, emailSentAt: '2026-01-03' },
+      { id: 13, email: 'draft@example.test', role: 'member', active: true },
+      { id: 14, email: 'revoked@example.test', role: 'leader', active: false },
+      { id: 15, email: 'stranger@example.test', role: 'leader', active: true },
+    ], 9)
+  assert.deepEqual(access['1'], { state: 'account', role: 'owner', serverAdmin: true, self: false }, 'an invitation never replaces a current role')
+  assert.deepEqual(access['2'], { state: 'invited', role: 'admin', sentAt: '2026-01-03', invitationId: 12 })
+  assert.deepEqual(access['3'], { state: 'invited', role: 'member', sentAt: null, invitationId: 13 })
+  assert.deepEqual(access['4'], { state: 'none', canInvite: true }, 'a cancelled invitation is gone')
+  assert.deepEqual(access['5'], { state: 'none', canInvite: false }, 'no email, nothing to invite')
+  assert.deepEqual(access['6'], { state: 'account', role: 'admin', serverAdmin: false, self: true })
+  assert.deepEqual(unmatched, [{ id: 15, email: 'stranger@example.test', role: 'leader', sentAt: null }])
 })
 
-test('reactivated invitations remain pending even if they were accepted earlier', () => {
-  const [row] = buildPeopleDirectory([], [], [{ id: 1, email: 'a@example.test', role: 'admin', active: true,
-    acceptedAt: '2026-01-01', emailSentAt: '2026-01-02' }])
-  assert.equal(row.invitationStatus, 'pending')
+test('who may change whose access', () => {
+  const admin = { userId: 2, systemAdmin: false, role: 'admin' as const }
+  assert.equal(roleChangeProblem(admin, { userId: 3, role: 'member' }, 'leader'), null)
+  assert.equal(roleChangeProblem(admin, { userId: 3, role: 'leader' }, 'admin'), null, 'administrators can make administrators')
+  assert.equal(roleChangeProblem(admin, { userId: 3, role: 'admin' }, 'member'), null)
+  assert.match(String(roleChangeProblem(admin, { userId: 2, role: 'admin' }, 'member')), /your own access/)
+  assert.match(String(roleChangeProblem(admin, { userId: 1, role: 'owner' }, 'member')), /owner/)
+  assert.match(String(roleChangeProblem(admin, { userId: 3, role: 'member' }, 'owner')), /Choose/, 'nobody is made owner here')
+  for (const role of ['leader', 'member', null] as const) {
+    assert.match(String(roleChangeProblem({ userId: 4, systemAdmin: false, role }, { userId: 3, role: 'member' }, 'leader')), /owner or an administrator/)
+    assert.equal(canManageAccess({ userId: 4, systemAdmin: false, role }), false)
+  }
+  const server = { userId: 1, systemAdmin: true, role: null }
+  assert.equal(roleChangeProblem(server, { userId: 5, role: 'owner' }, 'admin'), null, 'the server administrator can')
+  assert.equal(roleChangeProblem({ userId: 1, systemAdmin: false, role: 'owner' }, { userId: 3, role: 'admin' }, 'leader'), null)
+  assert.match(String(inviteProblem(admin, 'leader', '')), /email/)
+  assert.match(String(inviteProblem(admin, 'owner', 'a@example.test')), /Choose/)
+  assert.equal(inviteProblem(admin, 'admin', 'a@example.test'), null)
+  assert.match(String(inviteProblem({ userId: 4, systemAdmin: false, role: 'leader' }, 'member', 'a@example.test')), /owner or an administrator/)
 })
 
 test('language endpoint changes only the signed-in workspace account language', async () => {

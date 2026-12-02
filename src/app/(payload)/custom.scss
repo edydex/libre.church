@@ -2353,3 +2353,18 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-repeat-preview p { margin: 0; }
 .heritage-repeat-preview p + p { margin-top: .3rem; }
 .heritage-repeat-preview__cancelled { text-decoration: line-through; opacity: .7; }
+
+/* People → Access column: change a role, invite, or see an invitation. */
+.heritage-access, .heritage-people td > .heritage-access { display: grid; gap: .25rem; justify-items: start; }
+.heritage-access select { min-height: 2.1rem; padding: .25rem .5rem; border: 1px solid var(--theme-elevation-250); border-radius: var(--style-radius-s, 4px);
+  background: var(--theme-input-bg, var(--theme-bg)); color: var(--theme-text); font: inherit; }
+.heritage-access small { opacity: .75; }
+.heritage-access__role { display: inline-block; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--theme-elevation-250); font-size: .9em; }
+.heritage-access__role--owner, .heritage-access__role--admin { border-color: var(--theme-success-500); }
+.heritage-access__role--invited { border-style: dashed; }
+.heritage-access__actions, .heritage-access__invite { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.heritage-access button { padding: .2rem .55rem; font: inherit; font-size: .9em; cursor: pointer; }
+.heritage-access__error { color: var(--theme-error-500, #b42318); opacity: 1 !important; }
+.heritage-access__legend { margin-top: .8rem; opacity: .75; max-width: 70rem; }
+.heritage-access__unmatched { margin-top: 1rem; }
+.heritage-access__unmatched h2 { font-size: 1.05rem; }

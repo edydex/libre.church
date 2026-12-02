@@ -2,7 +2,7 @@ import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps, CollectionSlug, PayloadRequest, SelectType } from 'payload'
 import { redirect } from 'next/navigation'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
-import { buildPeopleDirectory } from '@/lib/peopleDirectory'
+import { peopleAccess } from '@/lib/peopleAccess'
 import type { HouseholdRecord, PersonRecord } from '@/lib/peopleProfiles'
 import type { GroupWeekRecord, HomeGroupRecord } from '@/lib/homeGroups'
 import { canonicalTimeZone, localDate } from '../../packages/calendar-core/index.js'
@@ -25,6 +25,25 @@ const PERSON_FIELDS = { firstName: true, lastName: true, preferredName: true, fu
   user: true, notes: true } as const
 const HOUSEHOLD_FIELDS = { name: true, phone: true, address: true } as const
 
+/** Each directory person's access, read without access rules (only roles and invitation state are kept). */
+async function churchAccess(req: PayloadRequest, community: number, people: PersonRecord[]) {
+  const all = async (collection: CollectionSlug, select: SelectType, where: Record<string, unknown>) => {
+    const docs: any[] = []
+    for (let page = 1; ; page++) {
+      const result = await req.payload.find({ collection, req, overrideAccess: true, depth: 0, limit: 250, page, select, where: where as any })
+      docs.push(...result.docs)
+      if (!result.hasNextPage) return docs
+    }
+  }
+  const userIds = [...new Set(people.map(person => person.user && typeof person.user === 'object' ? (person.user as any).id : person.user).filter(Boolean))]
+  const [accounts, memberships, invitations] = await Promise.all([
+    userIds.length ? all('users', { systemRole: true }, { id: { in: userIds } }) : Promise.resolve([]),
+    all('memberships', { user: true, role: true }, { community: { equals: community } }),
+    all('community-invites', { email: true, role: true, active: true, emailSentAt: true }, { community: { equals: community } }),
+  ])
+  return peopleAccess(people as any, accounts, memberships, invitations, req.user?.id ?? null)
+}
+
 export default async function People(props: AdminViewServerProps) {
   const { initPageResult } = props
   const { req } = initPageResult
@@ -36,7 +55,7 @@ export default async function People(props: AdminViewServerProps) {
   const canView = systemAdmin || ['owner', 'admin', 'leader'].includes(String(role))
   const canEdit = systemAdmin || ['owner', 'admin'].includes(String(role))
   const requested = (await props.searchParams)?.tab
-  const tab = requested === 'households' || requested === 'accounts' || requested === 'groups' ? requested : 'people'
+  const tab = requested === 'households' || requested === 'groups' ? requested : 'people'
   // Access rules still apply to every read below: leaders never receive private notes.
   const [people, households] = canView && community ? await Promise.all([
     readPages<PersonRecord>(req, 'people', PERSON_FIELDS, community),
@@ -50,17 +69,15 @@ export default async function People(props: AdminViewServerProps) {
     readPages<GroupWeekRecord>(req, 'home-group-weeks', { group: true, date: true, status: true, note: true }, community)
       .then(rows => rows.filter(row => row.date >= today)),
   ]) : [[], []]
-  const accounts = systemAdmin ? await Promise.all([
-    readPages<Parameters<typeof buildPeopleDirectory>[0][number]>(req, 'users', { email: true, displayName: true, systemRole: true, preferredLanguage: true }),
-    community ? readPages<Parameters<typeof buildPeopleDirectory>[1][number]>(req, 'memberships', { user: true, role: true, joinedAt: true }, community) : Promise.resolve([]),
-    community ? readPages<Parameters<typeof buildPeopleDirectory>[2][number]>(req, 'community-invites', { email: true, displayName: true, role: true, active: true, emailSentAt: true, acceptedAt: true, preferredLanguage: true }, community) : Promise.resolve([]),
-  ]).then(([users, memberships, invitations]) => buildPeopleDirectory(users, memberships, invitations)) : []
+  // Access (who signs in, as what) sits next to each person. Only roles, invitation state and the
+  // server-administrator flag leave the server; account details and tokens never do.
+  const accessData = canView && community ? await churchAccess(req, community, people) : { access: {}, unmatched: [] }
   return <DefaultTemplate i18n={props.i18n} locale={initPageResult.locale} params={props.params}
     payload={props.payload} permissions={initPageResult.permissions} req={req}
     searchParams={props.searchParams} user={req.user} viewActions={props.viewActions}
     viewType="people" visibleEntities={initPageResult.visibleEntities}>
-    <PeopleDirectory people={people} households={households} accounts={accounts} canView={canView} canEdit={canEdit}
-      systemAdmin={systemAdmin} churchConfigured={community != null} initialTab={tab === 'accounts' && !systemAdmin ? 'people' : tab}
+    <PeopleDirectory people={people} households={households} access={accessData.access} unmatchedInvitations={accessData.unmatched}
+      canView={canView} canEdit={canEdit} canManageAccess={canEdit} churchConfigured={community != null} initialTab={tab}
       homeGroups={{ groups: homeGroups, weeks: groupWeeks, today }} />
   </DefaultTemplate>
 }
