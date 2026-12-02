@@ -112,9 +112,11 @@ test('Zeffy: a church connects once, each Zeffy order lands in the event’s Sig
       assert.equal((await zeffyCampaignsResponse(await request('get', undefined, { headers: await login('member@example.invalid') }), { fetch: zeffy })).status, 403)
 
       // The event keeps a clean Zeffy link even when the whole embed code was pasted; the campaign is found on the first order.
+      // No cash ticket types are chosen: the free "Pay cash at church" type counts as cash until someone chooses.
       const event = await payload.create({ collection: 'events', overrideAccess: false, user: leader, data: { community: church.id, title: 'Youth retreat',
         startsAt: '2027-05-06T17:00:00.000Z', endsAt: '2027-05-09T19:00:00.000Z', timeZone: 'America/Los_Angeles', visibility: 'public',
-        zeffyUrl: '<div data-zeffy-embed data-form-url="/embed/ticketing/youth-retreat-2027"></div>', zeffyCashRateIds: ['cash'] } })
+        zeffyUrl: '<div data-zeffy-embed data-form-url="/embed/ticketing/youth-retreat-2027"></div>' } })
+      assert.equal(event.zeffyCashRateIds ?? null, null)
       assert.equal(event.zeffyUrl, 'https://www.zeffy.com/ticketing/youth-retreat-2027')
       await assert.rejects(payload.create({ collection: 'events', overrideAccess: false, user: leader, data: { community: church.id, title: 'Bad',
         startsAt: '2027-05-06T17:00:00.000Z', timeZone: 'UTC', zeffyUrl: 'https://evil.example/ticketing/x' } }), /Zeffy sign-up and payment form/)
@@ -177,6 +179,15 @@ test('Zeffy: a church connects once, each Zeffy order lands in the event’s Sig
       await payload.update({ collection: 'event-registrations', id: cash.id, overrideAccess: false, user: leader, data: { paidNote: 'Brought $150 cash on Sunday' } })
       await notify('payment.updated', { id: 'pay-cash' })
       assert.equal((await rows()).find(row => row.email === 'oleg@example.invalid').paidNote, 'Brought $150 cash on Sunday')
+      // Once a manager saves "none of them", that choice stands: the same free type is just free.
+      const none = await payload.update({ collection: 'events', id: event.id, overrideAccess: false, user: leader, data: { zeffyCashRateIds: [] } })
+      assert.deepEqual(none.zeffyCashRateIds, [])
+      payments.set('pay-cash-2', order('pay-cash-2', { amount: 0, payment_method: null, buyer: { email: 'vera@example.invalid', first_name: 'Vera', last_name: 'P' },
+        items: [{ type: 'ticket', amount: 0, rate_id: 'cash', rate_title: 'Pay cash at church' }] }))
+      await notify('payment.created', payments.get('pay-cash-2')!)
+      const chosenNone = (await rows()).find(row => row.email === 'vera@example.invalid')
+      assert.deepEqual([chosenNone.paid, chosenNone.paidNote], [false, ZEFFY_NOTES.free])
+      await payload.update({ collection: 'events', id: event.id, overrideAccess: false, user: leader, data: { zeffyCashRateIds: ['cash'] } })
       const forged = await payload.update({ collection: 'event-registrations', id: cash.id, overrideAccess: false, user: leader, data: { zeffyPaymentId: 'forged' } })
       assert.equal(forged.zeffyPaymentId, 'pay-cash', 'managers cannot rewrite the Zeffy order id')
 

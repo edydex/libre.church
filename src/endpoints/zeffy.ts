@@ -7,6 +7,7 @@ import {
   isZeffyNote, registrationFromPayment, verifyZeffySignature, zeffyApi, ZeffyApiError, ZEFFY_API_KEY_PURPOSE, ZEFFY_NOTES,
   ZEFFY_WEBHOOK_SECRET_PURPOSE, type ZeffyCampaign, type ZeffyPayment,
 } from '@/lib/zeffy'
+import { suggestedCashRateIds } from '@/lib/zeffyRates'
 import { zeffyForm } from '../../packages/calendar-core/index.js'
 
 type Options = { fetch?: typeof fetch; now?: () => number }
@@ -179,7 +180,8 @@ async function cancelOrder(req: PayloadRequest, paymentId: string) {
 
 async function saveOrder(req: PayloadRequest, communityId: number, payment: ZeffyPayment, event: Record<string, any>, campaign: ZeffyCampaign | null) {
   const mapped = registrationFromPayment(payment, {
-    cashRateIds: Array.isArray(event.zeffyCashRateIds) ? event.zeffyCashRateIds : [],
+    // Until someone saves a choice for the event, free "cash / check / Zelle" types count as paid another way.
+    cashRateIds: Array.isArray(event.zeffyCashRateIds) ? event.zeffyCashRateIds : suggestedCashRateIds(campaign?.rates),
     addOnRateIds: (campaign?.rates || []).filter(rate => rate.is_add_on).map(rate => rate.id),
   })
   if (!mapped) return 'skipped'

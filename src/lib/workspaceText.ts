@@ -1006,6 +1006,7 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "Saved.": "Сохранено.",
   "Zeffy is not working": "Zeffy не работает",
   "Zeffy is connected": "Zeffy подключён",
+  "Ticked automatically because the name mentions cash, check or Zelle. Untick it if people pay for it on Zeffy, then save the event.": "Отмечено автоматически, потому что в названии есть наличные, чек или Zelle. Снимите отметку, если за этот билет платят в Zeffy, затем сохраните событие.",
   "Zeffy accepted the key and shows 1 active form. New orders appear in each event’s Sign-ups.": "Zeffy принял ключ, активных форм: 1. Новые заказы появляются в регистрациях каждого события.",
   "Zeffy accepted the key and shows {count} active forms. New orders appear in each event’s Sign-ups.": "Zeffy принял ключ, активных форм: {count}. Новые заказы появляются в регистрациях каждого события.",
   "Checking the connection with Zeffy…": "Проверяем подключение к Zeffy…",

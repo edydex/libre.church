@@ -4,6 +4,7 @@ import test from 'node:test'
 import { zeffyForm } from '../packages/calendar-core/index.js'
 import { openSecret, sealSecret, secretHint } from '../src/lib/secretBox.ts'
 import { registrationFromPayment, verifyZeffySignature, ZEFFY_NOTES, type ZeffyPayment } from '../src/lib/zeffy.ts'
+import { paidOutsideZeffy, suggestedCashRateIds } from '../src/lib/zeffyRates.ts'
 
 const sign = (body: string, secret: string, t: number) => `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`
 
@@ -108,4 +109,20 @@ test('cash, pending, free, refunded and failed Zeffy orders get the right paid s
   assert.equal(registrationFromPayment(order({ buyer: { email: 'not-an-email' } })), null, 'no usable email, no sign-up')
   const company = registrationFromPayment(order({ buyer: { email: 'office@example.invalid', is_corporate: true, company_name: 'Grace Bakery' } }))!
   assert.equal(company.name, 'Grace Bakery')
+})
+
+test('free ticket types named for cash, check or Zelle count as paid another way; other free tickets do not', () => {
+  const free = (title: string, extra = {}) => ({ id: title, title, amount: 0, ...extra })
+  for (const title of ['Cash/ Check/ Zelle Payment', 'Pay cash at church', 'Check or Zelle', 'Cheque', 'Venmo', 'Pay at the door',
+    'Pay later', 'Pay in person', 'E-transfer', 'Наличные', 'Оплата наличными или чеком', 'Оплата на месте', 'Готівкою']) {
+    assert.equal(paidOutsideZeffy(free(title)), true, title)
+  }
+  for (const title of ['Kids under 5', 'Free child ticket', 'Early check-in', 'Check in Friday', 'Checkout gift', 'Volunteer', 'Человек', 'Дети']) {
+    assert.equal(paidOutsideZeffy(free(title)), false, title)
+  }
+  assert.equal(paidOutsideZeffy({ id: 'a', title: 'Cash', amount: 2000 }), false, 'paid on Zeffy')
+  assert.equal(paidOutsideZeffy(free('Cash', { is_add_on: true })), false, 'add-ons are not tickets')
+  assert.deepEqual(suggestedCashRateIds([{ id: 'online', title: 'Online Payment', amount: 20000 }, { id: 'cash', title: 'Cash/ Check/ Zelle Payment', amount: 0 },
+    { id: 'kids', title: 'Kids under 5', amount: 0 }]), ['cash'])
+  assert.deepEqual(suggestedCashRateIds(null), [])
 })
