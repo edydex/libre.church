@@ -94,7 +94,9 @@ const appOrigins = (process.env.HERITAGE_APP_ORIGINS || 'http://localhost:5173,h
   .map(value => value.trim())
   .filter(Boolean)
 const communityOrigin = new URL(publicUrl).origin
-const allowedOrigins = [...new Set([...appOrigins, communityOrigin])]
+// libre.church, the church app of the same suite, talks to every church's server.
+const churchAppOrigin = new URL(process.env.LIBRE_CHURCH_APP_URL || 'https://libre.church').origin
+const allowedOrigins = [...new Set([...appOrigins, communityOrigin, churchAppOrigin])]
 
 type RawRelationshipColumn = {
   name?: string

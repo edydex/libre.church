@@ -4,7 +4,7 @@ import { headersWithCors, type Endpoint, type PayloadRequest } from 'payload'
 import { recordAccountSecurityEvent } from '@/lib/accountSecurityNotification'
 import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { communityBearerToken, currentCommunitySession, relationId } from '@/lib/communitySession'
-import { MAGIC_LINK_MINUTES, sendCommunityMagicLinkEmail } from '@/lib/communityMagicLinkEmail'
+import { communityApp, MAGIC_LINK_MINUTES, sendCommunityMagicLinkEmail } from '@/lib/communityMagicLinkEmail'
 import { communityAuthEnabled, communityPublicConfig } from '@/lib/publicConfig'
 import { lockSyncUser } from '@/lib/syncDatabase'
 import { normalizeDeviceIdentity } from '@/lib/syncProtocol'
@@ -284,6 +284,8 @@ export const authEndpoints: Endpoint[] = [
             deviceName: device.deviceName,
             platform: device.platform,
             flow,
+            // Which app asked: the link opens the same app (only the apps the server knows).
+            app: communityApp(data.app),
           })
         } catch {
           // Do not reveal whether this address was eligible by changing the

@@ -17,16 +17,34 @@ function challengeDatabase(payload: Payload) {
   return database
 }
 
-function trustedAppUrl() {
-  const configured = (process.env.HERITAGE_APP_URL || 'https://heritage.faith').replace(/\/+$/, '')
+/**
+ * The apps a sign-in link may open. A request only names one of these; the address itself
+ * always comes from the server's own settings, so a link can never be sent somewhere else.
+ */
+export type CommunityApp = 'heritage' | 'church'
+const APP_URLS: Record<CommunityApp, { variable: string; fallback: string }> = {
+  heritage: { variable: 'HERITAGE_APP_URL', fallback: 'https://heritage.faith' },
+  church: { variable: 'LIBRE_CHURCH_APP_URL', fallback: 'https://libre.church' },
+}
+export const communityApp = (value: unknown): CommunityApp => value === 'church' ? 'church' : 'heritage'
+
+export function trustedAppUrl(app: CommunityApp = 'heritage') {
+  const { variable, fallback } = APP_URLS[app]
+  const configured = (process.env[variable] || fallback).replace(/\/+$/, '')
   const url = new URL(configured)
   if (process.env.NODE_ENV === 'production' && url.protocol !== 'https:') {
-    throw new Error('HERITAGE_APP_URL must use HTTPS in production.')
+    throw new Error(`${variable} must use HTTPS in production.`)
   }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {
-    throw new Error('HERITAGE_APP_URL is not a trusted application origin.')
+    throw new Error(`${variable} is not a trusted application origin.`)
   }
   return url.href.replace(/\/+$/, '')
+}
+
+/** The one-time link in a sign-in email: the Bible app's callback, or libre.church's. */
+export function signInLink(app: CommunityApp, server: string, token: string, flow: string, purpose: string) {
+  const query = `server=${encodeURIComponent(server)}&token=${encodeURIComponent(token)}&flow=${flow}&purpose=${purpose}`
+  return app === 'church' ? `${trustedAppUrl('church')}/callback?${query}` : `${trustedAppUrl('heritage')}/#/community/callback?${query}`
 }
 
 function htmlEscape(value: unknown) {
@@ -50,6 +68,7 @@ export async function sendCommunityMagicLinkEmail({
   platform = 'unknown',
   purpose = 'sign-in',
   flow = 'community',
+  app = 'heritage',
 }: {
   payload: Payload
   email: string
@@ -62,6 +81,7 @@ export async function sendCommunityMagicLinkEmail({
   platform?: string
   purpose?: 'sign-in' | 'reverify'
   flow?: 'community' | 'sync'
+  app?: CommunityApp
 }) {
   let user = userID
     ? await payload.findByID({
@@ -156,8 +176,8 @@ export async function sendCommunityMagicLinkEmail({
     throw new Error('Community authentication storage is unavailable.')
   }
 
-  const appUrl = trustedAppUrl()
-  const link = `${appUrl}/#/community/callback?server=${encodeURIComponent(communityPublicConfig.publicUrl)}&token=${encodeURIComponent(token)}&flow=${flow}&purpose=${purpose}`
+  // Synchronizing reading data is a Bible app task, so those links always open Heritage.
+  const link = signInLink(flow === 'sync' ? 'heritage' : app, communityPublicConfig.publicUrl, token, flow, purpose)
   const escapedLink = htmlEscape(link)
   const escapedName = htmlEscape(communityPublicConfig.name)
   const ru = workspaceLanguage(preferredLanguage || user.preferredLanguage) === 'ru'

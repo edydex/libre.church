@@ -110,6 +110,22 @@ async function openLink(req: PayloadRequest, token: unknown) {
   return { communityId, church: await churchOf(req, communityId), person }
 }
 
+/**
+ * A signed-in member (the church app, or the workspace) answering for themselves: their
+ * account's entry in the church directory stands in for the private link.
+ */
+async function signedInPerson(req: PayloadRequest) {
+  const communityId = await getConfiguredCommunityId(req.payload)
+  if (!communityId) throw new ServingError('Church settings are unavailable.', 503)
+  const access = await communityRequestAccess(req.payload, req.headers, communityId)
+  if (!access.user) throw new ServingError('Sign in, or open the link from your serving email.', 401)
+  if (!access.authenticated) throw new ServingError('Your account is not part of this church yet.', 403)
+  const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
+    where: { and: [{ community: { equals: communityId } }, { user: { equals: access.user.id } }] } })).docs[0] as unknown as Person | undefined
+  if (!person) throw new ServingError('Your account is not in the church directory yet. Ask your church administrator.', 404)
+  return { communityId, church: await churchOf(req, communityId), person }
+}
+
 function today(church: Church) {
   return localDate(new Date(), canonicalTimeZone(church.timeZone) || 'UTC')
 }
@@ -171,7 +187,8 @@ const volunteer = (path: string, handler: (req: PayloadRequest, body: Record<str
       const blocked = await limited(req, `link:${clientAddress(req)}`, 120)
       if (blocked) return blocked
       const body = await readBody(req)
-      const link = await openLink(req, body.token)
+      // The private link from the email, or (without one) the signed-in member themselves.
+      const link = body.token ? await openLink(req, body.token) : await signedInPerson(req)
       await handler(req, body, link)
       return json(req, await volunteerSummary(req, link.church, link.person, link.communityId))
     } catch (error) { return failure(req, error, `Serving ${path} failed`) }
