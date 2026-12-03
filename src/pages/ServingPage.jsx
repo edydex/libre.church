@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { churchApi } from '../lib/church.js'
+import { useCached, useOnReturn } from '../lib/cache.js'
 import { formatDay, formatTime, today } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
@@ -9,20 +10,26 @@ const STATUS = { pending: 'Waiting for your answer', accepted: 'You’re serving
 /** Where and when I serve: answer requests, and tell the team when I’m away. Home group leaders answer “meeting this week?”. */
 export default function ServingPage() {
   const { session, church } = useChurchState()
-  const [summary, setSummary] = useState(null)
-  const [error, setError] = useState('')
+  // The last answer shows at once; a fresh one follows. Every action returns the new summary.
+  const saved = useCached(session ? 'community/serving/me' : null, () => churchApi('community/serving/me', { method: 'POST', body: {} }))
+  const summary = saved.data || null
+  const [actionError, setActionError] = useState('')
+  const error = actionError || (summary ? '' : saved.error)
   const [busy, setBusy] = useState(false)
   const [away, setAway] = useState({ startDate: '', endDate: '', reason: '' })
+  const { keep, reload } = saved
+  useOnReturn(() => { if (session) void reload() })
 
   const act = useCallback(async (path, body = {}) => {
-    setBusy(true); setError('')
-    try { setSummary(await churchApi(`community/serving/${path}`, { method: 'POST', body })) } catch (reason) { setError(reason.message) } finally { setBusy(false) }
-  }, [])
-  useEffect(() => { if (session) void act('me') }, [session, act])
+    setBusy(true); setActionError('')
+    try { keep(await churchApi(`community/serving/${path}`, { method: 'POST', body })) } catch (reason) { setActionError(reason.message) } finally { setBusy(false) }
+  }, [keep])
 
   if (!session) return <section className="stack"><h1>Serving</h1>
     <SignIn reason={`Sign in to see when you serve at ${church?.name} and answer requests.`} /></section>
-  if (!summary) return <section className="stack"><h1>Serving</h1>{error ? <p className="error" role="alert">{error}</p> : <p role="status" className="muted">Loading…</p>}</section>
+  if (!summary) return <section className="stack"><h1>Serving</h1>{error
+    ? <p className="error" role="alert">{error} <button type="button" className="button" onClick={() => void reload()}>Try again</button></p>
+    : <p role="status" className="muted">Loading…</p>}</section>
 
   const decline = row => {
     const note = window.prompt('Can’t make it? Add a note for your team leader (optional).', '')

@@ -1,6 +1,8 @@
 // The church this app is connected to, and the signed-in member. Every church runs its own
 // Heritage Community server; the app only talks to the one the person chose.
 
+import { clearCache } from './cache.js'
+
 const CHURCH_KEY = 'libre-church:church-v1'
 const SESSION_KEY = 'libre-church:session-v1'
 const DEVICE_KEY = 'libre-church:device-v1'
@@ -52,16 +54,17 @@ export async function findChurch(input) {
 export const currentChurch = () => read(CHURCH_KEY)
 export function chooseChurch(church) {
   const previous = currentChurch()
-  if (previous && previous.origin !== church.origin) write(SESSION_KEY, null)
+  if (previous && previous.origin !== church.origin) { write(SESSION_KEY, null); clearCache() }
   write(CHURCH_KEY, church)
 }
-export function leaveChurch() { write(SESSION_KEY, null); write(CHURCH_KEY, null) }
+// Saved copies can hold members-only events, so they go when the member does.
+export function leaveChurch() { write(SESSION_KEY, null); write(CHURCH_KEY, null); clearCache() }
 
 export function currentSession() {
   const session = read(SESSION_KEY)
   const church = currentChurch()
   if (!session || !church || session.origin !== church.origin) return null
-  if (Date.parse(session.expiresAt) <= Date.now()) { write(SESSION_KEY, null); return null }
+  if (Date.parse(session.expiresAt) <= Date.now()) { write(SESSION_KEY, null); clearCache(); return null }
   return session
 }
 
@@ -86,7 +89,7 @@ export async function churchApi(path, { method = 'GET', body, signedIn = true } 
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const result = await response.json().catch(() => ({}))
-  if (response.status === 401 && session) write(SESSION_KEY, null)
+  if (response.status === 401 && session) { write(SESSION_KEY, null); clearCache() }
   if (!response.ok) {
     const error = new Error(result.error || result.message || 'Something went wrong. Please try again.')
     error.status = response.status
@@ -126,4 +129,5 @@ export async function finishSignIn({ server, token }) {
 export async function signOut() {
   try { if (currentSession()) await churchApi('community/auth/logout', { method: 'POST', body: {} }) } catch { /* sign out here anyway */ }
   write(SESSION_KEY, null)
+  clearCache()
 }

@@ -1,19 +1,55 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import CalendarBrowser from '../../vendor/calendar-ui/CalendarBrowser.jsx'
 import EventDetails from '../../vendor/calendar-ui/EventDetails.jsx'
+import { monthDays } from '../../vendor/calendar-core/index.js'
 import { churchApi } from '../lib/church.js'
+import { cacheKey, cached, peek, refresh, subscribe, useOnReturn } from '../lib/cache.js'
 import { useChurchState } from '../ChurchContext.jsx'
 
-/** Signed in, members-only events show too; if the session has ended, public events still do. */
+const FRESH_FOR = 2 * 60_000
+const monthPath = month => { const days = monthDays(month); return `community/calendar?from=${days[0]}&to=${days.at(-1)}` }
+
+/** The months either side of a month's calendar request ("YYYY-MM"), so they can load ahead. */
+export function neighbourMonths(path) {
+  const match = /^community\/calendar\?from=(\d{4}-\d{2}-\d{2})&to=/.exec(path)
+  if (!match) return []
+  // A month's grid starts at most six days before the 1st, so a week in is always inside the month.
+  const inside = new Date(`${match[1]}T00:00:00Z`)
+  inside.setUTCDate(inside.getUTCDate() + 7)
+  return [-1, 1].map(step => new Date(Date.UTC(inside.getUTCFullYear(), inside.getUTCMonth() + step, 1)).toISOString().slice(0, 7))
+}
+
+/** Signed in, members-only events show too; if the session has ended, public events still do.
+    Saved copies show at once; a newer copy, when it differs, replaces them. */
 function useCalendarLoad() {
-  const { session, refresh } = useChurchState()
-  return useCallback(async path => {
+  const { session, refresh: refreshChurch } = useChurchState()
+  const [generation, setGeneration] = useState(0)
+  const watching = useRef(new Map())
+  const lastAsked = useRef(Date.now())
+  useEffect(() => () => { for (const stop of watching.current.values()) stop(); watching.current.clear() }, [])
+  const fetchPath = useCallback(async path => {
     try { return await churchApi(path, { signedIn: Boolean(session) }) } catch (error) {
-      if (session && (error.status === 401 || error.status === 403)) { refresh(); return churchApi(path, { signedIn: false }) }
+      if (session && (error.status === 401 || error.status === 403)) { refreshChurch(); return churchApi(path, { signedIn: false }) }
       throw error
     }
-  }, [session, refresh])
+  }, [session, refreshChurch])
+  // Back on the screen after a while: ask again (the saved copy stays up meanwhile).
+  useOnReturn(() => { if (Date.now() - lastAsked.current > FRESH_FOR) { lastAsked.current = Date.now(); setGeneration(value => value + 1) } })
+  // A new `load` makes the calendar ask again, which is how a newer copy reaches the screen.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useCallback(path => {
+    const key = cacheKey(path)
+    if (peek(key) && !watching.current.has(key)) watching.current.set(key, subscribe(key, () => setGeneration(value => value + 1)))
+    const result = cached(key, () => fetchPath(path), { maxAge: FRESH_FOR })
+    result.then(() => {
+      for (const month of neighbourMonths(path)) {
+        const next = monthPath(month)
+        if (!peek(cacheKey(next))) refresh(cacheKey(next), () => fetchPath(next)).catch(() => { /* it loads when opened */ })
+      }
+    }, () => {})
+    return result
+  }, [fetchPath, generation])
 }
 
 /** On a phone the day boxes are narrow, so they show event names; wider screens add times. */
