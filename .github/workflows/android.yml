@@ -20,6 +20,11 @@ concurrency:
   group: android-preview
   cancel-in-progress: true
 
+# Each build is also published as a release of this repository, so the newest APK is always on
+# the Releases page (and at releases/latest/download/libre-church.apk).
+permissions:
+  contents: write
+
 jobs:
   apk:
     name: Build preview APK
@@ -57,3 +62,16 @@ jobs:
           name: libre-church-preview-apk
           path: libre-church-preview-*.apk
           retention-days: 30
+      - name: Publish as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "libre-church-preview-${{ github.run_number }}.apk" libre-church.apk
+          {
+            echo "Preview build ${{ github.run_number }}, signed with the preview key: it installs over earlier previews."
+            echo
+            git log -1 --format='%s%n%n%b'
+          } > release-notes.md
+          gh release create "preview-${{ github.run_number }}" \
+            "libre-church-preview-${{ github.run_number }}.apk" libre-church.apk \
+            --target "${{ github.sha }}" --title "Preview ${{ github.run_number }}" --notes-file release-notes.md --latest

@@ -42,6 +42,14 @@ The calendar components are shared with the church server. They live in
 npm run sync-shared -- ../heritage_study_bible
 ```
 
+## Android app
+
+Every push to `main` that changes the app builds a preview APK and publishes it on this
+repository's Releases page as `Preview N`. The newest one is always at
+`releases/latest/download/libre-church.apk`. Previews are signed with the preview key in
+`android/app/preview-signing.p12`, so each one installs over the last. A store release will
+use its own key.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
