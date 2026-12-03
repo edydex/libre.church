@@ -83,6 +83,7 @@ test('libre.church: sign-in links open the church app, and a signed-in member an
       const event = await payload.create({ collection: 'events', overrideAccess: false, user: leader, data: { community: church.id, title: 'Sunday service',
         startsAt: '2099-01-04T18:00:00.000Z', endsAt: '2099-01-04T19:30:00.000Z', timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'weekly' } })
       const team = await payload.create({ collection: 'teams', overrideAccess: false, user: leader, data: { name: 'Welcome', positions: [{ name: 'Greeter', needed: 2 }], members: [annaPerson.id] } })
+      await payload.update({ collection: 'events', id: event.id, overrideAccess: true, data: { servingTeams: [{ teams: [team.id] }] } })
       const assignment = await payload.create({ collection: 'serving-assignments', overrideAccess: false, user: leader, data: { event: event.id, date: '2099-01-11',
         team: team.id, positionId: team.positions[0].id, person: annaPerson.id } })
 

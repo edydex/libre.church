@@ -80,6 +80,7 @@ export interface Config {
     teams: Team;
     'serving-assignments': ServingAssignment;
     'serving-blockouts': ServingBlockout;
+    'serving-date-teams': ServingDateTeam;
     'home-groups': HomeGroup;
     'home-group-weeks': HomeGroupWeek;
     'community-invites': CommunityInvite;
@@ -135,6 +136,7 @@ export interface Config {
     teams: TeamsSelect<false> | TeamsSelect<true>;
     'serving-assignments': ServingAssignmentsSelect<false> | ServingAssignmentsSelect<true>;
     'serving-blockouts': ServingBlockoutsSelect<false> | ServingBlockoutsSelect<true>;
+    'serving-date-teams': ServingDateTeamsSelect<false> | ServingDateTeamsSelect<true>;
     'home-groups': HomeGroupsSelect<false> | HomeGroupsSelect<true>;
     'home-group-weeks': HomeGroupWeeksSelect<false> | HomeGroupWeeksSelect<true>;
     'community-invites': CommunityInvitesSelect<false> | CommunityInvitesSelect<true>;
@@ -541,6 +543,10 @@ export interface Team {
   community: number | Community;
   name: string;
   description?: string | null;
+  /**
+   * Team leaders schedule this team and choose who is on it, from Serving here or in the libre.church app. They do not need to be church administrators.
+   */
+  leaders?: (number | Person)[] | null;
   positions: {
     name: string;
     needed: number;
@@ -630,6 +636,17 @@ export interface Event {
         id?: string | null;
       }[]
     | null;
+  servingTeams?:
+    | {
+        teams: (number | Team)[];
+        turnEvery?: number | null;
+        /**
+         * Blank: the event’s first date.
+         */
+        turnsFrom?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   registration?:
     | {
         [k: string]: unknown;
@@ -670,6 +687,19 @@ export interface ServingBlockout {
   startDate: string;
   endDate: string;
   reason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "serving-date-teams".
+ */
+export interface ServingDateTeam {
+  id: number;
+  community: number | Community;
+  event: number | Event;
+  date: string;
+  teams?: (number | Team)[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1791,6 +1821,10 @@ export interface PayloadLockedDocument {
         value: number | ServingBlockout;
       } | null)
     | ({
+        relationTo: 'serving-date-teams';
+        value: number | ServingDateTeam;
+      } | null)
+    | ({
         relationTo: 'home-groups';
         value: number | HomeGroup;
       } | null)
@@ -2164,6 +2198,7 @@ export interface TeamsSelect<T extends boolean = true> {
   community?: T;
   name?: T;
   description?: T;
+  leaders?: T;
   positions?:
     | T
     | {
@@ -2205,6 +2240,18 @@ export interface ServingBlockoutsSelect<T extends boolean = true> {
   startDate?: T;
   endDate?: T;
   reason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "serving-date-teams_select".
+ */
+export interface ServingDateTeamsSelect<T extends boolean = true> {
+  community?: T;
+  event?: T;
+  date?: T;
+  teams?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2782,6 +2829,14 @@ export interface EventsSelect<T extends boolean = true> {
         location?: T;
         note?: T;
         separateEvent?: T;
+        id?: T;
+      };
+  servingTeams?:
+    | T
+    | {
+        teams?: T;
+        turnEvery?: T;
+        turnsFrom?: T;
         id?: T;
       };
   registration?: T;

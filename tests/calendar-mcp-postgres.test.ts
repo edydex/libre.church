@@ -26,7 +26,9 @@ test('real Postgres/Payload OAuth, MCP and calendar concurrency', { skip:!databa
   const config = buildConfig({ secret:'disposable-calendar-test-secret-with-no-production-access', serverURL:origin, telemetry:false,
     db:postgresAdapter({ pool:{ connectionString:databaseUrl },push:true }),
     collections:[{ slug:'users',auth:true,fields:[{ name:'systemRole',type:'text' }] },
-      { slug:'communities',fields:[{ name:'name',type:'text',required:true },{ name:'slug',type:'text',required:true },{ name:'timeZone',type:'text',required:true },{ name:'calendarDefaultVisibility',type:'text' }] },Memberships,Events],
+      { slug:'communities',fields:[{ name:'name',type:'text',required:true },{ name:'slug',type:'text',required:true },{ name:'timeZone',type:'text',required:true },{ name:'calendarDefaultVisibility',type:'text' }] },Memberships,Events,
+      // Events name their serving teams; this fixture needs only the collection to point at.
+      { slug:'teams',fields:[{ name:'name',type:'text' }] }],
     endpoints: calendarMcpEndpoints, typescript:{ autoGenerate:false },
   })
   // This intentionally minimal fixture schema differs from generated full-app

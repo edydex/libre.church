@@ -1,6 +1,7 @@
 import { commitTransaction, headersWithCors, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { canonicalTimeZone, eventOccurrences, validDate } from '../../packages/calendar-core/index.js'
 import { relationId } from '@/lib/peopleProfiles'
+import { teamsOn, type DateTeamsRecord, type EventRecord } from '@/lib/serving'
 
 class DateError extends Error {
   constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) { super(message) }
@@ -38,14 +39,20 @@ export async function separateDateResponse(req: PayloadRequest) {
     if (!occurrence) throw new DateError(400, 'That is not one of this event’s dates.')
     if (occurrence.cancelled) throw new DateError(400, 'This date is cancelled. Restore it first with Undo the change.')
 
+    // The teams serving that date keep serving it on its own page.
+    const plans = req.payload.collections?.['serving-date-teams'] ? (await req.payload.find({ collection: 'serving-date-teams', depth: 0, limit: 1,
+      overrideAccess: true, req, where: { and: [{ event: { equals: seriesId } }, { date: { equals: date } }] } })).docs as unknown as DateTeamsRecord[] : []
+    const servingTeams = teamsOn({ ...series, id: seriesId } as EventRecord, date, plans).teams.map(team => ({ teams: [team] }))
+
     const created = await req.payload.create({ collection: 'events', overrideAccess: false, user, req, data: {
       community: relationId(series.community), title: occurrence.title, allDay: Boolean(series.allDay),
       startsAt: occurrence.startsAt, endsAt: occurrence.endsAt ?? null, timeZone: zone,
       location: occurrence.location ?? null, address: occurrence.address ?? null,
       description: [series.description, occurrence.note].filter(Boolean).join('\n\n') || null,
       visibility: series.visibility || 'inherit', url: series.url ?? null, rsvpEnabled: series.rsvpEnabled ?? true,
-      defaultReminderMinutes: series.defaultReminderMinutes ?? null, recurrence: 'none',
+      defaultReminderMinutes: series.defaultReminderMinutes ?? null, recurrence: 'none', servingTeams,
     } as any }) as Record<string, any>
+    for (const plan of plans) await req.payload.delete({ collection: 'serving-date-teams', id: plan.id!, overrideAccess: true, req, context: { moveServingToEvent: created.id } })
 
     await req.payload.update({ collection: 'events', id: seriesId, overrideAccess: false, user, req, data: {
       exceptions: [...exceptions.filter(row => row.date !== date), { date, cancelled: false, separateEvent: created.id }],

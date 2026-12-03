@@ -3,6 +3,9 @@ import { createCommunityContent, manageCommunityContent, updateRelationAsSystemA
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { POSITION_NAME_LIMIT, TEAM_NAME_LIMIT } from '@/lib/serving'
 import { prepareTeam } from '@/lib/servingHooks'
+import { managerOnlyField, teamsOfManagersOrLeaders } from '@/lib/servingLeaders'
+
+const managersOnly = { create: managerOnlyField, update: managerOnlyField }
 
 // A serving team (worship, sound and slides, greeters, children) with the
 // positions it fills at each service and the people who can serve on it.
@@ -21,7 +24,8 @@ export const Teams: CollectionConfig = {
     components: { views: { list: { Component: '@/components/ServingListRedirect#TeamsListRedirect' } } },
   },
   defaultSort: ['name'],
-  access: { read: manageCommunityContent, create: createCommunityContent, update: manageCommunityContent, delete: manageCommunityContent },
+  // Team leaders read and update their own teams (who is on them); everything else stays with the church's managers.
+  access: { read: teamsOfManagersOrLeaders, create: createCommunityContent, update: teamsOfManagersOrLeaders, delete: manageCommunityContent },
   hooks: { beforeChange: [prepareTeam] },
   fields: [
     {
@@ -31,8 +35,22 @@ export const Teams: CollectionConfig = {
       admin: { hidden: true },
     },
     { name: 'name', label: { en: 'Team name', ru: 'Название команды' }, type: 'text', required: true, maxLength: TEAM_NAME_LIMIT,
-      admin: { placeholder: 'Worship' } },
-    { name: 'description', label: { en: 'Notes for the team (optional)', ru: 'Заметки для команды (необязательно)' }, type: 'textarea', maxLength: 1000 },
+      access: managersOnly, admin: { placeholder: 'Worship' } },
+    { name: 'description', label: { en: 'Notes for the team (optional)', ru: 'Заметки для команды (необязательно)' }, type: 'textarea', maxLength: 1000,
+      access: managersOnly },
+    {
+      name: 'leaders',
+      label: { en: 'Team leaders', ru: 'Руководители команды' },
+      type: 'relationship',
+      relationTo: 'people',
+      hasMany: true,
+      access: managersOnly,
+      filterOptions: ({ data }) => data?.community ? { community: { equals: typeof data.community === 'object' ? data.community.id : data.community } } : true,
+      admin: { description: {
+        en: 'Team leaders schedule this team and choose who is on it, from Serving here or in the libre.church app. They do not need to be church administrators.',
+        ru: 'Руководители команды составляют её расписание и выбирают участников — здесь в разделе «Служение» или в приложении libre.church. Им не нужны права администратора церкви.',
+      } },
+    },
     {
       name: 'positions',
       label: { en: 'Positions', ru: 'Роли' },
@@ -41,6 +59,7 @@ export const Teams: CollectionConfig = {
       minRows: 1,
       maxRows: 30,
       required: true,
+      access: managersOnly,
       admin: { initCollapsed: false, components: { RowLabel: '@/components/PositionRowLabel#default' } },
       fields: [{
         type: 'row',

@@ -7,14 +7,17 @@ import { publicUrl } from '@/lib/publicConfig'
 import {
   cleanNote, formatServiceDay, formatServiceTime, parseServiceKey, refId, serviceOn,
   type AssignmentRecord, type BlockoutRecord, type EventRecord,
+  assignmentsFor, ASSIGNMENT_STATUSES, candidateNotes, RECENT_DAYS, SCHEDULE_DAYS, servingServices, teamMemberIds, teamPositions, uniqueIds, usualTeams,
+  type AssignmentStatus, type DateTeamsRecord, type TeamRecord,
 } from '@/lib/serving'
 import { sendServingEmail, servingDeclineContent, servingEmailEnabled, servingRequestContent } from '@/lib/servingEmail'
 import { SERVING_SYSTEM_WRITE } from '@/lib/servingHooks'
+import { ledTeamIds } from '@/lib/servingLeaders'
 import { parseServingLinkToken, servingLinkUrl } from '@/lib/servingLinks'
 import { transactionDatabase } from '@/lib/syncDatabase'
 import { findGroup, groupsLedBy, saveGroupWeek } from '@/lib/homeGroupStore'
 import { leaderIds, MEETING_STATUSES, upcomingMeetingDates, WEEKS_AHEAD, type MeetingStatus } from '@/lib/homeGroups'
-import { canonicalTimeZone, localDate } from '../../packages/calendar-core/index.js'
+import { addDays, canonicalTimeZone, localDate } from '../../packages/calendar-core/index.js'
 
 const HOUR = 60 * 60 * 1000
 const MAX_BODY = 8 * 1024
@@ -69,7 +72,7 @@ async function churchOf(req: PayloadRequest, communityId: number) {
   return await req.payload.findByID({ collection: 'communities', id: communityId, depth: 0, overrideAccess: true, req }) as unknown as Church
 }
 
-async function findAll<T>(req: PayloadRequest, collection: 'serving-assignments' | 'serving-blockouts' | 'events' | 'teams' | 'people' | 'users',
+async function findAll<T>(req: PayloadRequest, collection: 'serving-assignments' | 'serving-blockouts' | 'serving-date-teams' | 'events' | 'teams' | 'people' | 'users',
   where: Where, sort?: string[]) {
   const result = await req.payload.find({ collection, where, sort, depth: 0, limit: 500, overrideAccess: true, req, pagination: false })
   return result.docs as unknown as T[]
@@ -82,6 +85,68 @@ async function manager(req: PayloadRequest) {
   const access = await communityRequestAccess(req.payload, req.headers, communityId)
   if (!access.manager) throw new ServingError('Sign in as a church owner, administrator or leader.', access.authenticated ? 403 : 401)
   return { communityId, user: access.user as { id: number; preferredLanguage?: string | null } }
+}
+
+/** Managers schedule every team (`teams` null); a team leader only the teams they lead. */
+async function scheduler(req: PayloadRequest) {
+  const communityId = await getConfiguredCommunityId(req.payload)
+  if (!communityId) throw new ServingError('Church settings are unavailable.', 503)
+  const access = await communityRequestAccess(req.payload, req.headers, communityId)
+  if (access.manager) return { communityId, user: access.user as { id: number; preferredLanguage?: string | null }, teams: null as number[] | null }
+  const teams = access.user ? await ledTeamIds(req, access.user.id, communityId) : []
+  if (!teams.length) throw new ServingError('Sign in as a church owner, administrator, leader or team leader.', access.authenticated ? 403 : 401)
+  return { communityId, user: access.user as { id: number; preferredLanguage?: string | null }, teams }
+}
+
+/**
+ * What a team leader (or a church manager) needs to schedule from the church app: the next eight
+ * weeks of services their teams serve at, with each date's teams, who is scheduled and how they
+ * answered, and hints for choosing people (away, already serving that day, how often lately).
+ * Other teams appear by name only; away reasons and contact details are not included.
+ */
+async function leadOverview(req: PayloadRequest, communityId: number, church: Church, scope: number[] | null) {
+  const from = today(church)
+  const to = addDays(from, SCHEDULE_DAYS - 1)
+  const inChurch = { community: { equals: communityId } }
+  const [events, teams, people, assignments, blockouts, plans] = await Promise.all([
+    findAll<EventRecord>(req, 'events', inChurch),
+    findAll<TeamRecord>(req, 'teams', inChurch),
+    findAll<Person & { status?: string | null }>(req, 'people', inChurch),
+    findAll<AssignmentRecord>(req, 'serving-assignments', { and: [inChurch,
+      { date: { greater_than_equal: addDays(from, -RECENT_DAYS) } }, { date: { less_than_equal: to } }] }),
+    findAll<BlockoutRecord>(req, 'serving-blockouts', { and: [inChurch, { endDate: { greater_than_equal: from } }] }),
+    findAll<DateTeamsRecord>(req, 'serving-date-teams', { and: [inChurch, { date: { greater_than_equal: from } }, { date: { less_than_equal: to } }] }),
+  ])
+  const mine = new Set(scope ?? teams.map(team => team.id))
+  const ours = (teamId: unknown) => mine.has(refId(teamId as number) ?? 0)
+  const teamNames = new Map(teams.map(team => [team.id, team.name]))
+  const myTeams = teams.filter(team => mine.has(team.id)).sort((a, b) => a.name.localeCompare(b.name))
+  const candidates = [...new Set(myTeams.flatMap(teamMemberIds))]
+  const services = servingServices(events, plans, assignments, from, SCHEDULE_DAYS)
+    .filter(service => service.teams.some(id => mine.has(id)) || assignmentsFor(service, assignments).some(row => ours(row.team)))
+    .map(service => {
+      const changedTeams = [...service.teams.filter(id => !service.usual.includes(id)), ...service.usual.filter(id => !service.teams.includes(id))]
+      const hints: Record<number, { away: boolean; sameDay: string[]; recent: number }> = {}
+      for (const personId of candidates) {
+        const notes = candidateNotes(personId, service, assignments, blockouts, teamNames)
+        if (notes.away || notes.sameDay.length || notes.recent) hints[personId] = { away: Boolean(notes.away), sameDay: notes.sameDay, recent: notes.recent }
+      }
+      return {
+        key: service.key, date: service.date, startsAt: service.startsAt, timeZone: service.timeZone, title: service.title, location: service.location,
+        teams: service.teams, usual: service.usual, changed: service.changed, mayReset: service.changed && changedTeams.every(id => mine.has(id)),
+        assignments: assignmentsFor(service, assignments).filter(row => ours(row.team)).map(row => ({ id: row.id, team: refId(row.team),
+          positionId: row.positionId, position: row.position, person: refId(row.person), status: row.status, asked: Boolean(row.requestedAt), note: row.note || null })),
+        hints,
+      }
+    })
+  return {
+    manager: scope === null, emailEnabled: servingEmailEnabled(), from, to,
+    teams: myTeams.map(team => ({ id: team.id, name: team.name, positions: teamPositions(team), members: teamMemberIds(team) })),
+    otherTeams: teams.filter(team => !mine.has(team.id)).map(team => ({ id: team.id, name: team.name })),
+    people: people.filter(person => person.status !== 'inactive').map(person => ({ id: person.id, name: person.fullName }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    services,
+  }
 }
 
 async function churchPerson(req: PayloadRequest, communityId: number, value: unknown) {
@@ -123,7 +188,9 @@ async function signedInPerson(req: PayloadRequest) {
   const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
     where: { and: [{ community: { equals: communityId } }, { user: { equals: access.user.id } }] } })).docs[0] as unknown as Person | undefined
   if (!person) throw new ServingError('Your account is not in the church directory yet. Ask your church administrator.', 404)
-  return { communityId, church: await churchOf(req, communityId), person }
+  // Whether the app should show "Teams you lead": church managers schedule every team, team leaders their own.
+  const schedules = access.manager || (await ledTeamIds(req, access.user.id, communityId)).length > 0
+  return { communityId, church: await churchOf(req, communityId), person, schedules }
 }
 
 function today(church: Church) {
@@ -190,7 +257,8 @@ const volunteer = (path: string, handler: (req: PayloadRequest, body: Record<str
       // The private link from the email, or (without one) the signed-in member themselves.
       const link = body.token ? await openLink(req, body.token) : await signedInPerson(req)
       await handler(req, body, link)
-      return json(req, await volunteerSummary(req, link.church, link.person, link.communityId))
+      const schedules = 'schedules' in link ? Boolean(link.schedules) : false
+      return json(req, { ...await volunteerSummary(req, link.church, link.person, link.communityId), schedules })
     } catch (error) { return failure(req, error, `Serving ${path} failed`) }
   },
 })
@@ -239,17 +307,77 @@ export const servingEndpoints: Endpoint[] = [
       where: { and: [{ id: { equals: id } }, { person: { equals: person.id } }] } })
   }),
 
-  // Managers: email everyone on one service who has not been asked yet.
+  // The church app's "Teams you lead": the overview, and each change a leader makes there. Changes go
+  // through the same collection rules and checks as the Serving screen, acting as the signed-in person.
+  { path: '/community/serving/lead', method: 'post', handler: async req => {
+    try {
+      const blocked = await limited(req, `lead:${clientAddress(req)}`, 600)
+      if (blocked) return blocked
+      const { communityId, user, teams: scope } = await scheduler(req)
+      const body = await readBody(req)
+      req.user = user as never
+      const as = { req, user: user as never, overrideAccess: false, depth: 0 } as const
+      const id = (value: unknown) => {
+        const found = refId(value as number)
+        if (!found) throw new ServingError('Choose something to change.')
+        return found
+      }
+      const service = () => {
+        const key = parseServiceKey(body.service)
+        if (!key) throw new ServingError('Choose a service date.')
+        return key
+      }
+      switch (body.action) {
+        case undefined: case null: case '': break
+        case 'assign': {
+          const key = service()
+          await req.payload.create({ collection: 'serving-assignments', ...as, data: { event: key.eventId, date: key.date,
+            team: id(body.teamId), positionId: String(body.positionId || ''), person: id(body.personId) } as never })
+          break
+        }
+        case 'remove':
+          await req.payload.delete({ collection: 'serving-assignments', id: id(body.assignmentId), ...as })
+          break
+        case 'answer': {
+          if (!ASSIGNMENT_STATUSES.includes(body.status as AssignmentStatus)) throw new ServingError('Choose an answer.')
+          await req.payload.update({ collection: 'serving-assignments', id: id(body.assignmentId), ...as, data: { status: body.status } as never })
+          break
+        }
+        case 'date-teams': {
+          const key = service()
+          const chosen = uniqueIds(Array.isArray(body.teams) ? body.teams as never : [])
+          const event = (await findAll<EventRecord>(req, 'events', { and: [{ id: { equals: key.eventId } }, { community: { equals: communityId } }] }))[0]
+          if (!event || !serviceOn(event, key.date)) throw new ServingError('This service is not on the calendar.', 404)
+          const plan = (await findAll<DateTeamsRecord>(req, 'serving-date-teams', { and: [{ event: { equals: event.id } }, { date: { equals: key.date } }] }))[0]
+          const usual = usualTeams(event, key.date)
+          const same = chosen.length === usual.length && chosen.every(team => usual.includes(team))
+          if (same) { if (plan?.id) await req.payload.delete({ collection: 'serving-date-teams', id: plan.id, ...as }) }
+          else if (plan?.id) await req.payload.update({ collection: 'serving-date-teams', id: plan.id, ...as, data: { teams: chosen } as never })
+          else await req.payload.create({ collection: 'serving-date-teams', ...as, data: { event: event.id, date: key.date, teams: chosen } as never })
+          break
+        }
+        case 'members':
+          await req.payload.update({ collection: 'teams', id: id(body.teamId), ...as,
+            data: { members: uniqueIds(Array.isArray(body.members) ? body.members as never : []) } as never })
+          break
+        default: throw new ServingError('This change is not available.')
+      }
+      return json(req, await leadOverview(req, communityId, await churchOf(req, communityId), scope))
+    } catch (error) { return failure(req, error, 'Serving lead failed') }
+  } },
+
+  // Managers and team leaders: email everyone (on their teams) on one service who has not been asked yet.
   { path: '/community/serving/send', method: 'post', handler: async req => {
     try {
-      const { communityId, user } = await manager(req)
+      const { communityId, user, teams: ledTeams } = await scheduler(req)
       const body = await readBody(req)
       const key = parseServiceKey(body.service)
       const event = key ? (await findAll<EventRecord>(req, 'events', { and: [{ id: { equals: key.eventId } }, { community: { equals: communityId } }] }))[0] : null
       const service = event && key ? serviceOn(event, key.date) : null
       if (!event || !service) throw new ServingError('This service is not on the calendar.', 404)
       const rows = await findAll<AssignmentRecord>(req, 'serving-assignments', { and: [{ event: { equals: event.id } },
-        { date: { equals: service.date } }, { status: { equals: 'pending' } }, { requestedAt: { exists: false } }] }, ['id'])
+        { date: { equals: service.date } }, { status: { equals: 'pending' } }, { requestedAt: { exists: false } },
+        ...(ledTeams ? [{ team: { in: ledTeams } }] : [])] }, ['id'])
       const personIds = [...new Set(rows.map(row => refId(row.person)))] as number[]
       const teamIds = [...new Set(rows.map(row => refId(row.team)))] as number[]
       const [people, teams, church] = await Promise.all([
@@ -274,7 +402,8 @@ export const servingEndpoints: Endpoint[] = [
           services: [{ title: event.title, when: formatServiceTime(service.startsAt, service.timeZone, language), location: event.location, roles }],
         }))
         if (!ok) { failed.push({ personId: person.id, name: person.fullName }); continue }
-        await markRequested(req, [{ person: { equals: person.id } }, { event: { equals: event.id } }, { date: { equals: service.date } }])
+        await markRequested(req, [{ person: { equals: person.id } }, { event: { equals: event.id } }, { date: { equals: service.date } },
+          ...(ledTeams ? [{ team: { in: ledTeams } }] : [])])
         sent.push(person.fullName)
       }
       return json(req, { emailEnabled: emailOn, sent, withoutEmail, failed })
@@ -285,12 +414,21 @@ export const servingEndpoints: Endpoint[] = [
   // a service counts as asking them.
   { path: '/community/serving/link', method: 'post', handler: async req => {
     try {
-      const { communityId } = await manager(req)
+      const { communityId, teams: ledTeams } = await scheduler(req)
       const body = await readBody(req)
       const person = await churchPerson(req, communityId, body.personId)
+      // A team leader shares links only with people on, or scheduled for, the teams they lead.
+      if (ledTeams) {
+        const [onTeam, scheduled] = await Promise.all([
+          req.payload.count({ collection: 'teams', overrideAccess: true, req, where: { and: [{ id: { in: ledTeams } }, { members: { in: [person.id] } }] } }),
+          req.payload.count({ collection: 'serving-assignments', overrideAccess: true, req, where: { and: [{ team: { in: ledTeams } }, { person: { equals: person.id } }] } }),
+        ])
+        if (!onTeam.totalDocs && !scheduled.totalDocs) throw new ServingError('This person is not on your teams.', 403)
+      }
       const version = (await linkVersion(req, person.id))?.version ?? 1
       const key = parseServiceKey(body.service)
-      if (key) await markRequested(req, [{ person: { equals: person.id } }, { event: { equals: key.eventId } }, { date: { equals: key.date } }])
+      if (key) await markRequested(req, [{ person: { equals: person.id } }, { event: { equals: key.eventId } }, { date: { equals: key.date } },
+        ...(ledTeams ? [{ team: { in: ledTeams } }] : [])])
       return json(req, { name: person.fullName, url: servingLinkUrl(person.id, version) })
     } catch (error) { return failure(req, error, 'Serving link failed') }
   } },

@@ -80,6 +80,11 @@ test('serving: teams, scheduling rules, requests by email or link, volunteer ans
       await assert.rejects(payload.create({ collection: 'teams', overrideAccess: false, user: outsider,
         data: { name: 'Intruders', positions: [{ name: 'X', needed: 1 }] } }), /own church/)
 
+      // The team serves at this service, so it can be scheduled there.
+      await payload.update({ collection: 'events', id: event.id, overrideAccess: true, data: { servingTeams: [{ teams: [team.id] }] } })
+      assert.deepEqual((await pool.query('SELECT path, teams_id FROM events_rels WHERE parent_id = $1', [event.id])).rows,
+        [{ path: 'servingTeams.0.teams', teams_id: team.id }], 'the migration backfill writes the same path Payload does')
+
       // Scheduling rules.
       const schedule = (data: Record<string, unknown>, user: unknown = leader) =>
         payload.create({ collection: 'serving-assignments', overrideAccess: false, user, data })
@@ -93,7 +98,7 @@ test('serving: teams, scheduling rules, requests by email or link, volunteer ans
       await assert.rejects(schedule({ event: event.id, date: addDays(first.date, 1), team: team.id, positionId: vocals.id, person: anna.id }), /does not take place/)
       await assert.rejects(schedule({ event: event.id, date: first.date, team: team.id, positionId: 'missing', person: anna.id }), /team’s positions/)
       await assert.rejects(schedule({ event: event.id, date: first.date, team: team.id, positionId: vocals.id, person: elsewhere.id }), /this church’s directory/)
-      await assert.rejects(schedule({ event: event.id, date: first.date, team: team.id, positionId: vocals.id, person: boris.id }, outsider), /own church/)
+      await assert.rejects(schedule({ event: event.id, date: first.date, team: team.id, positionId: vocals.id, person: boris.id }, outsider), /teams you lead/)
       await assert.rejects(schedule({ event: event.id, date: first.date, team: team.id, positionId: vocals.id, person: boris.id }, member), /not allowed/)
       const borisGuitar = await schedule({ event: event.id, date: first.date, team: team.id, positionId: guitar.id, person: boris.id })
       const annaLater = await schedule({ event: event.id, date: second.date, team: team.id, positionId: guitar.id, person: anna.id })

@@ -1,8 +1,9 @@
 import type { CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { updateRelationAsSystemAdmin } from '@/access'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { ASSIGNMENT_STATUSES, NOTE_LIMIT } from '@/lib/serving'
 import { prepareServingAssignment } from '@/lib/servingHooks'
+import { createByManagerOrLeader, servingOfManagersOrLeaders } from '@/lib/servingLeaders'
 
 // One person in one position on one date of a calendar service. Managers
 // schedule from the Serving screen; volunteers answer through their private link.
@@ -18,7 +19,8 @@ export const ServingAssignments: CollectionConfig = {
   },
   defaultSort: ['date', 'id'],
   indexes: [{ fields: ['event', 'date', 'team', 'positionId', 'person'], unique: true }],
-  access: { read: manageCommunityContent, create: createCommunityContent, update: manageCommunityContent, delete: manageCommunityContent },
+  // Team leaders schedule and update only their own teams' rows; the save hook checks the team on create.
+  access: { read: servingOfManagersOrLeaders, create: createByManagerOrLeader, update: servingOfManagersOrLeaders, delete: servingOfManagersOrLeaders },
   hooks: { beforeChange: [prepareServingAssignment] },
   fields: [
     {

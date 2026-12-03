@@ -2,8 +2,8 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  candidateNotes, formatServiceDay, parseServiceKey, serviceFill, serviceOn, servicesBetween, teamPositions, validateBlockout,
-  type AssignmentRecord,
+  candidateNotes, formatServiceDay, parseServiceKey, patternCount, serviceFill, serviceOn, servicesBetween, servingServices, teamPositions, teamsOn,
+  usualTeams, validateBlockout, type AssignmentRecord,
 } from '../src/lib/serving'
 import { servingDeclineContent, servingRequestContent } from '../src/lib/servingEmail'
 import { migrations } from '../src/migrations'
@@ -97,4 +97,33 @@ test('the migration is registered after the people directory and every schedule 
   assert.match(migration, /"scheduled_by_id" integer REFERENCES "users"\("id"\) ON DELETE SET NULL/)
   const people = readFileSync(new URL('../src/collections/People.ts', import.meta.url), 'utf8')
   assert.match(people, /name: 'servingLinkVersion'[^\n]*hidden: true/)
+})
+
+test('teams take turns by the event’s own dates, and changes to single dates never shift the turns', () => {
+  const service = { ...sunday, servingTeams: [{ teams: [1, 2, 3], turnEvery: 1, turnsFrom: '2026-10-04' }, { teams: [9] }] }
+  const turns = (event: typeof service, dates: string[]) => dates.map(date => usualTeams(event, date)[0])
+  assert.deepEqual(turns(service, ['2026-10-04', '2026-10-11', '2026-10-18', '2026-10-25', '2026-11-01']), [1, 2, 3, 1, 2])
+  assert.deepEqual(usualTeams(service, '2026-10-11'), [2, 9], 'one team from each row')
+  // A cancelled or moved Sunday is still that team's turn; the next Sunday goes to the next team as planned.
+  const changed = { ...service, exceptions: [{ date: '2026-10-11', cancelled: true }, { date: '2026-10-18', startTime: '18:00' }] }
+  assert.deepEqual(turns(changed, ['2026-10-18', '2026-10-25']), [3, 1])
+  assert.deepEqual(turns({ ...service, servingTeams: [{ teams: [1, 2], turnEvery: 2, turnsFrom: '2026-10-18' }] },
+    ['2026-10-04', '2026-10-11', '2026-10-18', '2026-10-25', '2026-11-01']), [2, 2, 1, 1, 2], 'two Sundays each, and before the first team’s start too')
+  // Every other week: only real service dates count.
+  const fortnightly = { ...service, repeatInterval: 2, servingTeams: [{ teams: [1, 2] }] }
+  assert.deepEqual(turns(fortnightly, ['2026-10-04', '2026-10-18', '2026-11-01']), [1, 2, 1])
+  assert.equal(patternCount(sunday, '2026-10-04', '2026-11-01'), 4)
+  assert.equal(patternCount(sunday, '2026-10-04', '2027-10-03'), 52, 'a year of Sundays, counted in windows')
+})
+
+test('the Serving screen lists services with teams, a changed date, or people already scheduled', () => {
+  const picnic = { id: 8, title: 'Picnic', startsAt: '2026-10-10T19:00:00.000Z', timeZone: 'America/Los_Angeles' }
+  const service = { ...sunday, servingTeams: [{ teams: [1] }] }
+  const plans = [{ id: 5, event: 7, date: '2026-10-11', teams: [] }]
+  const listed = servingServices([service, picnic], plans, [], '2026-10-04', 14)
+  assert.deepEqual(listed.map(item => [item.title, item.date, item.teams, item.changed]),
+    [['Sunday service', '2026-10-04', [1], false], ['Sunday service', '2026-10-11', [], true]])
+  assert.deepEqual(teamsOn(service, '2026-10-11', plans), { teams: [], usual: [1], changed: true, planId: 5 })
+  const scheduled = [{ id: 1, event: 8, date: '2026-10-10', team: 4, positionId: 'a', position: 'Grill', person: 3, status: 'pending' as const }]
+  assert.deepEqual(servingServices([service, picnic], [], scheduled, '2026-10-04', 7).map(item => item.title), ['Sunday service', 'Picnic'])
 })

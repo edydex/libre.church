@@ -52,6 +52,7 @@ import { default as default_5c194e53a52d5bed01e3f07b82e4a65d } from '@/component
 import { default as default_dd60008580b161c50120802ca8822ebc } from '@/components/RepeatPreviewField'
 import { default as default_9b4df82efa844784af4566efb0681707 } from '@/components/TimeOfDayField'
 import { default as default_182e239a319c74795f85367a837bbe36 } from '@/components/EventExceptionRowLabel'
+import { default as default_26228953f214da610410318a27d4a6e3 } from '@/components/ServingTeamsPreviewField'
 import { default as default_c7295520b98a92860201eb6e333a5dad } from '@/components/EventRegistrationsPanel'
 import { default as default_d390e27bb755b7e554e36db7be804442 } from '@/components/RegistrationSettingsField'
 import { default as default_c70bb9ef8b577a7a4a1364b61dab1f81 } from '@/components/ZeffyFormField'
@@ -129,6 +130,7 @@ export const importMap = {
   "@/components/RepeatPreviewField#default": default_dd60008580b161c50120802ca8822ebc,
   "@/components/TimeOfDayField#default": default_9b4df82efa844784af4566efb0681707,
   "@/components/EventExceptionRowLabel#default": default_182e239a319c74795f85367a837bbe36,
+  "@/components/ServingTeamsPreviewField#default": default_26228953f214da610410318a27d4a6e3,
   "@/components/EventRegistrationsPanel#default": default_c7295520b98a92860201eb6e333a5dad,
   "@/components/RegistrationSettingsField#default": default_d390e27bb755b7e554e36db7be804442,
   "@/components/ZeffyFormField#default": default_c70bb9ef8b577a7a4a1364b61dab1f81,

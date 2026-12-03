@@ -60,6 +60,7 @@ test('Event dates: one date of a repeating event gets its own page, taking its f
       const anna = await payload.create({ collection: 'people', overrideAccess: true, data: { community: church.id, firstName: 'Anna', lastName: 'K' } })
       const team = await payload.create({ collection: 'teams', overrideAccess: false, user: leader, data: { name: 'Teachers', positions: [{ name: 'Teacher', needed: 1 }], members: [anna.id] } })
       const teacher = team.positions[0]
+      await payload.update({ collection: 'events', id: series.id, overrideAccess: true, data: { servingTeams: [{ teams: [team.id] }] } })
       const serving = await payload.create({ collection: 'serving-assignments', overrideAccess: false, user: leader, data: { event: series.id, date: '2026-12-13',
         team: team.id, positionId: teacher.id, person: anna.id, status: 'accepted' } })
       const stays = await payload.create({ collection: 'serving-assignments', overrideAccess: false, user: leader, data: { event: series.id, date: '2026-12-20',

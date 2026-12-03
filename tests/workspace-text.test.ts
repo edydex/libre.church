@@ -19,3 +19,10 @@ test('localized labels interpolate source titles literally without translating o
   assert.equal(translateWorkspaceText('{count} slides', 'ru', { count: 25 }), 'Слайдов: 25')
   assert.equal(translateWorkspaceText('Version {version}', 'ru', { version: 4 }), 'Версия 4')
 })
+
+test('the Serving screen’s team-per-date and team-leader wording is in Russian', () => {
+  for (const key of ['Teams on this date:', 'Change teams for this date', 'Back to the usual teams', 'My teams', 'Also serving: {teams}',
+    'Scheduled, but their team is not serving on this date', 'Who serves on the next dates:', '+ Add someone to the team…']) {
+    assert.ok(russianWorkspaceText[key], key)
+  }
+})

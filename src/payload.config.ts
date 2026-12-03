@@ -40,6 +40,7 @@ import { zeffyEndpoints } from '@/endpoints/zeffy'
 import { peopleAccessEndpoints } from '@/endpoints/peopleAccess'
 import { ServingAssignments } from '@/collections/ServingAssignments'
 import { ServingBlockouts } from '@/collections/ServingBlockouts'
+import { ServingDateTeams } from '@/collections/ServingDateTeams'
 import { servingEndpoints } from '@/endpoints/serving'
 import { People } from '@/collections/People'
 import { Events } from '@/collections/Events'
@@ -230,6 +231,7 @@ export default buildConfig({
     Teams,
     ServingAssignments,
     ServingBlockouts,
+    ServingDateTeams,
     HomeGroups,
     HomeGroupWeeks,
     CommunityInvites,

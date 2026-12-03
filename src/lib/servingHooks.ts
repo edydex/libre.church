@@ -1,7 +1,8 @@
-import { APIError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
+import { APIError, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type PayloadRequest } from 'payload'
 import { membershipCommunityIds } from '@/access'
 import { getConfiguredCommunityId } from './configuredCommunity'
-import { cleanNote, refId, serviceOn, teamPositions, validateBlockout, type EventRecord, type TeamRecord } from './serving'
+import { cleanNote, refId, serviceOn, teamPositions, teamsOn, uniqueIds, usualTeams, validateBlockout, type DateTeamsRecord, type EventRecord, type TeamRecord } from './serving'
+import { canScheduleTeam, ledTeamIds, managedChurchIds } from './servingLeaders'
 
 /** Set by the volunteer-link endpoints, which act for the volunteer rather than a signed-in user. */
 export const SERVING_SYSTEM_WRITE = 'heritage:serving-system-write'
@@ -60,14 +61,16 @@ export const prepareTeam: CollectionBeforeChangeHook = async ({ data, originalDo
       seen.add(key)
     }
   }
-  if (Array.isArray(next.members)) {
-    const ids = [...new Set(next.members.map(value => refId(value as number)).filter((id): id is number => id != null))]
+  for (const [field, message] of [['members', 'Choose team members from this church’s directory.'],
+    ['leaders', 'Choose team leaders from this church’s directory.']] as const) {
+    if (!Array.isArray(next[field])) continue
+    const ids = [...new Set((next[field] as unknown[]).map(value => refId(value as number)).filter((id): id is number => id != null))]
     if (ids.length) {
       const found = await req.payload.count({ collection: 'people', overrideAccess: true, req,
         where: { and: [{ id: { in: ids } }, { community: { equals: communityId } }] } })
-      if (found.totalDocs !== ids.length) throw fail('Choose team members from this church’s directory.')
+      if (found.totalDocs !== ids.length) throw fail(message)
     }
-    next.members = ids
+    next[field] = ids
   }
   return next
 }
@@ -85,15 +88,23 @@ export const prepareServingAssignment: CollectionBeforeChangeHook = async ({ dat
     if (!system) next.requestedAt = originalDoc.requestedAt ?? null
   } else {
     const communityId = await communityFor(req, next.community)
-    await assertManager(req, communityId)
+    if (!communityId) throw fail('Choose a church.')
     const [event, team, person] = await Promise.all([
       find<EventRecord & { community: unknown }>(req, 'events', next.event),
       find<TeamRecord & { community: unknown }>(req, 'teams', next.team),
       find<PersonRef>(req, 'people', next.person),
     ])
-    if (!event || refId(event.community as number) !== communityId) throw fail('Choose a service from this church’s calendar.')
-    if (!serviceOn(event, String(next.date || ''))) throw fail('This service does not take place on that date.')
     if (!team || refId(team.community as number) !== communityId) throw fail('Choose one of this church’s teams.')
+    // Church managers schedule every team; a team leader schedules only the teams they lead.
+    if (!system && req.user && !(await canScheduleTeam(req, communityId, team.id))) throw fail('You can only schedule the teams you lead.', 403)
+    if (!event || refId(event.community as number) !== communityId) throw fail('Choose a service from this church’s calendar.')
+    const date = String(next.date || '')
+    if (!serviceOn(event, date)) throw fail('This service does not take place on that date.')
+    const plans = await req.payload.find({ collection: 'serving-date-teams', depth: 0, limit: 1, overrideAccess: true, req,
+      where: { and: [{ event: { equals: event.id } }, { date: { equals: date } }] } })
+    if (!teamsOn(event, date, plans.docs as unknown as DateTeamsRecord[]).teams.includes(team.id)) {
+      throw fail(`${team.name} is not serving at this service on that date. Choose the teams for that date first.`)
+    }
     const position = teamPositions(team).find(item => item.id === String(next.positionId || ''))
     if (!position) throw fail('Choose one of the team’s positions.')
     if (!person || refId(person.community as number) !== communityId) throw fail('Choose someone from this church’s directory.')
@@ -127,4 +138,55 @@ export const prepareServingBlockout: CollectionBeforeChangeHook = async ({ data,
   if (valid !== true) throw fail(valid)
   Object.assign(next, { startDate, endDate, reason: cleanNote(next.reason === undefined ? originalDoc?.reason : next.reason) })
   return next
+}
+
+/**
+ * Choosing the teams for one date. Church managers may choose any; a team leader may only take
+ * their own teams off a date or put them on, for example swapping Worship A for Worship B.
+ */
+async function assertDateTeamsChange(req: PayloadRequest, communityId: number, before: number[], after: number[]) {
+  if (systemWrite(req) || !req.user || req.user.systemRole === 'system-admin') return
+  if ((await managedChurchIds(req)).map(String).includes(String(communityId))) return
+  const led = await ledTeamIds(req, req.user.id, communityId)
+  const changed = [...before.filter(id => !after.includes(id)), ...after.filter(id => !before.includes(id))]
+  if (!led.length || changed.some(id => !led.includes(id))) throw fail('You can only change the teams you lead for this date.', 403)
+}
+
+type DateTeamsDoc = DateTeamsRecord & { community?: unknown }
+
+export const prepareServingDateTeams: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+  const next = { ...data }
+  const updating = operation === 'update' && originalDoc
+  const communityId = updating ? refId(originalDoc.community) : await communityFor(req, next.community)
+  if (!communityId) throw fail('Choose a church.')
+  const date = String(updating ? originalDoc.date : next.date || '')
+  const event = await find<EventRecord & { community: unknown }>(req, 'events', updating ? originalDoc.event : next.event)
+  if (!event || refId(event.community as number) !== communityId) throw fail('Choose a service from this church’s calendar.')
+  if (!serviceOn(event, date)) throw fail('This service does not take place on that date.')
+  const teams = uniqueIds((next.teams ?? originalDoc?.teams) as never)
+  if (teams.length) {
+    const found = await req.payload.count({ collection: 'teams', overrideAccess: true, req,
+      where: { and: [{ id: { in: teams } }, { community: { equals: communityId } }] } })
+    if (found.totalDocs !== teams.length) throw fail('Choose this church’s teams.')
+  }
+  if (!updating) {
+    const existing = await req.payload.count({ collection: 'serving-date-teams', overrideAccess: true, req,
+      where: { and: [{ event: { equals: event.id } }, { date: { equals: date } }] } })
+    if (existing.totalDocs) throw fail('Teams for this date were just changed by someone else. Reload and try again.', 409)
+  }
+  await assertDateTeamsChange(req, communityId, updating ? uniqueIds(originalDoc.teams) : usualTeams(event, date), teams)
+  Object.assign(next, { community: communityId, event: event.id, date, teams })
+  return next
+}
+
+/** Going back to the usual teams is a change too: a team leader may only do it when it touches their own teams. */
+export const checkServingDateTeamsDelete: CollectionBeforeDeleteHook = async ({ id, req, context }) => {
+  // Giving the date its own page moves its teams there; that is the event editor's change, already checked.
+  if (context?.moveServingToEvent != null) return
+  let doc: DateTeamsDoc | null = null
+  try { doc = await req.payload.findByID({ collection: 'serving-date-teams', id, depth: 0, overrideAccess: true, req }) as unknown as DateTeamsDoc } catch { return }
+  const communityId = refId(doc.community as number)
+  const event = await find<EventRecord>(req, 'events', doc.event)
+  if (!communityId || !event) return
+  await assertDateTeamsChange(req, communityId, uniqueIds(doc.teams), usualTeams(event, doc.date))
 }

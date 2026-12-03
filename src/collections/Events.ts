@@ -1,5 +1,6 @@
 import type { CollectionConfig, PayloadRequest } from 'payload'
 import { prepareCalendarEvent } from '@/lib/calendar'
+import { TURN_EVERY_LIMIT } from '@/lib/serving'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { normalizeRegistrationSettings, validateRegistrationField } from '@/lib/eventRegistration'
 import { createCommunityContent, manageCommunityContent, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
@@ -216,6 +217,44 @@ export const Events: CollectionConfig = {
               { name: 'separateEvent', type: 'relationship', relationTo: 'events', admin: { hidden: true } },
             ],
           },
+          ],
+        },
+        {
+          label: { en: 'Serving', ru: 'Служение' },
+          description: {
+            en: 'The teams that serve at this event. Put several teams in one row to take turns, for example two worship teams on alternate Sundays. To change a single date, use Serving.',
+            ru: 'Команды, которые служат на этом событии. Укажите несколько команд в одной строке, чтобы они служили по очереди, например две группы прославления через воскресенье. Отдельную дату можно изменить в разделе «Служение».',
+          },
+          fields: [
+          {
+            name: 'servingTeams',
+            label: { en: 'Serving teams', ru: 'Команды служения' },
+            labels: { singular: { en: 'Team or rotation', ru: 'Команда или очередь' }, plural: { en: 'Teams', ru: 'Команды' } },
+            type: 'array',
+            maxRows: 20,
+            admin: { initCollapsed: false },
+            fields: [
+              {
+                name: 'teams', label: { en: 'Team (choose several to take turns)', ru: 'Команда (выберите несколько, чтобы служить по очереди)' },
+                type: 'relationship', relationTo: 'teams', hasMany: true, required: true,
+                filterOptions: ({ data }) => data?.community ? { community: { equals: typeof data.community === 'object' ? data.community.id : data.community } } : true,
+              },
+              {
+                type: 'row',
+                fields: [
+                  { name: 'turnEvery', label: { en: 'Each team serves this many dates in a row', ru: 'Сколько дат подряд служит каждая команда' },
+                    type: 'number', min: 1, max: TURN_EVERY_LIMIT, defaultValue: 1,
+                    admin: { width: '50%', condition: (_data, sibling) => (sibling?.teams?.length ?? 0) > 1 } },
+                  { name: 'turnsFrom', label: { en: 'The first team serves on', ru: 'Первая команда служит' }, type: 'text',
+                    validate: (value: unknown) => !value || /^\d{4}-\d{2}-\d{2}$/.test(String(value)) || 'Enter the date as YYYY-MM-DD.',
+                    admin: { width: '50%', condition: (_data, sibling) => (sibling?.teams?.length ?? 0) > 1,
+                      description: { en: 'Blank: the event’s first date.', ru: 'Пусто — с первой даты события.' },
+                      components: { Field: '@/components/DateOnlyField#default' } } },
+                ],
+              },
+            ],
+          },
+          { name: 'servingPreview', type: 'ui', admin: { components: { Field: '@/components/ServingTeamsPreviewField#default' } } },
           ],
         },
         {
