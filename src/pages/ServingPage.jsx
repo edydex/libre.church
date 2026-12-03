@@ -4,6 +4,7 @@ import { useCached, useOnReturn } from '../lib/cache.js'
 import { formatDay, formatTime, today } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
+import TeamsYouLead from './TeamsYouLead.jsx'
 
 const STATUS = { pending: 'Waiting for your answer', accepted: 'You’re serving', declined: 'You can’t make it' }
 
@@ -52,6 +53,8 @@ export default function ServingPage() {
         </div>}
       </article>)}
     </div>
+
+    {summary.schedules && <TeamsYouLead />}
 
     {summary.groups?.length > 0 && <div className="stack">
       <h2>Your home groups</h2>
