@@ -86,11 +86,16 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
           doc as unknown as Record<string, unknown>,
         )
       : doc
+    // Managers see the full song; when it may be shared (anything but Private), they get its page link too.
+    const sharedPage = type === 'songs' && memberSongContent(doc as unknown as Record<string, unknown>)
+      ? { publicPageUrl: `${communityPublicConfig.publicUrl}/songs/${encodeURIComponent(String((doc as { slug?: unknown }).slug || ''))}` }
+      : {}
     return contentJson(
       {
         schemaVersion: 1,
         contentType: type,
         ...projectedContent,
+        ...sharedPage,
         communityRightsContact: type === 'songs'
           ? {
               communityName: communityPublicConfig.name,

@@ -23,6 +23,8 @@ test('real songbook publishing, serving, withdrawal, and tenant boundaries', { s
   const getCatalog = async (headers = {}) => (await catalog(new Request('http://127.0.0.1/catalogs/songs', { headers }), { params: Promise.resolve({ type: 'songs' }) })).json()
   const login = await payload.login({ collection: 'users', data: { email: admin.email, password: process.env.BOOTSTRAP_ADMIN_PASSWORD! } })
   const managerHeaders = { cookie: `payload-token=${login.token}` }
+  // The content route reads the token header the apps send; a bare cookie is not a signed-in request there.
+  const managerToken = { authorization: `JWT ${login.token}` }
   try {
     const song = await payload.create({ collection: 'songs', user: admin, overrideAccess: false, data: {
       community: community.id, title: 'A songbook test', russianTitle: 'Песня для проверки', slug: prefix,
@@ -129,11 +131,16 @@ test('real songbook publishing, serving, withdrawal, and tenant boundaries', { s
     assert.equal(memberWords.lyrics, 'Unpublished edit')
     assert.doesNotMatch(JSON.stringify(memberWords), /PRIVATE_NOTES_SENTINEL|rightsNotes|syncDocuments|songbookContent/)
     assert.ok(memberWords.publicPageUrl.endsWith('/songs/' + prefix), 'members get the page link to share')
+    const managerView = await (await content(new Request('http://127.0.0.1/content/songs/' + song.id, { headers: managerToken }), { params: Promise.resolve({ type: 'songs', id: String(song.id) }) })).json()
+    assert.ok(String(managerView.publicPageUrl).endsWith('/songs/' + prefix), 'managers get the page link to share too')
     await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { songbookVisibility: 'private' } })
     assert.equal(await listed(memberHeaders), false)
     assert.equal((await asMember()).status, 404)
     assert.equal(await loadPublicSong(prefix), null)
     assert.equal(await loadActiveSongPublicLinkSnapshot(payload as never, memberLinkId), null, 'Private withdraws share links')
+    const privateManagerView = await (await content(new Request('http://127.0.0.1/content/songs/' + song.id, { headers: managerToken }), { params: Promise.resolve({ type: 'songs', id: String(song.id) }) })).json()
+    assert.equal(privateManagerView.title, 'A songbook test', 'managers still read the Private song')
+    assert.equal(privateManagerView.publicPageUrl, undefined, 'but get no link to share for it')
     // A new song without a choice is for members, with its words ready for them; edits follow it there.
     const fresh = await payload.create({ collection: 'songs', user: admin, overrideAccess: false, data: {
       community: community.id, title: 'A members test', slug: prefix + '-members', lyrics: 'First words' } as never })
