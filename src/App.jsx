@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { listenForAppLinks } from './lib/native.js'
 import PullToRefresh from './PullToRefresh.jsx'
@@ -26,6 +26,13 @@ export function inAppPath(event, origin = window.location.origin) {
   const url = new URL(link.getAttribute('href'), window.location.href)
   return url.origin === origin ? `${url.pathname}${url.search}${url.hash}` : null
 }
+
+/**
+ * A tab kept open in the background. Switching tabs re-renders the shell; without this every open
+ * tab (the calendar month, the songs list, the schedule) would be redrawn too, which made a switch
+ * take about half a second on a phone. Each page still updates itself when its own data changes.
+ */
+const KeptTab = memo(function KeptTab({ Page }) { return <Page /> })
 
 /** Each tab stays open once visited, so switching back keeps its place, month and search. */
 function useKeptTabs(pathname) {
@@ -71,7 +78,7 @@ function Shell() {
     <PullToRefresh />
     <header className="app__header"><span className="app__church">{church?.name || 'libre.church'}<small>libre.church</small></span></header>
     <main className="app__main" onClick={followLink}>
-      {TABS.filter(tab => visited.has(tab.to)).map(({ to, Page }) => <div key={to} hidden={to !== active}><Page /></div>)}
+      {TABS.filter(tab => visited.has(tab.to)).map(({ to, Page }) => <div key={to} hidden={to !== active}><KeptTab Page={Page} /></div>)}
       {!active && <Routes>
         <Route path="/" element={<Navigate to="/calendar" replace />} />
         <Route path="/events/:id" element={<EventPage />} />
