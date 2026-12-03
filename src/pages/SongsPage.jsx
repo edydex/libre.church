@@ -50,6 +50,20 @@ export function SongPage() {
       aria-selected={current[0] === key} className={`button${current[0] === key ? ' button--primary' : ''}`} onClick={() => setView(key)}>{label}</button>)}</div>}
     {current ? <pre className={`song__text${current[0].toLowerCase().includes('chords') ? ' song__text--chords' : ''}`}>{current[1]}</pre>
       : <p className="muted">This song has no words yet.</p>}
+    {song.publicPageUrl && <ShareSong song={song} />}
     {(song.copyright || song.ccliNumber) && <p className="muted song__rights">{[song.copyright, song.ccliNumber ? `CCLI ${song.ccliNumber}` : ''].filter(Boolean).join(' · ')}</p>}
   </section>
+}
+
+/** The song's page on the church website, to send to someone without an account (a home group guest). */
+function ShareSong({ song }) {
+  const [note, setNote] = useState('')
+  const share = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ title: song.title, url: song.publicPageUrl }); return }
+    } catch { return /* closed the share sheet */ }
+    try { await navigator.clipboard.writeText(song.publicPageUrl); setNote('Link copied.') } catch { setNote(song.publicPageUrl) }
+  }
+  return <p className="song__share"><button type="button" className="button" onClick={() => void share()}>Share link</button>
+    {note && <span className="muted" role="status"> {note}</span>}</p>
 }
