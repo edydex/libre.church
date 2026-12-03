@@ -2,15 +2,22 @@ import { applyManagerSongPublicLinkRevocation } from '../collections/SyncShowSon
 import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionBeforeOperationHook } from 'payload'
 import { effectiveSyncDocuments, legacyFieldsFromSyncDocuments } from './syncShowProtocol'
 
-export const SONGBOOK_VISIBILITIES = ['private', 'unlisted', 'published'] as const
+// Published: the website songbook and anyone. Unlisted: anyone with the song page's link.
+// Members: listed for signed-in members of the church (libre.church and other member apps), and
+// anyone with the song page's link (to share with a home group); never in the website songbook
+// or the anonymous catalog. Song pages ask search engines not to index them. Private: workspace only.
+export const SONGBOOK_VISIBILITIES = ['private', 'members', 'unlisted', 'published'] as const
 export type SongbookVisibility = typeof SONGBOOK_VISIBILITIES[number]
 type Song = Record<string, unknown>
 
 export function songbookVisibility(song: Song): SongbookVisibility {
   if (song.status === 'archived') return 'private'
-  return song.songbookVisibility === 'published' || song.songbookVisibility === 'unlisted'
+  return song.songbookVisibility === 'published' || song.songbookVisibility === 'unlisted' || song.songbookVisibility === 'members'
     ? song.songbookVisibility : 'private'
 }
+
+/** Anyone may read it through the anonymous catalog and content API (Members songs only through their page link). */
+export const isPublicSong = (song: Song) => ['published', 'unlisted'].includes(songbookVisibility(song))
 
 // Public copies contain only the song's words, chord text and public attribution.
 // Uploaded files, private notes, receipts and lossless source documents stay private.
@@ -32,8 +39,17 @@ export function createPublicSongContent(song: Song) {
 }
 export type PublicSongContent = ReturnType<typeof createPublicSongContent>
 
+/** The words anyone may read: published and unlisted songs only. */
 export function publishedSongContent(song: Song): PublicSongContent | null {
-  if (songbookVisibility(song) === 'private') return null
+  return isPublicSong(song) ? storedSongContent(song) : null
+}
+
+/** The words a signed-in member, or anyone opening the song page's link, may read: public songs and Members songs. */
+export function memberSongContent(song: Song): PublicSongContent | null {
+  return songbookVisibility(song) === 'private' ? null : storedSongContent(song)
+}
+
+function storedSongContent(song: Song): PublicSongContent | null {
   const value = song.songbookContent
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const raw = value as Song
@@ -61,11 +77,13 @@ export const prepareSongPublication: CollectionBeforeChangeHook = ({ data, origi
   const existing = (originalDoc || {}) as Song
   const next = { ...data } as Song
   // A server-generated snapshot is the only anonymous lyrics source. Ordinary
-  // SyncShow/member-sharing edits do not replace the last explicitly saved copy.
+  // SyncShow/member-sharing edits do not replace the last explicitly saved copy
+  // of a Published or Unlisted song. A Members song (the default for new songs)
+  // follows every save, so the church's own app always shows the current words.
   next.songbookContent = existing.songbookContent || null
   const merged = { ...existing, ...next }
   if (songbookVisibility(merged) === 'private') next.songbookContent = null
-  else if (context.songbookPublicationRequested === true) {
+  else if (context.songbookPublicationRequested === true || songbookVisibility(merged) === 'members') {
     next.songbookContent = createPublicSongContent(merged)
   }
   return next

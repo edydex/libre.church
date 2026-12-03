@@ -27,6 +27,7 @@ test('real songbook publishing, serving, withdrawal, and tenant boundaries', { s
     const song = await payload.create({ collection: 'songs', user: admin, overrideAccess: false, data: {
       community: community.id, title: 'A songbook test', russianTitle: 'Песня для проверки', slug: prefix,
       lyrics: 'English rehearsal words', russianLyrics: 'Русские слова для проверки', rightsNotes: 'PRIVATE_NOTES_SENTINEL',
+      songbookVisibility: 'private',
     } as never })
     const fullSong = await payload.findByID({ collection: 'songs', id: song.id, showHiddenFields: true })
     const editedLyrics = 'Verse 1 (a)\nEnglish rehearsal words\n\nVerse 1 b\nMore rehearsal words'
@@ -91,6 +92,57 @@ test('real songbook publishing, serving, withdrawal, and tenant boundaries', { s
 
     assert.equal((await getContent(song.id)).status, 404)
     assert.equal(await loadPublicSong(prefix), null)
+
+    // Members: signed-in members of this church read it in their apps; the website and anonymous readers never do.
+    const memberEmail = `${prefix}@example.org`
+    const member = await payload.create({ collection: 'users', data: { email: memberEmail, password: 'members-check-password', displayName: 'Member',
+      systemRole: 'member', accountProtection: 'email', syncGeneration: 1 } as never })
+    await payload.create({ collection: 'memberships', data: { community: community.id, user: member.id, role: 'member', joinedAt: new Date().toISOString() } as never })
+    const memberHeaders = { authorization: `JWT ${(await payload.login({ collection: 'users', data: { email: memberEmail, password: 'members-check-password' } })).token}` }
+    const listed = async (headers = {}) => (await getCatalog(headers)).items.some((item: { id: string }) => item.id === String(song.id))
+    const asMember = () => content(new Request('http://127.0.0.1/content/songs/' + song.id, { headers: memberHeaders }), { params: Promise.resolve({ type: 'songs', id: String(song.id) }) })
+    // A SyncShow share link made while it was unlisted keeps working: Members songs may be shared by link.
+    await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { songbookVisibility: 'unlisted' } })
+    const unlisted = await payload.findByID({ collection: 'songs', id: song.id, showHiddenFields: true })
+    const memberSnapshot = buildSongPublicLinkSnapshot({ songSyncId: unlisted.syncId, songSyncVersion: unlisted.syncVersion, documents: effectiveSyncDocuments(unlisted as unknown as Record<string, unknown>) })
+    const memberLinkId = randomUUID().replaceAll('-', '')
+    await payload.create({ collection: 'syncshow-song-public-links', data: {
+      community: community.id, song: song.id, schemaVersion: 1, linkId: memberLinkId, linkVersion: 1,
+      songSyncId: unlisted.syncId, songSyncVersion: unlisted.syncVersion,
+      familyRevision: memberSnapshot.snapshot.familyRevision, reviewRevision: 'c'.repeat(64), issuedAt: new Date().toISOString(),
+      snapshotSource: memberSnapshot.source, snapshotChecksum: memberSnapshot.checksum, reviewSource: '{}',
+      auditSource: JSON.stringify({ schemaVersion: 1, events: [{ type: 'created' }] }),
+      createIdempotencyKeyHash: randomUUID(), createRequestHash: 'd'.repeat(64),
+    } })
+    assert.ok(await loadActiveSongPublicLinkSnapshot(payload as never, memberLinkId))
+    await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { songbookVisibility: 'members' } })
+    assert.ok(await loadActiveSongPublicLinkSnapshot(payload as never, memberLinkId), 'share links stay')
+    assert.equal((await getContent(song.id)).status, 404, 'the anonymous API (numbered, so easy to walk through) does not serve it')
+    assert.equal((await loadPublicSong(prefix))?.content.lyrics, 'Unpublished edit', 'its page opens for anyone with the link')
+    assert.ok(!(await loadPublicSongs()).some(item => item.id === String(song.id)), 'not in the website songbook')
+    assert.equal(await listed(), false, 'not in the public catalog')
+    assert.equal(await listed(memberHeaders), true, 'in the catalog a signed-in member gets')
+    const shared = await asMember()
+    assert.equal(shared.status, 200)
+    assert.match(shared.headers.get('cache-control') || '', /private|no-store/)
+    const memberWords = await shared.json()
+    assert.equal(memberWords.lyrics, 'Unpublished edit')
+    assert.doesNotMatch(JSON.stringify(memberWords), /PRIVATE_NOTES_SENTINEL|rightsNotes|syncDocuments|songbookContent/)
+    assert.ok(memberWords.publicPageUrl.endsWith('/songs/' + prefix), 'members get the page link to share')
+    await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { songbookVisibility: 'private' } })
+    assert.equal(await listed(memberHeaders), false)
+    assert.equal((await asMember()).status, 404)
+    assert.equal(await loadPublicSong(prefix), null)
+    assert.equal(await loadActiveSongPublicLinkSnapshot(payload as never, memberLinkId), null, 'Private withdraws share links')
+    // A new song without a choice is for members, with its words ready for them; edits follow it there.
+    const fresh = await payload.create({ collection: 'songs', user: admin, overrideAccess: false, data: {
+      community: community.id, title: 'A members test', slug: prefix + '-members', lyrics: 'First words' } as never })
+    assert.equal(fresh.songbookVisibility, 'members')
+    const freshFor = async () => (await (await content(new Request('http://127.0.0.1/content/songs/' + fresh.id, { headers: memberHeaders }), { params: Promise.resolve({ type: 'songs', id: String(fresh.id) }) })).json()).lyrics
+    assert.equal(await freshFor(), 'First words')
+    await payload.update({ collection: 'songs', id: fresh.id, user: admin, overrideAccess: false, data: { lyrics: 'Corrected words' } })
+    assert.equal(await freshFor(), 'Corrected words')
+    assert.equal((await getContent(fresh.id)).status, 404)
     await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { songbookVisibility: 'published' } })
     await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { status: 'archived' } })
     assert.equal((await getContent(song.id)).status, 404)

@@ -60,9 +60,12 @@ export const Songs: CollectionConfig = {
     },
     {
       name: 'songbookVisibility', label: 'Songbook publication', type: 'select',
-      required: true, defaultValue: 'private', index: true,
+      // New songs are for the church's members (Sunday use is covered by the church's licence);
+      // choose Published to put a song on the website, or Private to keep it in the workspace.
+      required: true, defaultValue: 'members', index: true,
       options: [
         { label: 'Published', value: 'published' },
+        { label: 'Members', value: 'members' },
         { label: 'Unlisted', value: 'unlisted' },
         { label: 'Private', value: 'private' },
       ],
@@ -72,7 +75,7 @@ export const Songs: CollectionConfig = {
           Field: '@/components/SongPublicationField',
           Cell: '@/components/SongPublicationCell',
         },
-        description: 'Published: church website and Heritage Songs. Unlisted: direct link only. Private: church workspace only.',
+        description: 'Published: church website and Heritage Songs. Members: signed-in church members in libre.church, plus anyone with the link (not in the website songbook or search). Unlisted: direct link only. Private: church workspace only.',
       },
     },
     {

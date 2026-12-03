@@ -13,7 +13,7 @@ import {
   loadActivePublicSermonPublication,
   loadStoredPublicSermonCatalog,
 } from '@/lib/syncshow/SermonPublicationStore'
-import { publishedSongContent } from '@/lib/songPublication'
+import { memberSongContent, publishedSongContent } from '@/lib/songPublication'
 import type { SongbookEntry } from '@/lib/songbookSearch'
 
 function relationId(value: unknown) {
@@ -23,8 +23,7 @@ function relationId(value: unknown) {
   return String(raw || '')
 }
 
-function publicSong(doc: Record<string, any>): SongbookEntry | null {
-  const content = publishedSongContent(doc)
+function publicSong(doc: Record<string, any>, content = publishedSongContent(doc)): SongbookEntry | null {
   if (!content) return null
   return { id: String(doc.id), slug: String(doc.slug || doc.syncId || doc.id),
     title: content.title, russianTitle: content.russianTitle, alternateTitles: content.alternateTitles,
@@ -104,8 +103,10 @@ export async function loadPublicSong(
   })
   const raw = found.docs[0] as Record<string, any> | undefined
   if (!raw || relationId(raw.community) !== String(communityId)) return null
-  const song = publicSong(raw)
-  const content = publishedSongContent(raw)
+  // A song's own page opens for anyone with its link: Published, Unlisted and Members songs
+  // (the songbook list above shows Published only, and song pages are not indexed).
+  const content = memberSongContent(raw)
+  const song = publicSong(raw, content)
   return song && content ? { song, content } : null
 }
 

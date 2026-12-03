@@ -886,9 +886,9 @@ export interface Song {
     | null;
   tagSortKey?: string | null;
   /**
-   * Published: church website and Heritage Songs. Unlisted: direct link only. Private: church workspace only.
+   * Published: church website and Heritage Songs. Members: signed-in church members in libre.church, plus anyone with the link (not in the website songbook or search). Unlisted: direct link only. Private: church workspace only.
    */
-  songbookVisibility: 'published' | 'unlisted' | 'private';
+  songbookVisibility: 'published' | 'members' | 'unlisted' | 'private';
   songbookContent?:
     | {
         [k: string]: unknown;

@@ -18,7 +18,7 @@ test('Russian-only imported songs get a readable address while existing links re
 
 test('one publication choice includes archiving and restoring without legacy visibility', () => {
   assert.deepEqual(songPublicationChange('archived'), { status: 'archived', songbookVisibility: 'private' })
-  for (const choice of ['published', 'unlisted', 'private'] as const) {
+  for (const choice of ['published', 'members', 'unlisted', 'private'] as const) {
     assert.deepEqual(songPublicationChange(choice), { status: 'draft', songbookVisibility: choice })
     assert.equal(songPublicationChoice(choice, 'draft'), choice)
     assert.equal(songPublicationChoice(choice, 'archived'), 'archived')

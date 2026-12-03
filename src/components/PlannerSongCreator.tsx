@@ -9,7 +9,7 @@ export default function PlannerSongCreator({query,onCreated}: PlannerSongCreator
   const [DocumentDrawer,,{openDrawer,closeDrawer,isDrawerOpen}] = useDocumentDrawer({collectionSlug:'songs'})
   return <div className="heritage-add-create-song">
     <button type="button" onClick={openDrawer}><span aria-hidden="true">＋</span><span><strong>{title ? t('Create “{title}”',{title}) : t('Create a song')}</strong><small>{t('Save it to the library, then add it to this service.')}</small></span></button>
-    {isDrawerOpen && <DocumentDrawer initialData={{title, slug:slugifySongTitle(title), ...(/[а-яё]/i.test(title) ? {russianTitle:title} : {}),songbookVisibility:'private'}} redirectAfterCreate={false} onSave={async ({doc}) => {
+    {isDrawerOpen && <DocumentDrawer initialData={{title, slug:slugifySongTitle(title), ...(/[а-яё]/i.test(title) ? {russianTitle:title} : {}),songbookVisibility:'members'}} redirectAfterCreate={false} onSave={async ({doc}) => {
       closeDrawer()
       await onCreated((doc as typeof doc & {syncId?:string}).syncId || '')
     }} />}

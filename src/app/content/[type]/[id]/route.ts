@@ -1,5 +1,5 @@
 import {canReadBook,bookProjection} from '../../../../../packages/book-readalong/index.js'
-import { publishedSongContent } from '@/lib/songPublication'
+import { memberSongContent, publishedSongContent } from '@/lib/songPublication'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
@@ -69,6 +69,9 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
       const published = publishedSongContent(doc as unknown as Record<string, unknown>)
       if (published) return contentJson({ ...published, id: String(doc.id), publicPageUrl: `${communityPublicConfig.publicUrl}/songs/${encodeURIComponent(doc.slug)}` })
       const access = await communityRequestAccess(payload, request.headers, communityId)
+      // A Members song: its shared words, for signed-in members of this church only (managers see everything below).
+      const forMembers = access.authenticated && !access.manager ? memberSongContent(doc as unknown as Record<string, unknown>) : null
+      if (forMembers) return contentJson({ ...forMembers, id: String(doc.id), publicPageUrl: `${communityPublicConfig.publicUrl}/songs/${encodeURIComponent(doc.slug)}` })
       if (!access.authenticated
         || doc.status === 'archived'
         || !access.manager) {

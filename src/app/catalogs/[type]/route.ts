@@ -1,6 +1,6 @@
 import {canReadBook} from '../../../../packages/book-readalong/index.js'
 import {communityRequestAccess} from '@/lib/communityMemberRequest'
-import { publishedSongContent, songbookVisibility } from '@/lib/songPublication'
+import { memberSongContent, publishedSongContent, songbookVisibility } from '@/lib/songPublication'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
@@ -33,6 +33,9 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
   if (communityId == null) {
     return catalogJson({ error: 'The configured community does not exist.' }, { status: 503 })
   }
+  // Signed-in members of the church also get the songs shared with members; everyone gets published songs.
+  const songAccess = type === 'songs' ? await communityRequestAccess(payload, request.headers, communityId) : null
+  const songLevels = songAccess?.authenticated ? ['published', 'members'] : ['published']
   const records: Record<string, any>[] = []
   let page = 1
   for (;;) {
@@ -42,7 +45,7 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
       where: { and: [
         { community: { equals: communityId } },
         type === 'songs' ? { status: { not_equals: 'archived' } } : { status: { equals: 'published' } },
-        ...(type === 'songs' ? [{ songbookVisibility: { equals: 'published' } }] : []),
+        ...(type === 'songs' ? [{ songbookVisibility: { in: songLevels } }] : []),
       ] },
     })
     records.push(...result.docs)
@@ -52,8 +55,8 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
   const bookAccess = type==='books' ? await communityRequestAccess(payload,request.headers,communityId) : {authenticated:false,manager:false}
   const docs = type === 'songs' ? records.flatMap<Record<string, any>>(doc => {
     const raw = doc as unknown as Record<string, unknown>
-    const content = publishedSongContent(raw)
-    if (songbookVisibility(raw) === 'published' && content) return [{ ...content, id: doc.id }]
+    const content = songAccess?.authenticated ? memberSongContent(raw) : publishedSongContent(raw)
+    if (songLevels.includes(songbookVisibility(raw)) && content) return [{ ...content, id: doc.id }]
     return []
   }) : type==='books' ? records.filter(doc=>canReadBook(doc,bookAccess)) : records
 

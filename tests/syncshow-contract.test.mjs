@@ -245,15 +245,16 @@ test('DELETE is a CAS-protected archive tombstone and physical song deletion is 
   assert.match(songs, /delete: \(\) => false/)
 })
 
-test('song catalog lists Published only and private content stays manager-only', async () => {
+test('song catalog lists Published for everyone, adds Members songs for signed-in members, and private content stays manager-only', async () => {
   const [catalog, content, access, publicConfig] = await Promise.all([
     source('app/catalogs/[type]/route.ts'),
     source('app/content/[type]/[id]/route.ts'),
     source('access.ts'),
     source('lib/publicConfig.ts'),
   ])
-  assert.match(catalog, /songbookVisibility: \{ equals: 'published' \}/)
-  assert.doesNotMatch(catalog, /songAccess/)
+  assert.match(catalog, /const songLevels = songAccess\?\.authenticated \? \['published', 'members'\] : \['published'\]/)
+  assert.match(catalog, /songbookVisibility: \{ in: songLevels \}/)
+  assert.match(catalog, /songAccess\?\.authenticated \? memberSongContent\(raw\) : publishedSongContent\(raw\)/)
   assert.match(catalog, /type==='books' \? await communityRequestAccess/)
   assert.match(catalog, /status: \{ not_equals: 'archived' \}/)
   assert.match(catalog, /const catalogJson = \['songs','books'\]\.includes\(type\) \? privateAuthorizationJson : publicJson/)

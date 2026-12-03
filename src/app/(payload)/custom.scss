@@ -2393,3 +2393,14 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-event-files__table input { width: 100%; }
 .heritage-event-files__actions { white-space: nowrap; }
 .heritage-event-files__actions > * + * { margin-left: .5rem; }
+/* The ⓘ beside the song's publication setting: who can see a song at each level. */
+.heritage-song-publication__help { margin: .5rem 0; }
+.heritage-song-publication__help summary { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--theme-elevation-400); border-radius: 50%;
+  font: italic 700 .8rem/1 Georgia, serif; color: var(--theme-elevation-700); cursor: pointer; list-style: none; }
+.heritage-song-publication__help summary::-webkit-details-marker { display: none; }
+.heritage-song-publication__help[open] summary { background: var(--theme-elevation-100); }
+.heritage-song-publication__help table { width: 100%; margin-top: .5rem; border-collapse: collapse; font-size: .8rem; }
+.heritage-song-publication__help th, .heritage-song-publication__help td { padding: .3rem .35rem; border-bottom: 1px solid var(--theme-elevation-150); text-align: center; }
+.heritage-song-publication__help th[scope=row], .heritage-song-publication__help thead th:first-child { text-align: left; }
+.heritage-song-publication__help thead th { font-weight: 600; color: var(--theme-elevation-700); }
+.heritage-song-publication__help p { font-size: .8rem; color: var(--theme-elevation-650, var(--theme-elevation-600)); }

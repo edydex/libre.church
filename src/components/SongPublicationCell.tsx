@@ -9,9 +9,9 @@ import { useWorkspaceText } from './useWorkspaceText'
 
 type Visibility = SongPublicationChoice
 const labels: Record<Visibility, string> = {
-  published: 'Published', unlisted: 'Unlisted', private: 'Private', archived: 'Archived',
+  published: 'Published', members: 'Members', unlisted: 'Unlisted', private: 'Private', archived: 'Archived',
 }
-const normalize = (value: unknown): Visibility => value === 'archived' || value === 'published' || value === 'unlisted' ? value : 'private'
+const normalize = (value: unknown): Visibility => value === 'archived' || value === 'published' || value === 'unlisted' || value === 'members' ? value : 'private'
 
 export default function SongPublicationCell({ cellData, rowData }: DefaultCellComponentProps<SelectFieldClient>) {
   const t = useWorkspaceText()
