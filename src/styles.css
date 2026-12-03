@@ -56,7 +56,22 @@ h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .song__text { white-space: pre-wrap; font: 1.05rem/1.6 system-ui, sans-serif; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin: 0; overflow-x: auto; }
 .song__text--chords { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95rem; white-space: pre; }
 .song__rights { font-size: .85rem; }
-.song__share { margin: 0; }
+.song__head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.song__head h1 { margin-bottom: .2rem; }
+.song__head p { margin: 0; }
+.song__share { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; flex: none; max-width: 45%; }
+.song__icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
+.song__icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.song__note { width: 100%; text-align: right; font-size: .8rem; }
+.song__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.song__languages { flex: 1 1 12rem; max-width: 20rem; }
+.song__chords { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; font-weight: 600; }
+.song__chords input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+.song__qr { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 1.25rem; width: min(24rem, calc(100vw - 2rem)); text-align: center; }
+.song__qr::backdrop { background: #0009; }
+.song__qr h2 { font-size: 1.1rem; }
+.song__qr svg { display: block; width: 100%; height: auto; border-radius: .5rem; }
+.song__qr p { margin: .6rem 0; }
 /* Shared calendar on the app's colours. Event chips mix their colour into the page surface, so in dark mode
    they are dark with light words instead of pale with light words. */
 .church-calendar, .church-event { --cal-muted: var(--muted); --cal-background: var(--surface); }
