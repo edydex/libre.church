@@ -4,9 +4,12 @@ import { useCached, useOnReturn } from '../lib/cache.js'
 import { formatDay, formatTime, today } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
-import TeamsYouLead from './TeamsYouLead.jsx'
+import { LeadMembers, LeadSchedule, useLead } from './Lead.jsx'
 
 const STATUS = { pending: 'Waiting for your answer', accepted: 'You’re serving', declined: 'You can’t make it' }
+const VIEWS = [['mine', 'My serving'], ['schedule', 'Schedule'], ['members', 'Members']]
+const VIEW_KEY = 'libre-church:serving-view'
+const savedView = () => { try { return localStorage.getItem(VIEW_KEY) || 'mine' } catch { return 'mine' } }
 
 /** Where and when I serve: answer requests, and tell the team when I’m away. Home group leaders answer “meeting this week?”. */
 export default function ServingPage() {
@@ -20,6 +23,10 @@ export default function ServingPage() {
   const [away, setAway] = useState({ startDate: '', endDate: '', reason: '' })
   const { keep, reload } = saved
   useOnReturn(() => { if (session) void reload() })
+  // People who schedule a team switch between their own serving, the schedule they run, and their team members.
+  const lead = useLead(Boolean(session && summary?.schedules))
+  const [view, setView] = useState(savedView)
+  const choose = value => { setView(value); try { localStorage.setItem(VIEW_KEY, value) } catch { /* storage off */ } }
 
   const act = useCallback(async (path, body = {}) => {
     setBusy(true); setActionError('')
@@ -37,8 +44,20 @@ export default function ServingPage() {
     if (note === null) return
     void act('respond', { assignmentId: row.id, answer: 'declined', note })
   }
+  const shown = summary.schedules ? view : 'mine'
+  const switcher = summary.schedules && <div className="segments" role="tablist" aria-label="Serving">
+    {VIEWS.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={shown === value}
+      className={shown === value ? 'segments__item segments__item--on' : 'segments__item'} onClick={() => choose(value)}>{label}</button>)}
+  </div>
+  if (shown !== 'mine') return <section className="stack">
+    <h1>Serving</h1>
+    {switcher}
+    {!lead.data ? (lead.error ? <p className="error" role="alert">{lead.error}</p> : <p className="muted" role="status">Loading…</p>)
+      : shown === 'schedule' ? <LeadSchedule lead={lead} /> : <LeadMembers lead={lead} />}
+  </section>
   return <section className="stack">
     <h1>Serving</h1>
+    {switcher}
     {error && <p className="error" role="alert">{error}</p>}
     <div className="stack">
       {summary.assignments.length === 0 && <p className="card muted">You’re not scheduled to serve yet.</p>}
@@ -53,8 +72,6 @@ export default function ServingPage() {
         </div>}
       </article>)}
     </div>
-
-    {summary.schedules && <TeamsYouLead />}
 
     {summary.groups?.length > 0 && <div className="stack">
       <h2>Your home groups</h2>

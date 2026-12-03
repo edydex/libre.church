@@ -62,21 +62,29 @@ h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .connect__about { border-top: 1px solid var(--line); padding-top: 1rem; }
 .connect__about h2 { font-size: 1rem; }
 .connect__about p { margin: 0; }
-/* Teams you lead: one card per date, opened to schedule it. */
-.lead h2 { margin-top: .5rem; }
+/* Serving: a switch between my serving, the schedule I run, and my team members. */
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.segments__item { min-height: 2.5rem; padding: .3rem .5rem; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
+.segments__item--on { background: var(--accent); color: var(--accent-text); }
+/* The schedule, one service date at a time. */
 .lead__notice { color: var(--accent); font-weight: 600; margin: 0; }
-.lead__service { padding: 0; overflow: hidden; }
-.lead__summary { display: grid; gap: .15rem; width: 100%; padding: 1rem; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.lead__service--open .lead__summary { border-bottom: 1px solid var(--line); }
-.lead__fill { font-size: .9rem; color: var(--danger); }
+.lead__nav { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; }
+.lead__arrow { width: 3rem; height: 3rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.lead__arrow:disabled { opacity: .35; cursor: default; }
+.lead__pick { position: relative; display: grid; justify-items: center; text-align: center; gap: .05rem; padding: .4rem; border-radius: var(--radius); }
+.lead__pick span { font-size: .95rem; }
+.lead__pick small { font-size: .75rem; }
+/* The real list sits invisibly over the date, so tapping the date opens the phone's own picker. */
+.lead__pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.lead__fill { font-size: .9rem; color: var(--danger); margin: 0; }
 .lead__fill--full { color: var(--accent); }
-.lead__details { padding: 1rem; }
-.lead__date-teams p { margin: .4rem 0 0; }
+.lead__date-teams { display: grid; gap: .5rem; }
+.lead__date-teams p { margin: 0; }
 .lead__picker { display: grid; gap: .5rem; margin: 0; padding: 0; border: 0; }
 .lead__picker legend { font-weight: 600; margin-bottom: .3rem; }
 .lead__picker label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
 .lead__picker input { width: 1.2rem; height: 1.2rem; }
-.lead__team h3 { font-size: 1.05rem; margin: .2rem 0 .4rem; }
+.lead__team h3 { font-size: 1.05rem; margin: 0 0 .3rem; }
 .lead__position { padding: .5rem 0; border-top: 1px solid var(--line); display: grid; gap: .4rem; }
 .lead__position-name { display: flex; justify-content: space-between; gap: .5rem; margin: 0; }
 .lead__person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; padding: .35rem 0; }
@@ -88,5 +96,12 @@ h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .lead__controls .button { min-height: 2.5rem; padding: .3rem .8rem; }
 .lead__controls select, .lead__add { min-height: 2.75rem; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; max-width: 100%; }
 .lead__add { width: 100%; }
-.lead__members summary { cursor: pointer; min-height: 2rem; }
-.lead__members .lead__team { margin-top: .8rem; }
+/* Pull down to refresh. The browser's own pull-to-reload is off so the two do not fight. */
+html, body { overscroll-behavior-y: contain; }
+.pull { position: fixed; top: calc(env(safe-area-inset-top) + .5rem); left: 50%; z-index: 20; display: flex; align-items: center; gap: .5rem;
+  padding: .45rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font-size: .85rem; font-weight: 600;
+  box-shadow: 0 6px 20px #0003; pointer-events: none; transition: opacity .15s; }
+.pull svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pull--busy svg { animation: pull-spin .8s linear infinite; }
+@keyframes pull-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pull--busy svg { animation: none; } }

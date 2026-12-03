@@ -11,6 +11,7 @@ const MAX_CHARACTERS = 2_000_000
 const memory = new Map() // key → { value, savedAt }
 const pending = new Map() // key → promise of the fresh value
 const listeners = new Map() // key → Set of callbacks
+const refreshers = new Set() // what pulling down refreshes: one per page showing data
 let restored = false
 let saveTimer = null
 
@@ -79,6 +80,19 @@ export function cached(key, load, { maxAge = 60_000 } = {}) {
   return Promise.resolve(entry.value)
 }
 
+/** A page's own "load again", run when the person pulls down to refresh. */
+export function onPullRefresh(callback) {
+  refreshers.add(callback)
+  return () => refreshers.delete(callback)
+}
+
+/** Pull to refresh: every saved copy counts as old, and every page showing data asks again. */
+export async function pullRefresh() {
+  restore()
+  for (const entry of memory.values()) entry.savedAt = 0
+  await Promise.allSettled([...refreshers].map(callback => Promise.resolve().then(callback)))
+}
+
 export function clearCache() {
   memory.clear(); pending.clear()
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
@@ -97,8 +111,10 @@ export function useCached(path, load, { maxAge = 60_000 } = {}) {
     setError('')
     const stop = subscribe(key, changed)
     const entry = peek(key)
-    if (!entry || Date.now() - entry.savedAt > maxAge) refresh(key, () => loader.current()).catch(reason => setError(reason.message || 'Could not load this. Please try again.'))
-    return stop
+    const load = () => refresh(key, () => loader.current()).then(() => setError(''), reason => { setError(reason.message || 'Could not load this. Please try again.') })
+    if (!entry || Date.now() - entry.savedAt > maxAge) void load()
+    const unpull = onPullRefresh(load)
+    return () => { stop(); unpull() }
   }, [key, maxAge])
   const entry = key ? peek(key) : undefined
   return {

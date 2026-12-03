@@ -4,7 +4,7 @@ import CalendarBrowser from '../../vendor/calendar-ui/CalendarBrowser.jsx'
 import EventDetails from '../../vendor/calendar-ui/EventDetails.jsx'
 import { monthDays } from '../../vendor/calendar-core/index.js'
 import { churchApi } from '../lib/church.js'
-import { cacheKey, cached, peek, refresh, subscribe, useOnReturn } from '../lib/cache.js'
+import { cacheKey, cached, onPullRefresh, peek, refresh, subscribe, useOnReturn } from '../lib/cache.js'
 import { useChurchState } from '../ChurchContext.jsx'
 
 const FRESH_FOR = 2 * 60_000
@@ -27,6 +27,7 @@ function useCalendarLoad() {
   const [generation, setGeneration] = useState(0)
   const watching = useRef(new Map())
   const lastAsked = useRef(Date.now())
+  const shown = useRef(null)
   useEffect(() => () => { for (const stop of watching.current.values()) stop(); watching.current.clear() }, [])
   const fetchPath = useCallback(async path => {
     try { return await churchApi(path, { signedIn: Boolean(session) }) } catch (error) {
@@ -34,11 +35,18 @@ function useCalendarLoad() {
       throw error
     }
   }, [session, refreshChurch])
+  // Pulling down reloads what is on screen (the month, or the event), then shows it.
+  useEffect(() => onPullRefresh(async () => {
+    const path = shown.current
+    if (path) await refresh(cacheKey(path), () => fetchPath(path))
+    setGeneration(value => value + 1)
+  }), [fetchPath])
   // Back on the screen after a while: ask again (the saved copy stays up meanwhile).
   useOnReturn(() => { if (Date.now() - lastAsked.current > FRESH_FOR) { lastAsked.current = Date.now(); setGeneration(value => value + 1) } })
   // A new `load` makes the calendar ask again, which is how a newer copy reaches the screen.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useCallback(path => {
+    shown.current = path
     const key = cacheKey(path)
     if (peek(key) && !watching.current.has(key)) watching.current.set(key, subscribe(key, () => setGeneration(value => value + 1)))
     const result = cached(key, () => fetchPath(path), { maxAge: FRESH_FOR })
