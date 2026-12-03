@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchContent } from '../lib/church.js'
+import { useCached } from '../lib/cache.js'
+
+const SONGS_FRESH_FOR = 10 * 60_000
 
 const plain = value => String(value || '').toLocaleLowerCase()
 
 /** The church's published songs, searchable by title, other titles and authors. */
 export function SongsPage() {
-  const [songs, setSongs] = useState(null)
-  const [error, setError] = useState('')
+  const catalog = useCached('content:/catalogs/songs', () => churchContent('/catalogs/songs'), { maxAge: SONGS_FRESH_FOR })
+  const songs = catalog.data ? (Array.isArray(catalog.data.items) ? catalog.data.items : []) : null
+  const error = songs ? '' : catalog.error
   const [query, setQuery] = useState('')
-  useEffect(() => {
-    let active = true
-    churchContent('/catalogs/songs').then(result => { if (active) setSongs(Array.isArray(result.items) ? result.items : []) })
-      .catch(reason => { if (active) setError(reason.message) })
-    return () => { active = false }
-  }, [])
   const shown = useMemo(() => (songs || []).filter(song => !query.trim()
     || plain([song.title, song.alternateTitle, ...(song.authors || [])].join(' ')).includes(plain(query.trim())))
     .sort((a, b) => String(a.title).localeCompare(String(b.title))), [songs, query])
@@ -34,15 +32,11 @@ export function SongsPage() {
 /** One song: lyrics, the second language when there is one, and chords for the band. */
 export function SongPage() {
   const { id } = useParams()
-  const [song, setSong] = useState(null)
-  const [error, setError] = useState('')
+  const path = `/content/songs/${encodeURIComponent(id)}`
+  const saved = useCached(`content:${path}`, () => churchContent(path), { maxAge: SONGS_FRESH_FOR })
+  const song = saved.data || null
+  const error = song ? '' : saved.error
   const [view, setView] = useState('lyrics')
-  useEffect(() => {
-    let active = true
-    churchContent(`/content/songs/${encodeURIComponent(id)}`).then(result => { if (active) setSong(result) })
-      .catch(reason => { if (active) setError(reason.message) })
-    return () => { active = false }
-  }, [id])
   if (error) return <section className="stack"><Link to="/songs">← Songs</Link><p className="error" role="alert">{error}</p></section>
   if (!song) return <p className="muted" role="status">Loading…</p>
   const views = [['lyrics', song.lyrics, 'Lyrics'], ['russian', song.russianLyrics, song.russianTitle ? 'Русский' : 'Second language'],

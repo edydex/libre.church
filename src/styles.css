@@ -23,7 +23,7 @@ button { font: inherit; }
 .app__nav { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 .app__nav a { display: grid; justify-items: center; gap: .1rem; padding: .55rem .25rem; color: var(--muted); text-decoration: none; font-size: .8rem; }
-.app__nav a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+.app__nav a.current { color: var(--accent); font-weight: 700; }
 .app__nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
 .stack { display: grid; gap: 1rem; }
@@ -56,8 +56,9 @@ h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .song__text { white-space: pre-wrap; font: 1.05rem/1.6 system-ui, sans-serif; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin: 0; overflow-x: auto; }
 .song__text--chords { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95rem; white-space: pre; }
 .song__rights { font-size: .85rem; }
-/* Shared calendar on the app's colours. */
-.church-calendar, .church-event { --cal-muted: var(--muted); }
+/* Shared calendar on the app's colours. Event chips mix their colour into the page surface, so in dark mode
+   they are dark with light words instead of pale with light words. */
+.church-calendar, .church-event { --cal-muted: var(--muted); --cal-background: var(--surface); }
 .connect__about { border-top: 1px solid var(--line); padding-top: 1rem; }
 .connect__about h2 { font-size: 1rem; }
 .connect__about p { margin: 0; }
