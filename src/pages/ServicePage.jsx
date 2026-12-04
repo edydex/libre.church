@@ -5,7 +5,7 @@ import { churchApi } from '../lib/church.js'
 import { peek, cacheKey, useCached } from '../lib/cache.js'
 import { formatDay, formatTime } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
-import { StatusMark } from './ServingPage.jsx'
+import StatusMark from '../components/StatusMark.jsx'
 import SignIn from './SignIn.jsx'
 
 const TAB_KEY = 'libre-church:service-tab'

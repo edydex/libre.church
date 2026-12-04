@@ -5,6 +5,7 @@ import { useCached, useOnReturn } from '../lib/cache.js'
 import { formatDay, formatShortDay, formatTime, today } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
+import StatusMark from '../components/StatusMark.jsx'
 import { LeadMembers, LeadSchedule, useLead } from './Lead.jsx'
 
 const STATUS = { pending: 'Waiting for your answer', accepted: 'You’re serving', declined: 'You can’t make it' }
@@ -25,13 +26,6 @@ function groupDates(assignments) {
 /** A date card opens that date's page (older church servers do not say which date it is). */
 const SlotLink = ({ service, children }) => service
   ? <Link to={`/serving/${encodeURIComponent(service)}`} className="slot__open">{children}</Link> : <div className="slot__open">{children}</div>
-
-/** ✓ accepted, ? waiting, ✕ declined, as a small coloured mark before the position. */
-export function StatusMark({ status }) {
-  const mark = status === 'accepted' ? '✓' : status === 'declined' ? '✕' : '?'
-  const label = status === 'accepted' ? 'Accepted' : status === 'declined' ? 'Declined' : 'Waiting for an answer'
-  return <span className={`mark mark--${status}`} role="img" aria-label={label}>{mark}</span>
-}
 
 const VIEWS = [['mine', 'My serving'], ['schedule', 'Schedule'], ['members', 'Members']]
 const VIEW_KEY = 'libre-church:serving-view'

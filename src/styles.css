@@ -188,3 +188,24 @@ div.order__open { padding-right: 1rem; }
 /* Settings rows. */
 .setting { display: grid; gap: .5rem; }
 .setting > span { font-weight: 600; }
+/* Leader views, in the date page's style. */
+.lead__title { display: block; font-size: 1.45rem; line-height: 1.2; margin: .1rem 0; }
+.lead__pick { position: relative; display: grid; gap: .1rem; }
+.lead__pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.lead__plan { justify-self: center; font-weight: 600; }
+.lead__overview { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .8rem; }
+.team__buttons { display: inline-flex; flex-wrap: wrap; gap: .2rem 1rem; }
+.team__entry { border-radius: .6rem; }
+.team__entry--open { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.team__person--button { width: 100%; padding: .35rem .25rem; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: .6rem; }
+.team__name { display: grid; min-width: 0; }
+.team__name small { font-size: .8rem; }
+.team__more { position: static; transform: none; font-size: 1.2rem; }
+.team__actions { display: grid; gap: .5rem; padding: .2rem .5rem .7rem 3rem; }
+.team__remove { color: var(--danger); }
+.segments--small { justify-self: start; }
+.segments--small .segments__item { min-height: 2.25rem; padding: .2rem .8rem; font-size: .85rem; }
+.team__add { position: relative; display: flex; align-items: center; min-height: 2.6rem; padding: 0 .6rem; border: 1px dashed var(--line); border-radius: .6rem; color: var(--accent); font-weight: 600; cursor: pointer; }
+.team__add select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.team__position-name { display: flex; justify-content: space-between; gap: .5rem; }
+.team__position-name .lead__fill { font-size: .78rem; letter-spacing: 0; text-transform: none; }
