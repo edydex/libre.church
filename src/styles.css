@@ -185,3 +185,6 @@ div.order__open { padding-right: 1rem; }
 .away__add { color: var(--accent); font-weight: 600; }
 .away[open] .away__add { visibility: hidden; }
 .away__body { padding: 0 1rem 1rem; }
+/* Settings rows. */
+.setting { display: grid; gap: .5rem; }
+.setting > span { font-weight: 600; }
