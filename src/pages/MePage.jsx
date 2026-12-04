@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Avatar from '../components/Avatar.jsx'
 import { churchApi, churchUpload, leaveChurch, signOut } from '../lib/church.js'
 import { squarePhoto } from '../lib/photo.js'
+import { chooseTheme, readTheme, THEMES } from '../lib/theme.js'
 import { useProfile } from '../lib/profile.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
@@ -15,6 +16,8 @@ export default function MePage() {
   const chooser = useRef(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
+  const [theme, setTheme] = useState(readTheme)
+  const pickTheme = value => { chooseTheme(value); setTheme(value) }
   const out = async () => { await signOut(); refresh() }
   const change = async () => {
     if (!window.confirm(`Leave ${church?.name} in this app? You can add it again any time.`)) return
@@ -47,6 +50,17 @@ export default function MePage() {
       <p className="muted me__hint">Your photo shows beside your name for your church’s teams. Church administrators can change or remove it too.</p>
       <button type="button" className="button" onClick={() => void out()}>Sign out</button>
     </div> : <SignIn />}
+    <div className="card stack">
+      <h2>Settings</h2>
+      <div className="setting">
+        <span id="theme-label">Appearance</span>
+        <div className="segments" role="radiogroup" aria-labelledby="theme-label">
+          {THEMES.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={theme === value}
+            className={theme === value ? 'segments__item segments__item--on' : 'segments__item'} onClick={() => pickTheme(value)}>{label}</button>)}
+        </div>
+        <p className="muted me__hint">Automatic follows your phone’s light or dark setting.</p>
+      </div>
+    </div>
     <div className="card stack">
       <div><h2>{church?.name}</h2><p className="muted">{church ? new URL(church.origin).host : ''}</p></div>
       <a className="button" href={church?.origin} target="_blank" rel="noopener noreferrer">Church website ↗</a>
