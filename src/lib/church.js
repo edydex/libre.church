@@ -98,6 +98,19 @@ export async function churchApi(path, { method = 'GET', body, signedIn = true } 
   return result
 }
 
+/** Sends a file (multipart form data) to the church's API as the signed-in member. */
+export async function churchUpload(path, form) {
+  const church = currentChurch()
+  const session = currentSession()
+  if (!church || !session) throw new Error('Sign in first.')
+  const response = await fetch(`${church.apiBaseUrl}/${path.replace(/^\/+/, '')}`, {
+    method: 'POST', credentials: 'omit', cache: 'no-store', headers: { Authorization: `Community ${session.token}` }, body: form,
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(result.error || 'Could not upload this. Please try again.')
+  return result
+}
+
 /** Public church content (song catalogs and texts), from the church's content server. */
 export async function churchContent(path) {
   const church = currentChurch()

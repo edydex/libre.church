@@ -1,20 +1,50 @@
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { leaveChurch, signOut } from '../lib/church.js'
+import Avatar from '../components/Avatar.jsx'
+import { churchApi, churchUpload, leaveChurch, signOut } from '../lib/church.js'
+import { squarePhoto } from '../lib/photo.js'
+import { useProfile } from '../lib/profile.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
 
+/** Your account, opened from your picture at the top right: photo, sign out, and which church. */
 export default function MePage() {
   const { church, session, refresh } = useChurchState()
+  const { profile, keep } = useProfile()
   const navigate = useNavigate()
+  const chooser = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
   const out = async () => { await signOut(); refresh() }
   const change = async () => {
     if (!window.confirm(`Leave ${church?.name} in this app? You can add it again any time.`)) return
     await signOut(); leaveChurch(); refresh(); navigate('/')
   }
+  const run = async (work, done) => {
+    setBusy(true); setMessage(null)
+    try { keep(await work()); setMessage({ kind: 'ok', text: done }) } catch (reason) { setMessage({ kind: 'error', text: reason.message }) } finally { setBusy(false) }
+  }
+  const upload = file => file && run(async () => {
+    const form = new FormData()
+    form.append('file', await squarePhoto(file), 'photo.jpg')
+    return churchUpload('community/me/photo', form)
+  }, 'Photo saved.')
+  const remove = () => window.confirm('Remove your photo?') && run(() => churchApi('community/me/photo/remove', { method: 'POST', body: {} }), 'Photo removed.')
+
   return <section className="stack">
-    <h1>Me</h1>
-    {session ? <div className="card stack">
-      <div><h2>{session.member?.displayName || 'Signed in'}</h2>{session.member?.email && <p className="muted">{session.member.email}</p>}</div>
+    <h1>Your account</h1>
+    {session && profile ? <div className="card stack me">
+      <div className="me__who">
+        <Avatar name={profile.name} initials={profile.initials} photoUrl={profile.photoUrl} size={88} />
+        <div><h2>{profile.name || 'Signed in'}</h2>{profile.email && <p className="muted">{profile.email}</p>}</div>
+      </div>
+      {profile.inDirectory !== false && <div className="serving__actions">
+        <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>{profile.photoUrl ? 'Change photo' : 'Add a photo'}</button>
+        {profile.photoUrl && <button type="button" className="button" disabled={busy} onClick={() => void remove()}>Remove photo</button>}
+        <input ref={chooser} type="file" accept="image/*" hidden onChange={event => { void upload(event.target.files?.[0]); event.target.value = '' }} />
+      </div>}
+      {(busy || message) && <p className={message?.kind === 'error' ? 'error' : 'muted'} role={message?.kind === 'error' ? 'alert' : 'status'}>{busy ? 'Saving…' : message.text}</p>}
+      <p className="muted me__hint">Your photo shows beside your name for your church’s teams. Church administrators can change or remove it too.</p>
       <button type="button" className="button" onClick={() => void out()}>Sign out</button>
     </div> : <SignIn />}
     <div className="card stack">

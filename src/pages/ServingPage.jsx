@@ -1,12 +1,38 @@
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { useCached, useOnReturn } from '../lib/cache.js'
-import { formatDay, formatTime, today } from '../lib/format.js'
+import { formatDay, formatShortDay, formatTime, today } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import SignIn from './SignIn.jsx'
 import { LeadMembers, LeadSchedule, useLead } from './Lead.jsx'
 
 const STATUS = { pending: 'Waiting for your answer', accepted: 'You’re serving', declined: 'You can’t make it' }
+/** One card per date (someone may have two positions that day): waiting for an answer first, then confirmed, then declined. */
+function groupDates(assignments) {
+  const byDate = new Map()
+  for (const row of assignments) {
+    const key = row.service || `${row.date}:${row.title}`
+    if (!byDate.has(key)) byDate.set(key, [])
+    byDate.get(key).push(row)
+  }
+  const dates = [...byDate.values()]
+  const state = rows => rows.some(row => row.status === 'pending' && !row.cancelled) ? 'pending' : rows.some(row => row.status === 'accepted') ? 'accepted' : 'declined'
+  return [['Waiting for your answer', dates.filter(rows => state(rows) === 'pending')], ['Coming up', dates.filter(rows => state(rows) === 'accepted')],
+    ['You can’t make it', dates.filter(rows => state(rows) === 'declined')]]
+}
+
+/** A date card opens that date's page (older church servers do not say which date it is). */
+const SlotLink = ({ service, children }) => service
+  ? <Link to={`/serving/${encodeURIComponent(service)}`} className="slot__open">{children}</Link> : <div className="slot__open">{children}</div>
+
+/** ✓ accepted, ? waiting, ✕ declined, as a small coloured mark before the position. */
+export function StatusMark({ status }) {
+  const mark = status === 'accepted' ? '✓' : status === 'declined' ? '✕' : '?'
+  const label = status === 'accepted' ? 'Accepted' : status === 'declined' ? 'Declined' : 'Waiting for an answer'
+  return <span className={`mark mark--${status}`} role="img" aria-label={label}>{mark}</span>
+}
+
 const VIEWS = [['mine', 'My serving'], ['schedule', 'Schedule'], ['members', 'Members']]
 const VIEW_KEY = 'libre-church:serving-view'
 const savedView = () => { try { return localStorage.getItem(VIEW_KEY) || 'mine' } catch { return 'mine' } }
@@ -39,10 +65,10 @@ export default function ServingPage() {
     ? <p className="error" role="alert">{error} <button type="button" className="button" onClick={() => void reload()}>Try again</button></p>
     : <p role="status" className="muted">Loading…</p>}</section>
 
-  const decline = row => {
+  const decline = rows => {
     const note = window.prompt('Can’t make it? Add a note for your team leader (optional).', '')
     if (note === null) return
-    void act('respond', { assignmentId: row.id, answer: 'declined', note })
+    for (const row of rows) void act('respond', { assignmentId: row.id, answer: 'declined', note })
   }
   const shown = summary.schedules ? view : 'mine'
   const switcher = summary.schedules && <div className="segments" role="tablist" aria-label="Serving">
@@ -59,19 +85,26 @@ export default function ServingPage() {
     <h1>Serving</h1>
     {switcher}
     {error && <p className="error" role="alert">{error}</p>}
-    <div className="stack">
-      {summary.assignments.length === 0 && <p className="card muted">You’re not scheduled to serve yet.</p>}
-      {summary.assignments.map(row => <article key={row.id} className={`card serving serving--${row.status}`}>
-        <p className="serving__when">{formatDay(row.date, row.timeZone)}{row.startsAt ? ` · ${formatTime(row.startsAt, row.timeZone)}` : ''}</p>
-        <h2>{row.title}{row.cancelled ? ' (cancelled)' : ''}</h2>
-        <p>{[row.team, row.position].filter(Boolean).join(' — ')}{row.location ? ` · ${row.location}` : ''}</p>
-        <p className="serving__status">{STATUS[row.status] || row.status}{row.note ? ` · “${row.note}”` : ''}</p>
-        {!row.cancelled && <div className="serving__actions">
-          {row.status !== 'accepted' && <button type="button" className="button button--primary" disabled={busy} onClick={() => void act('respond', { assignmentId: row.id, answer: 'accepted' })}>I’ll be there</button>}
-          {row.status !== 'declined' && <button type="button" className="button" disabled={busy} onClick={() => decline(row)}>I can’t make it</button>}
-        </div>}
-      </article>)}
-    </div>
+    {summary.assignments.length === 0 && <p className="card muted">You’re not scheduled to serve yet.</p>}
+    {groupDates(summary.assignments).map(([title, dates]) => dates.length > 0 && <div key={title} className="stack slots">
+      <h2 className="slots__title">{title} <span className="muted">{dates.length}</span></h2>
+      {dates.map(rows => { const first = rows[0]; const pending = rows.filter(row => row.status === 'pending' && !row.cancelled)
+        return <article key={first.service || first.id} className={`card slot${first.cancelled ? ' slot--cancelled' : ''}`}>
+          <SlotLink service={first.service}>
+            <span className="slot__when">{formatShortDay(first.date, first.timeZone)}{first.startsAt ? ` · ${formatTime(first.startsAt, first.timeZone)}` : ''}</span>
+            <strong>{first.title}{first.cancelled ? ' (cancelled)' : ''}</strong>
+            {rows.map(row => <span key={row.id} className={`slot__role slot__role--${row.status}`}>
+              <StatusMark status={row.status} />{row.position}<span className="muted">{row.team}</span>
+            </span>)}
+            {first.service && <span className="slot__chevron" aria-hidden="true">›</span>}
+          </SlotLink>
+          {pending.length > 0 && <div className="serving__actions slot__answer">
+            <button type="button" className="button button--primary" disabled={busy}
+              onClick={() => { for (const row of pending) void act('respond', { assignmentId: row.id, answer: 'accepted' }) }}>I’ll be there</button>
+            <button type="button" className="button" disabled={busy} onClick={() => decline(pending)}>I can’t make it</button>
+          </div>}
+        </article> })}
+    </div>)}
 
     {summary.groups?.length > 0 && <div className="stack">
       <h2>Your home groups</h2>
@@ -89,19 +122,23 @@ export default function ServingPage() {
       </div>)}
     </div>}
 
-    <div className="card stack">
-      <h2>Away dates</h2>
-      <p className="muted">Let your team leaders know when you can’t serve.</p>
-      {summary.away.map(row => <div key={row.id} className="serving__week">
-        <span>{formatDay(row.startDate)}{row.endDate !== row.startDate ? ` – ${formatDay(row.endDate)}` : ''}{row.reason ? ` · ${row.reason}` : ''}</span>
-        <button type="button" className="button" disabled={busy} onClick={() => void act('away/remove', { id: row.id })}>Remove</button>
-      </div>)}
-      <form className="serving__away" onSubmit={event => { event.preventDefault(); void act('away', away).then(() => setAway({ startDate: '', endDate: '', reason: '' })) }}>
-        <label className="field">From<input type="date" min={today()} value={away.startDate} onChange={event => setAway({ ...away, startDate: event.target.value })} required /></label>
-        <label className="field">Until<input type="date" min={away.startDate || today()} value={away.endDate} onChange={event => setAway({ ...away, endDate: event.target.value })} /></label>
-        <label className="field">Reason (optional)<input value={away.reason} maxLength={300} onChange={event => setAway({ ...away, reason: event.target.value })} /></label>
-        <button className="button" disabled={busy}>Add away dates</button>
-      </form>
-    </div>
+    {/* Rarely needed, so one quiet row that opens when tapped. */}
+    <details className="card away" id="away-dates">
+      <summary><span><strong>Away dates</strong>{summary.away.length > 0 && <span className="muted"> · {summary.away.length} coming up</span>}</span>
+        <span className="away__add">+ Add</span></summary>
+      <div className="stack away__body">
+        <p className="muted">Let your team leaders know when you can’t serve.</p>
+        {summary.away.map(row => <div key={row.id} className="serving__week">
+          <span>{formatDay(row.startDate)}{row.endDate !== row.startDate ? ` – ${formatDay(row.endDate)}` : ''}{row.reason ? ` · ${row.reason}` : ''}</span>
+          <button type="button" className="button" disabled={busy} onClick={() => void act('away/remove', { id: row.id })}>Remove</button>
+        </div>)}
+        <form className="serving__away" onSubmit={event => { event.preventDefault(); void act('away', away).then(() => setAway({ startDate: '', endDate: '', reason: '' })) }}>
+          <label className="field">From<input type="date" min={today()} value={away.startDate} onChange={event => setAway({ ...away, startDate: event.target.value })} required /></label>
+          <label className="field">Until<input type="date" min={away.startDate || today()} value={away.endDate} onChange={event => setAway({ ...away, endDate: event.target.value })} /></label>
+          <label className="field">Reason (optional)<input value={away.reason} maxLength={300} onChange={event => setAway({ ...away, reason: event.target.value })} /></label>
+          <button className="button" disabled={busy}>Add away dates</button>
+        </form>
+      </div>
+    </details>
   </section>
 }
