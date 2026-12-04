@@ -1,9 +1,9 @@
-import type { CollectionConfig, Field } from 'payload'
+import type { CollectionConfig, Field, PayloadRequest } from 'payload'
 import { churchPeopleEditorField, createChurchPeople, manageChurchPeople, readChurchPeople, updateRelationAsSystemAdmin } from '@/access'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import {
   GENDER_LABELS, GENDERS, HOUSEHOLD_ROLE_LABELS, HOUSEHOLD_ROLES, NAME_LIMIT, PERSON_STATUS_LABELS, PERSON_STATUSES,
-  personFullName, validateDateOnly,
+  personFullName, relationId, validateDateOnly,
 } from '@/lib/peopleProfiles'
 
 const ru = {
@@ -18,6 +18,10 @@ const dateOnly = (name: string, en: string, ruLabel: string): Field => ({
 })
 
 const trimmed = ({ value }: { value?: unknown }) => typeof value === 'string' ? value.trim() || null : value
+
+async function removePhoto(req: PayloadRequest, id: unknown) {
+  await req.payload.delete({ collection: 'people-photos', id: String(id), overrideAccess: true, req }).catch(() => undefined)
+}
 
 export const People: CollectionConfig = {
   slug: 'people',
@@ -38,6 +42,15 @@ export const People: CollectionConfig = {
   // One profile per account in each church; profiles without an account are unlimited.
   indexes: [{ fields: ['community', 'user'], unique: true }],
   access: { read: readChurchPeople, create: createChurchPeople, update: manageChurchPeople, delete: manageChurchPeople },
+  // A replaced or removed photo is deleted, so old pictures do not linger on the server.
+  hooks: {
+    afterChange: [async ({ doc, previousDoc, req }) => {
+      const before = relationId(previousDoc?.photo), after = relationId(doc?.photo)
+      if (before && String(before) !== String(after)) await removePhoto(req, before)
+      return doc
+    }],
+    afterDelete: [async ({ doc, req }) => { const photo = relationId(doc?.photo); if (photo) await removePhoto(req, photo) }],
+  },
   fields: [
     {
       name: 'community', label: { en: 'Church', ru: 'Церковь' }, type: 'relationship', relationTo: 'communities',
@@ -95,6 +108,13 @@ export const People: CollectionConfig = {
         dateOnly('memberSince', 'Member since', 'Член церкви с'),
         dateOnly('baptismDate', 'Baptism date', 'Дата крещения'),
       ],
+    },
+    {
+      name: 'photo', label: { en: 'Photo', ru: 'Фото' }, type: 'upload', relationTo: 'people-photos',
+      admin: { position: 'sidebar', description: {
+        en: 'Shown in the church app beside their name. People can also set or remove their own photo in the app.',
+        ru: 'Показывается в приложении церкви рядом с именем. Люди могут сами поставить или убрать своё фото в приложении.',
+      } },
     },
     { name: 'account', type: 'ui', admin: { components: { Field: '@/components/PersonAccountNotice#default' } } },
     {

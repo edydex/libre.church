@@ -76,6 +76,7 @@ export interface Config {
     communities: Community;
     memberships: Membership;
     people: Person;
+    'people-photos': PeoplePhoto;
     households: Household;
     teams: Team;
     'serving-assignments': ServingAssignment;
@@ -132,6 +133,7 @@ export interface Config {
     communities: CommunitiesSelect<false> | CommunitiesSelect<true>;
     memberships: MembershipsSelect<false> | MembershipsSelect<true>;
     people: PeopleSelect<false> | PeopleSelect<true>;
+    'people-photos': PeoplePhotosSelect<false> | PeoplePhotosSelect<true>;
     households: HouseholdsSelect<false> | HouseholdsSelect<true>;
     teams: TeamsSelect<false> | TeamsSelect<true>;
     'serving-assignments': ServingAssignmentsSelect<false> | ServingAssignmentsSelect<true>;
@@ -493,6 +495,10 @@ export interface Person {
   birthDate?: string | null;
   memberSince?: string | null;
   baptismDate?: string | null;
+  /**
+   * Shown in the church app beside their name. People can also set or remove their own photo in the app.
+   */
+  photo?: (number | null) | PeoplePhoto;
   user?: (number | null) | User;
   /**
    * Only church owners and administrators can see these notes. They are never exported.
@@ -531,6 +537,35 @@ export interface Household {
   };
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "people-photos".
+ */
+export interface PeoplePhoto {
+  id: number;
+  community: number | Community;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  sizes?: {
+    avatar?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+  };
 }
 /**
  * Positions are the places to fill at each service, for example Vocals, Guitar or Sound. Team members are the people you can schedule.
@@ -1805,6 +1840,10 @@ export interface PayloadLockedDocument {
         value: number | Person;
       } | null)
     | ({
+        relationTo: 'people-photos';
+        value: number | PeoplePhoto;
+      } | null)
+    | ({
         relationTo: 'households';
         value: number | Household;
       } | null)
@@ -2162,11 +2201,44 @@ export interface PeopleSelect<T extends boolean = true> {
   birthDate?: T;
   memberSince?: T;
   baptismDate?: T;
+  photo?: T;
   user?: T;
   notes?: T;
   servingLinkVersion?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "people-photos_select".
+ */
+export interface PeoplePhotosSelect<T extends boolean = true> {
+  community?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+  sizes?:
+    | T
+    | {
+        avatar?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

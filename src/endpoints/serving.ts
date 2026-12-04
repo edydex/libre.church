@@ -8,7 +8,7 @@ import {
   cleanNote, formatServiceDay, formatServiceTime, parseServiceKey, refId, serviceOn,
   type AssignmentRecord, type BlockoutRecord, type EventRecord,
   assignmentsFor, ASSIGNMENT_STATUSES, candidateNotes, RECENT_DAYS, SCHEDULE_DAYS, servingServices, teamMemberIds, teamPositions, uniqueIds, usualTeams,
-  type AssignmentStatus, type DateTeamsRecord, type TeamRecord,
+  teamsOn, type AssignmentStatus, type DateTeamsRecord, type TeamRecord,
 } from '@/lib/serving'
 import { sendServingEmail, servingDeclineContent, servingEmailEnabled, servingRequestContent } from '@/lib/servingEmail'
 import { SERVING_SYSTEM_WRITE } from '@/lib/servingHooks'
@@ -17,7 +17,9 @@ import { parseServingLinkToken, servingLinkUrl } from '@/lib/servingLinks'
 import { transactionDatabase } from '@/lib/syncDatabase'
 import { findGroup, groupsLedBy, saveGroupWeek } from '@/lib/homeGroupStore'
 import { leaderIds, MEETING_STATUSES, upcomingMeetingDates, WEEKS_AHEAD, type MeetingStatus } from '@/lib/homeGroups'
-import { addDays, canonicalTimeZone, localDate } from '../../packages/calendar-core/index.js'
+import { addDays, canonicalTimeZone, eventOccurrences, localDate } from '../../packages/calendar-core/index.js'
+import { serviceOrder } from '@/lib/servicePlanOrder'
+import { personCard } from './me'
 
 const HOUR = 60 * 60 * 1000
 const MAX_BODY = 8 * 1024
@@ -218,7 +220,7 @@ async function volunteerSummary(req: PayloadRequest, church: Church, person: Per
     assignments: rows.map(row => {
       const event = eventById.get(refId(row.event) ?? 0)
       const service = event ? serviceOn(event, row.date) : null
-      return { id: row.id, date: row.date, startsAt: service?.startsAt ?? null, timeZone: service?.timeZone ?? (canonicalTimeZone(church.timeZone) || 'UTC'),
+      return { id: row.id, service: `${refId(row.event)}:${row.date}`, date: row.date, startsAt: service?.startsAt ?? null, timeZone: service?.timeZone ?? (canonicalTimeZone(church.timeZone) || 'UTC'),
         title: event?.title || '', location: event?.location || null, cancelled: !service,
         team: teamById.get(refId(row.team) ?? 0) || '', position: row.position, status: row.status, note: row.note || null }
     }),
@@ -306,6 +308,72 @@ export const servingEndpoints: Endpoint[] = [
     await req.payload.delete({ collection: 'serving-blockouts', overrideAccess: true, req, context: system,
       where: { and: [{ id: { equals: id } }, { person: { equals: person.id } }] } })
   }),
+
+  // The church app's page for one service date, for any signed-in member: when and where, each
+  // team's positions with who serves and how they answered, and the order of service from "Plan a
+  // service" with songs linked to the song library. Away reasons and contact details stay out.
+  { path: '/community/serving/service', method: 'post', handler: async req => {
+    try {
+      const communityId = await getConfiguredCommunityId(req.payload)
+      if (!communityId) throw new ServingError('Church settings are unavailable.', 503)
+      const access = await communityRequestAccess(req.payload, req.headers, communityId)
+      if (!access.user) throw new ServingError('Sign in to see the plan for this service.', 401)
+      if (!access.authenticated) throw new ServingError('Your account is not part of this church yet.', 403)
+      const body = await readBody(req)
+      const key = parseServiceKey(body.service)
+      const event = key ? (await findAll<EventRecord & { description?: string | null }>(req, 'events', { and: [{ id: { equals: key.eventId } }, { community: { equals: communityId } }] }))[0] : null
+      const occurrence = event && key ? (eventOccurrences(event, key.date, key.date, { includeCancelled: true }) as Array<Record<string, any>>).find(item => item.date === key.date) : null
+      if (!event || !key || !occurrence) throw new ServingError('This service is not on the calendar.', 404)
+      const [plans, rows, teams, me] = await Promise.all([
+        findAll<DateTeamsRecord>(req, 'serving-date-teams', { and: [{ event: { equals: event.id } }, { date: { equals: key.date } }] }),
+        findAll<AssignmentRecord>(req, 'serving-assignments', { and: [{ event: { equals: event.id } }, { date: { equals: key.date } }] }, ['id']),
+        findAll<TeamRecord & { leaders?: unknown[] }>(req, 'teams', { community: { equals: communityId } }),
+        findAll<Person>(req, 'people', { and: [{ community: { equals: communityId } }, { user: { equals: access.user.id } }] }),
+      ])
+      const serving = teamsOn(event, key.date, plans).teams
+      const teamIds = [...new Set([...serving, ...rows.map(row => refId(row.team) ?? 0)])].filter(Boolean)
+      const personIds = [...new Set(rows.map(row => refId(row.person)).filter(Boolean))] as number[]
+      const people = personIds.length ? await findAll<Person & { photo?: unknown }>(req, 'people', { id: { in: personIds } }) : []
+      const personById = new Map(people.map(person => [person.id, person]))
+      const myId = me[0]?.id ?? null
+      const ledTeams = access.manager ? null : await ledTeamIds(req, access.user.id, communityId)
+      // The order of service, when "Plan a service" has a plan for this date.
+      const start = `${key.date}T00:00:00.000Z`, end = `${addDays(key.date, 1)}T00:00:00.000Z`
+      const documents = await req.payload.find({ collection: 'service-documents', depth: 0, limit: 5, overrideAccess: true, req, sort: '-updatedAt',
+        where: { and: [{ community: { equals: communityId } }, { purpose: { equals: 'service' } }, { status: { not_equals: 'archived' } },
+          { serviceDate: { greater_than_equal: start } }, { serviceDate: { less_than: end } }] } })
+      const lines = documents.docs.length ? serviceOrder((documents.docs[0] as unknown as Record<string, unknown>).documentSource) : null
+      const slugs = [...new Set((lines || []).map(line => line.songSlug).filter(Boolean))] as string[]
+      const songs = slugs.length ? (await req.payload.find({ collection: 'songs', depth: 0, limit: 100, overrideAccess: true, req,
+        where: { and: [{ community: { equals: communityId } }, { slug: { in: slugs } }, { status: { not_equals: 'archived' } }] } })).docs as Array<Record<string, any>> : []
+      const songBySlug = new Map(songs.map(song => [String(song.slug), song]))
+      return json(req, {
+        key: `${event.id}:${key.date}`, eventId: event.id, date: key.date, startsAt: occurrence.startsAt, endsAt: occurrence.endsAt ?? null,
+        timeZone: canonicalTimeZone(event.timeZone) || 'UTC', title: occurrence.title || event.title, location: occurrence.location || event.location || null,
+        cancelled: Boolean(occurrence.cancelled), note: occurrence.note || null,
+        mine: rows.filter(row => myId && refId(row.person) === myId).map(row => ({ id: row.id, team: refId(row.team), position: row.position, status: row.status })),
+        schedules: access.manager || (ledTeams?.some(id => teamIds.includes(id)) ?? false),
+        teams: teamIds.map(id => teams.find(team => team.id === id)).filter((team): team is TeamRecord => Boolean(team)).map(team => {
+          const teamRows = rows.filter(row => refId(row.team) === team.id)
+          const positions = teamPositions(team)
+          const known = new Set(positions.map(position => position.id))
+          return {
+            id: team.id, name: team.name, serving: serving.includes(team.id), mine: teamRows.some(row => myId && refId(row.person) === myId),
+            positions: [...positions, ...[...new Set(teamRows.filter(row => !known.has(row.positionId)).map(row => row.position))].map(name => ({ id: `gone:${name}`, name, needed: 0 }))]
+              .map(position => ({ name: position.name, needed: position.needed,
+                people: teamRows.filter(row => row.positionId === position.id || (position.id.startsWith('gone:') && !known.has(row.positionId) && row.position === position.name))
+                  .map(row => ({ ...personCard(personById.get(refId(row.person) ?? 0)), status: row.status, asked: Boolean(row.requestedAt), me: Boolean(myId && refId(row.person) === myId) })) })),
+          }
+        }).sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)),
+        order: lines && lines.map(line => {
+          const song = line.songSlug ? songBySlug.get(line.songSlug) : null
+          const open = song && song.songbookVisibility !== 'private'
+          return { kind: line.kind, title: song?.title ? [song.title, song.russianTitle && song.russianTitle !== song.title ? song.russianTitle : ''].filter(Boolean).join(' / ') : line.title,
+            songId: open ? String(song.id) : null, key: song?.key || null }
+        }),
+      })
+    } catch (error) { return failure(req, error, 'Serving service page failed') }
+  } },
 
   // The church app's "Teams you lead": the overview, and each change a leader makes there. Changes go
   // through the same collection rules and checks as the Serving screen, acting as the signed-in person.

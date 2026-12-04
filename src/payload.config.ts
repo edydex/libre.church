@@ -43,6 +43,8 @@ import { ServingBlockouts } from '@/collections/ServingBlockouts'
 import { ServingDateTeams } from '@/collections/ServingDateTeams'
 import { servingEndpoints } from '@/endpoints/serving'
 import { People } from '@/collections/People'
+import { PeoplePhotos } from '@/collections/PeoplePhotos'
+import { meEndpoints } from '@/endpoints/me'
 import { Events } from '@/collections/Events'
 import { EventFiles } from '@/collections/EventFiles'
 import { eventFileEndpoints } from '@/endpoints/eventFiles'
@@ -227,6 +229,7 @@ export default buildConfig({
     Communities,
     Memberships,
     People,
+    PeoplePhotos,
     Households,
     Teams,
     ServingAssignments,
@@ -292,6 +295,7 @@ export default buildConfig({
     ...calendarEndpoints,
     ...eventRegistrationEndpoints,
     ...servingEndpoints,
+    ...meEndpoints,
     ...homeGroupEndpoints,
     ...zeffyEndpoints,
     ...peopleAccessEndpoints,
