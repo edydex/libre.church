@@ -8,7 +8,7 @@ import {
   addressLines, ageOn, birthdayMonth, buildDirectory, formatDateOnly, HOUSEHOLD_ROLE_LABELS, PERSON_STATUS_LABELS, PERSON_STATUSES,
   peopleCsv, personSearchText, type DirectoryPerson, type HouseholdRecord, type PersonRecord, type PersonStatus,
 } from '../lib/peopleProfiles'
-import PersonAccessCell, { ROLE_LABELS } from './PersonAccess'
+import PersonAccessCell, { AccessHelp, ROLE_LABELS } from './PersonAccess'
 import HomeGroupsPanel, { type HomeGroupsData } from './HomeGroupsPanel'
 import { useWorkspaceText } from './useWorkspaceText'
 
@@ -124,7 +124,7 @@ export default function PeopleDirectory({ people, households, access: initialAcc
 
     {tab === 'people' && <>
       {shownPeople.length > 0 && <div className="heritage-people__table"><table><thead><tr>
-        <th>{t('Name')}</th><th>{t('Status')}</th><th>{t('Household')}</th><th>{t('Contact')}</th><th>{t('Birthday')}</th><th>{t('Access')}</th>
+        <th>{t('Name')}</th><th>{t('Status')}</th><th>{t('Household')}</th><th>{t('Contact')}</th><th>{t('Birthday')}</th><th><span className="heritage-help__heading">{t('Access')}<AccessHelp /></span></th>
       </tr></thead><tbody>{shownPeople.map(person => <tr key={person.id}>
         <td><Link href={`/admin/collections/people/${person.id}`}><strong>{person.fullName}</strong></Link>
           {person.preferredName && <small>{[person.firstName, person.lastName].filter(Boolean).join(' ')}</small>}</td>
@@ -141,7 +141,7 @@ export default function PeopleDirectory({ people, households, access: initialAcc
       </tr>)}</tbody></table></div>}
       {!directory.people.length && <p>{canEdit ? t('No one is in the directory yet. Add a person or a household to start.') : t('No one is in the directory yet.')}</p>}
       {directory.people.length > 0 && !shownPeople.length && <p>{t('No people match your search.')}</p>}
-      <p className="heritage-access__legend">{t('Access: Administrators manage everything, including access. Leaders plan services and manage songs, events, serving and home groups. Basic means they sign in to the Heritage app. Invite people from their row; they choose their own password.')}</p>
+      <p className="heritage-access__legend">{t('Invite people from their row; they choose their own password.')}</p>
       {canManageAccess && unmatched.length > 0 && <div className="heritage-access__unmatched">
         <h2>{t('Invitations for people not in the directory')}</h2>
         <ul>{unmatched.map(invitation => <li key={invitation.id}>{invitation.email} · {t('Invited as {role}', { role: t(ROLE_LABELS[invitation.role]) })}
