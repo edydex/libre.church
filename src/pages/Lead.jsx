@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { useCached, useOnReturn } from '../lib/cache.js'
 import { formatDay, formatShortDay, formatTime } from '../lib/format.js'
@@ -64,7 +65,8 @@ export function LeadMessage({ lead }) {
 /** One service date at a time, like a planning app: ‹ › (or a swipe) steps between dates; tapping the date jumps to any of them. */
 export function LeadSchedule({ lead }) {
   const { data } = lead
-  const [key, setKey] = useState(null)
+  // Opened from a date's page with "Schedule this date": start on that date.
+  const [key, setKey] = useState(() => { try { const wanted = localStorage.getItem('libre-church:lead-date'); localStorage.removeItem('libre-church:lead-date'); return wanted } catch { return null } })
   const touch = useRef(null)
   const services = data.services
   if (!services.length) return <p className="card muted">Your teams are not serving in the next eight weeks.</p>
@@ -95,6 +97,7 @@ export function LeadSchedule({ lead }) {
     </div>
     <LeadMessage lead={lead} />
     <div onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
+      <Link className="link-button lead__plan" to={`/serving/${encodeURIComponent(service.key)}`}>Order of service and all teams ›</Link>
       <ServiceDetails key={service.key} service={service} lead={lead} />
     </div>
   </div>
