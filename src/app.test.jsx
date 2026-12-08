@@ -29,3 +29,15 @@ describe('loading months ahead', () => {
     expect(neighbourMonths('community/calendar/events/5')).toEqual([])
   })
 })
+
+describe('invitations', async () => {
+  const { inviteMessage } = await import('./components/InviteForm.jsx')
+  const person = { id: 7, name: 'Nina New' }
+  it('say what the church did, and which team they are on', () => {
+    expect(inviteMessage({ outcome: 'invited', person, team: { id: 1, name: 'Media' } })).toBe('Invitation sent to Nina New. They’re on Media now.')
+    expect(inviteMessage({ outcome: 'invited', person, team: null })).toBe('Invitation sent to Nina New.')
+    expect(inviteMessage({ outcome: 'resent', person })).toBe('Invitation sent to Nina New again.')
+    expect(inviteMessage({ outcome: 'member', person, team: { id: 1, name: 'Media' } })).toBe('Nina New already uses the app. They’re on Media.')
+    expect(inviteMessage({ outcome: 'waiting', person, team: null })).toBe('Nina New already has an invitation waiting.')
+  })
+})
