@@ -131,7 +131,8 @@ export const prepareHeritageServiceDocument: CollectionBeforeValidateHook = ({
   // Readiness is an approval of exact bytes. Content changes always return to
   // Planning; a manager can mark that unchanged revision Ready in a second,
   // explicit action. Payload versions retain the earlier ready revision.
-  if (contentChanged && status === 'ready') status = 'planning'
+  // (A service following its preacher's sermon keeps Ready when only that section is rebuilt.)
+  if (contentChanged && status === 'ready' && (context as UnknownRecord | undefined)?.keepReadyStatus !== true) status = 'planning'
 
   const oldVersion = Number(original?.syncVersion || 0)
   const statusChanged = status !== priorStatus

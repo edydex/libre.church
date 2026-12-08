@@ -135,6 +135,9 @@ export const Sermons: CollectionConfig = {
   fields: [
     ...communityContentFields,
     { name: 'speaker', label: 'Speaker', type: 'text', required: true },
+    // The preacher in the church directory. Someone with "Own sermons" prepares only their own sermons.
+    { name: 'preacher', label: 'Preacher', type: 'relationship', relationTo: 'people', index: true,
+      admin: { description: 'Set from Prepare a sermon. With “Own sermons” access, this person prepares the sermon’s slides.' } },
     { name: 'preachedAt', label: 'Date preached', type: 'date', required: true },
     { name: 'scripture', label: 'Bible passages', type: 'text', hasMany: true, admin: { description: 'For example: John 3:16-21.' } },
     { name: 'transcript', label: 'Transcript', type: 'textarea' },

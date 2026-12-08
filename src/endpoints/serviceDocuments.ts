@@ -13,6 +13,7 @@ import {
 import serviceCore from '../../packages/service-core/node.js'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { grants, permissionsOf, type Permission } from '@/lib/churchPermissions'
+import { scheduleLinkedSermonRefresh } from '@/lib/linkedSermons'
 import { workspaceLanguage } from '@/lib/workspaceLanguage'
 import {
   serializeSongForSync,
@@ -192,10 +193,30 @@ export async function managerContext(
   }
 }
 
-/** Whole services need "Service slides"; a sermon's slides need "Sermons". */
-export function documentAccess(context: { permissions: Set<Permission> }, document: { purpose?: unknown } | null | undefined) {
+/** This account's entry in the church directory: who they are as a preacher. */
+export async function personIdOf(req: PayloadRequest, userId: unknown, communityId: unknown) {
+  const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
+    where: { and: [{ user: { equals: userId as number } }, { community: { equals: communityId as number } }] } })).docs[0]
+  return person ? Number(person.id) : null
+}
+
+/** Is this account the preacher of this sermon (a sermons row, or its id)? */
+export async function preachesSermon(req: PayloadRequest, context: { userId: unknown; communityId: unknown }, sermon: unknown) {
+  const id = sermon && typeof sermon === 'object' ? (sermon as { id?: unknown }).id : sermon
+  if (!id) return false
+  const record = sermon && typeof sermon === 'object' && 'preacher' in (sermon as object) ? sermon as Record<string, unknown>
+    : await req.payload.findByID({ collection: 'sermons', id: id as number, depth: 0, overrideAccess: true, req, disableErrors: true }) as Record<string, unknown> | null
+  const preacher = record?.preacher && typeof record.preacher === 'object' ? (record.preacher as { id?: unknown }).id : record?.preacher
+  if (!preacher) return false
+  return Number(preacher) === await personIdOf(req, context.userId, context.communityId)
+}
+
+/** Whole services need "Service slides"; a sermon's slides need "Sermons", or "Own sermons" for its preacher. */
+export async function documentAccess(req: PayloadRequest, context: { permissions: Set<Permission>; userId: unknown; communityId: unknown },
+  document: { purpose?: unknown; sermon?: unknown } | null | undefined) {
   const sermon = document?.purpose === 'sermon'
   if (sermon ? context.permissions.has('sermons') : context.permissions.has('services')) return
+  if (sermon && context.permissions.has('own-sermons') && await preachesSermon(req, context, document?.sermon)) return
   throw new ServiceDocumentEditorError('MANAGER_REQUIRED', sermon ? 'Your access does not include this sermon.' : 'Your access does not include planning services.', 403)
 }
 
@@ -408,7 +429,7 @@ const read: Endpoint = {
       if (!document) {
         throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
       }
-      documentAccess(context, document)
+      await documentAccess(req, context, document)
       return json(req, {
         schemaVersion: 1,
         serviceDocument: serviceDocumentResponse(document),
@@ -428,7 +449,8 @@ const update: Endpoint = {
       const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
       // What is being saved decides the checkbox; its purpose never changes, and a new document is a whole service.
-      documentAccess(context, await findServiceDocument(req, communityId, syncId))
+      const stored = await findServiceDocument(req, communityId, syncId)
+      await documentAccess(req, context, stored)
       const input = await boundedJson(req)
       const mutation = managerWrite(input, syncId)
       const actor = req.user || (await req.payload.auth({ headers: req.headers })).user
@@ -440,6 +462,10 @@ const update: Endpoint = {
         mutation.idempotencyKey,
         { editorSave: { saveKind: (input.saveKind || 'manual') as 'automatic' | 'manual' | 'restore', savedBy } },
       )
+      // A preacher's slides: services that follow this sermon catch up (now for Save, once they pause otherwise).
+      if (stored?.purpose === 'sermon' && syncId.startsWith('slides-')) {
+        scheduleLinkedSermonRefresh(req.payload, Number(communityId), syncId.slice('slides-'.length), input.saveKind === 'manual' || !input.saveKind)
+      }
       return json(req, {
         schemaVersion: 1,
         serviceDocument: serviceDocumentResponse(result.document),
@@ -646,7 +672,7 @@ const readAsset: Endpoint = {
       if (!stored) {
         throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
       }
-      documentAccess(context, stored)
+      await documentAccess(req, context, stored)
       let document
       try {
         document = serviceCore.parseHeritageServiceDocumentSource(

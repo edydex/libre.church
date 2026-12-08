@@ -1,5 +1,5 @@
 import type { Endpoint, Where } from 'payload'
-import { managerContext, editorError, json, responseHeaders } from './serviceDocuments'
+import { documentAccess, managerContext, editorError, json, responseHeaders } from './serviceDocuments'
 import { findServiceDocument, serviceDocumentResponse } from './syncShow'
 import { SyncShowProtocolError } from '../lib/syncShowProtocol'
 import serviceCore from '../../packages/service-core/node.js'
@@ -7,10 +7,12 @@ import { readServiceDocumentAsset, serviceDocumentAssetId, ServiceDocumentAssetE
 import { groupServiceHistory, type ServiceHistoryEntry } from '../lib/serviceVersionHistory'
 
 async function context(req: Parameters<NonNullable<Endpoint['handler']>>[0]) {
-  const { communityId } = await managerContext(req)
+  const access = await managerContext(req)
+  const { communityId } = access
   const syncId = String(req.routeParams?.syncId || '')
   const document = await findServiceDocument(req, communityId, syncId)
   if (!document) throw new SyncShowProtocolError('SERVICE_NOT_FOUND', 'Service not found.', 404)
+  await documentAccess(req, access, document)
   const scope: Where[] = [{ community: { equals: communityId } }, { serviceDocument: { equals: Number(document.id) } }]
   return { communityId, document, scope }
 }

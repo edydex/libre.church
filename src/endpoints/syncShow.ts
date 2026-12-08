@@ -1422,7 +1422,8 @@ export async function mutateServiceDocument(
   communityId: number,
   write: ServiceDocumentWrite,
   idempotencyKey: string,
-  options: { sermonPresentationId?: number; editorSave?: EditorSaveEvent } = {},
+  // keepReady: a service that follows its preacher's sermon keeps its Ready approval when only that section changes.
+  options: { sermonPresentationId?: number; editorSave?: EditorSaveEvent; keepReady?: boolean } = {},
 ) {
   const adapter = req.payload.db as unknown as SermonTransactionAdapter
   const transactionId = await adapter.beginTransaction()
@@ -1540,7 +1541,7 @@ export async function mutateServiceDocument(
       id: Number(current.id),
       overrideAccess: true,
       showHiddenFields: true,
-      context: { serviceDocumentChangedAt: new Date().toISOString() },
+      context: { serviceDocumentChangedAt: new Date().toISOString(), ...(options.keepReady ? { keepReadyStatus: true } : {}) },
       req,
       data: {
         status: write.status,

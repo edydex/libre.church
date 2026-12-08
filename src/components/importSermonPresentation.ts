@@ -3,8 +3,11 @@ import { isSermonGroup } from './plannerSermonSections'
 import { insertionPoint } from './plannerTemplates'
 
 /** Copy an exact saved deck into a service. Media and resources remain pinned
- * by hash; new placement identities prevent collisions when adding it twice. */
-export function importSermonPresentation(target: any, source: any, sermon: any, selectedId: string | null, uuid = () => globalThis.crypto.randomUUID()) {
+ * by hash; new placement identities prevent collisions when adding it twice.
+ * `origin` marks a section that follows the preacher's sermon (see lib/linkedSermons);
+ * `place` puts the section exactly where an earlier copy was. */
+export function importSermonPresentation(target: any, source: any, sermon: any, selectedId: string | null, uuid = () => globalThis.crypto.randomUUID(),
+  { origin = null, place: at = null }: { origin?: Record<string, string> | null; place?: { parentId: string | null; index: number } | null } = {}) {
   const project = JSON.parse(JSON.stringify(core.normalizeServiceProject(target)))
   const deck = core.normalizeServiceProject(source)
   if (!deck.rootItemIds.length) throw new Error('This sermon has no saved slides yet. Open Prepare a sermon and add slides first.')
@@ -27,14 +30,14 @@ export function importSermonPresentation(target: any, source: any, sermon: any, 
     project.items[item.id] = item
   }
   // Add the group before normalizing so the copied items are never orphaned.
-  const id = fresh(), place = insertionPoint(project, selectedId, false, true)
+  const id = fresh(), place = at || insertionPoint(project, selectedId, false, true)
   const sourceGroup = deck.rootItemIds.length === 1 && isSermonGroup(deck, deck.items[deck.rootItemIds[0]])
     ? project.items[ids.get(deck.rootItemIds[0])!] : null
   project.items[id] = { ...(sourceGroup || {}), id, kind: 'group', groupKind: 'sermon', title: sermon.titles[sermon.defaultLanguage], childIds: sourceGroup ? sourceGroup.childIds : deck.rootItemIds.map((id: string) => ids.get(id)), operatorNotes: sourceGroup?.operatorNotes || '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
   if (sourceGroup) delete project.items[sourceGroup.id]
   const siblings = place.parentId ? project.items[place.parentId].childIds : project.rootItemIds
   siblings.splice(place.index, 0, id)
-  const pinned = core.addSermonResource(project, sermon)
+  const pinned = (core.addSermonResource as (project: unknown, sermon: unknown, origin?: unknown) => { project: any; resourceId: string })(project, sermon, origin)
   const next = JSON.parse(JSON.stringify(pinned.project))
   next.items[id].sermonResourceId = pinned.resourceId
   return { project: core.normalizeServiceProject(next), selectedId: id }

@@ -14,6 +14,7 @@ import * as servingTeamsOnEvents from './20261206_120000_serving_teams_on_events
 import * as songMembersVisibility from './20261207_120000_song_members_visibility';
 import * as peoplePhotos from './20261208_120000_people_photos';
 import * as churchPermissions from './20261209_120000_church_permissions';
+import * as sermonPreachers from './20261210_120000_sermon_preachers';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -185,4 +186,5 @@ export const migrations = [
   { name: '20261207_120000_song_members_visibility', up: songMembersVisibility.up, down: songMembersVisibility.down },
   { name: '20261208_120000_people_photos', up: peoplePhotos.up, down: peoplePhotos.down },
   { name: '20261209_120000_church_permissions', up: churchPermissions.up, down: churchPermissions.down },
+  { name: '20261210_120000_sermon_preachers', up: sermonPreachers.up, down: sermonPreachers.down },
 ];
