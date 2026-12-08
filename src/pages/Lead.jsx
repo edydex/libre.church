@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { useCached, useOnReturn } from '../lib/cache.js'
+import { useOptimistic } from '../lib/optimistic.js'
 import { initialsOf } from '../lib/profile.js'
 import Avatar from '../components/Avatar.jsx'
 import InviteForm, { inviteMessage } from '../components/InviteForm.jsx'
@@ -20,6 +21,34 @@ async function shareLink(name, url) {
   try { await navigator.clipboard.writeText(url); return `Link for ${name} copied. Paste it into a text message.` } catch { return url }
 }
 
+let saving = 0
+const FAILED = { assign: 'Couldn’t schedule them', remove: 'Couldn’t remove them', answer: 'Couldn’t change the answer',
+  'date-teams': 'Couldn’t change the teams for this date', members: 'Couldn’t change the team' }
+
+/** A leader's change, as it will look once the church has it, so it can show at once. */
+export function applyLead(data, body) {
+  const services = data.services.map(service => {
+    switch (body.action) {
+      case 'assign': {
+        if (service.key !== body.service) return service
+        const position = data.teams.find(team => team.id === body.teamId)?.positions.find(item => item.id === body.positionId)
+        return { ...service, assignments: [...service.assignments, { id: `saving-${++saving}`, team: body.teamId, positionId: body.positionId,
+          position: position?.name || '', person: body.personId, status: 'pending', asked: false, saving: true }] }
+      }
+      case 'remove': return { ...service, assignments: service.assignments.filter(row => row.id !== body.assignmentId) }
+      case 'answer': return { ...service, assignments: service.assignments.map(row => (row.id === body.assignmentId ? { ...row, status: body.status } : row)) }
+      case 'date-teams': {
+        if (service.key !== body.service) return service
+        const usual = body.teams.length === service.usual.length && body.teams.every(id => service.usual.includes(id))
+        return { ...service, teams: body.teams, changed: !usual, mayReset: !usual }
+      }
+      default: return service
+    }
+  })
+  const teams = body.action === 'members' ? data.teams.map(team => (team.id === body.teamId ? { ...team, members: body.members } : team)) : data.teams
+  return { ...data, services, teams }
+}
+
 /**
  * The schedule a team leader (or a church leader, who schedules every team) works on: the next
  * eight weeks of their teams' service dates, and the changes they can make. `enabled` is false
@@ -29,6 +58,7 @@ export function useLead(enabled) {
   const saved = useCached(enabled ? LEAD_PATH : null, () => churchApi(LEAD_PATH, { method: 'POST', body: {} }))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
+  const optimistic = useOptimistic(saved)
   useOnReturn(() => { if (enabled) void saved.reload() })
   const run = async (work, done) => {
     setBusy(true); setMessage(null)
@@ -41,7 +71,13 @@ export function useLead(enabled) {
     teamName: new Map([...(data?.teams || []), ...(data?.otherTeams || [])].map(team => [team.id, team.name])),
     mine: new Set((data?.teams || []).map(team => team.id)),
     nameOf(id) { return this.names.get(id) || 'Someone no longer in the directory' },
-    act: (body, done) => run(async () => { saved.keep(await churchApi(LEAD_PATH, { method: 'POST', body })) }, done),
+    // Scheduling changes show at once; one the church refuses is undone, with a message at the top.
+    act: async (body, done) => {
+      setMessage(null)
+      const outcome = await optimistic(data => applyLead(data, body), () => churchApi(LEAD_PATH, { method: 'POST', body }), { failed: FAILED[body.action] })
+      if (outcome.ok && done) setMessage({ kind: 'ok', text: done })
+      return outcome
+    },
     reload: () => saved.reload(),
     send: service => run(async () => {
       const result = await churchApi('community/serving/send', { method: 'POST', body: { service: service.key } })
@@ -111,7 +147,9 @@ const ANSWERS = [['accepted', 'Accepted'], ['pending', 'Waiting'], ['declined', 
 /** Someone scheduled: their picture or initials, name and answer; tap for answer, link and remove. */
 function PersonRow({ name, row, lead, service, onRemove }) {
   const [open, setOpen] = useState(false)
-  const { busy, act, link } = lead
+  const { act, link } = lead
+  // A row the church has not saved yet has nothing to change for a moment.
+  const busy = lead.busy || Boolean(row.saving)
   return <div className={`team__entry${open ? ' team__entry--open' : ''}`}>
     <button type="button" className="team__person team__person--button" aria-expanded={open} onClick={() => setOpen(!open)}>
       <Avatar name={name} initials={initialsOf(name)} size={36} />
@@ -164,7 +202,7 @@ function ServiceDetails({ service, lead }) {
       {picking === null && <span className="team__buttons">
         <button type="button" className="link-button" disabled={busy} onClick={() => setPicking(service.teams)}>Change teams</button>
         {service.mayReset && <button type="button" className="link-button" disabled={busy}
-          onClick={() => void act({ action: 'date-teams', service: service.key, teams: service.usual }, 'Back to the usual teams.')}>Back to usual</button>}
+          onClick={() => void act({ action: 'date-teams', service: service.key, teams: service.usual })}>Back to usual</button>}
       </span>}
     </div>
     {picking !== null && <fieldset className="card lead__picker">
@@ -177,7 +215,7 @@ function ServiceDetails({ service, lead }) {
       {others.length > 0 && <p className="muted">Other teams stay as they are: {others.join(', ')}</p>}
       <span className="serving__actions">
         <button type="button" className="button button--primary" disabled={busy}
-          onClick={() => void act({ action: 'date-teams', service: service.key, teams: [...service.teams.filter(id => !mine.has(id)), ...picking] }, 'Teams for this date saved.').then(() => setPicking(null))}>Save</button>
+          onClick={() => { setPicking(null); void act({ action: 'date-teams', service: service.key, teams: [...service.teams.filter(id => !mine.has(id)), ...picking] }) }}>Save</button>
         <button type="button" className="button" disabled={busy} onClick={() => setPicking(null)}>Cancel</button>
       </span>
     </fieldset>}
