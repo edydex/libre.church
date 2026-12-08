@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Avatar from '../components/Avatar.jsx'
+import InviteForm, { inviteMessage } from '../components/InviteForm.jsx'
 import { churchApi, churchUpload, leaveChurch, signOut } from '../lib/church.js'
 import { squarePhoto } from '../lib/photo.js'
 import { chooseTheme, readTheme, THEMES } from '../lib/theme.js'
@@ -17,6 +18,8 @@ export default function MePage() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
   const [theme, setTheme] = useState(readTheme)
+  const [inviting, setInviting] = useState(false)
+  const [invited, setInvited] = useState(null)
   const pickTheme = value => { chooseTheme(value); setTheme(value) }
   const out = async () => { await signOut(); refresh() }
   const change = async () => {
@@ -50,6 +53,16 @@ export default function MePage() {
       <p className="muted me__hint">Your photo shows beside your name for your church’s teams. Church administrators can change or remove it too.</p>
       <button type="button" className="button" onClick={() => void out()}>Sign out</button>
     </div> : <SignIn />}
+    {session && profile?.invite === 'church' && <div className="card stack">
+      {inviting
+        ? <InviteForm onCancel={() => setInviting(false)} onDone={result => { setInviting(false); setInvited(inviteMessage(result)) }} />
+        : <>
+          <div><h2>Invite someone</h2><p className="muted me__hint">Invite people to {church?.name} by email. They can see their serving, the calendar and songs here.</p></div>
+          <button type="button" className="button" onClick={() => { setInviting(true); setInvited(null) }}>Invite someone</button>
+        </>}
+      {invited && <p className="muted" role="status">{invited}</p>}
+    </div>}
+    {session && profile?.invite === 'team' && <p className="muted me__hint">To invite someone onto a team you lead, open Serving → Members.</p>}
     <div className="card stack">
       <h2>Settings</h2>
       <div className="setting">
@@ -64,6 +77,8 @@ export default function MePage() {
     <div className="card stack">
       <div><h2>{church?.name}</h2><p className="muted">{church ? new URL(church.origin).host : ''}</p></div>
       <a className="button" href={church?.origin} target="_blank" rel="noopener noreferrer">Church website ↗</a>
+      {session && profile?.workspaceUrl && <a className="button" href={profile.workspaceUrl} target="_blank" rel="noopener noreferrer">Church workspace ↗</a>}
+      {session && profile?.workspaceUrl && <p className="muted me__hint">Plan services and edit songs, events and people in the workspace.</p>}
       <button type="button" className="button" onClick={() => void change()}>Use a different church</button>
     </div>
     <p className="muted">libre.church is free software. Your church runs its own server; this app only talks to it.</p>
