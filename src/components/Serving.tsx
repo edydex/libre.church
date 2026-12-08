@@ -1,6 +1,7 @@
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps, CollectionSlug, PayloadRequest, SelectType, Where } from 'payload'
 import { redirect } from 'next/navigation'
+import { workspaceDoor } from '@/lib/workspaceNavigation'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import {
   assignmentsFor, parseServiceKey, refId, SCHEDULE_DAYS, RECENT_DAYS, servingServices, teamMemberIds, teamPositions,
@@ -26,7 +27,8 @@ async function readAll<T>(req: PayloadRequest, collection: CollectionSlug, where
 export default async function Serving(props: AdminViewServerProps) {
   const { initPageResult } = props
   const { req } = initPageResult
-  if (!req.user) redirect('/admin/login?redirect=%2Fadmin%2Fserving')
+  const door = workspaceDoor(initPageResult, '/admin/serving')
+  if (door || !req.user) redirect(door || '/admin/login')
   const systemAdmin = req.user.systemRole === 'system-admin'
   const community = await getConfiguredCommunityId(req.payload)
   const role = community ? (await req.payload.find({ collection: 'memberships', req, overrideAccess: true, depth: 0, limit: 1,

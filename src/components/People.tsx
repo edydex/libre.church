@@ -1,6 +1,7 @@
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps, CollectionSlug, PayloadRequest, SelectType } from 'payload'
 import { redirect } from 'next/navigation'
+import { workspaceDoor } from '@/lib/workspaceNavigation'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { peopleAccess } from '@/lib/peopleAccess'
 import type { HouseholdRecord, PersonRecord } from '@/lib/peopleProfiles'
@@ -47,7 +48,8 @@ async function churchAccess(req: PayloadRequest, community: number, people: Pers
 export default async function People(props: AdminViewServerProps) {
   const { initPageResult } = props
   const { req } = initPageResult
-  if (!req.user) redirect('/admin/login?redirect=%2Fadmin%2Fpeople')
+  const door = workspaceDoor(initPageResult, '/admin/people')
+  if (door || !req.user) redirect(door || '/admin/login')
   const systemAdmin = req.user.systemRole === 'system-admin'
   const community = await getConfiguredCommunityId(req.payload)
   const role = community ? (await req.payload.find({ collection: 'memberships', req, overrideAccess: true, depth: 0, limit: 1,

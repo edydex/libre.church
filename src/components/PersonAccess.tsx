@@ -9,7 +9,7 @@ const CHOICES: AssignableRole[] = ['member', 'leader', 'admin']
 const ROLE_MEANS: Record<AssignableRole, string> = {
   admin: 'Administrators manage everything, including everyone’s access.',
   leader: 'Leaders plan services and manage songs, events, serving and home groups.',
-  member: 'Basic means they can sign in to the Heritage app and libre.church, without managing anything.',
+  member: 'Basic members use libre.church for their serving, the calendar and songs (and the Heritage app), but not this workspace.',
 }
 
 /** The ⓘ beside the Access column: what each level allows. */
@@ -19,7 +19,7 @@ export function AccessHelp() {
     ['Owner', 'Runs the church here, like an administrator. Ownership is not changed from this list.'],
     ['Administrator', 'Administrators manage everything, including everyone’s access.'],
     ['Leader', 'Leaders plan services and manage songs, events, serving and home groups.'],
-    ['Basic', 'Basic means they can sign in to the Heritage app and libre.church, without managing anything.'],
+    ['Basic', 'Basic members use libre.church for their serving, the calendar and songs (and the Heritage app), but not this workspace.'],
     ['Server administrator', 'Shown under a name: runs this server itself, so can do everything on it.'],
   ]
   // A popover sits above the page, so the table's frame cannot clip it; Escape or a tap outside closes it.
@@ -27,7 +27,7 @@ export function AccessHelp() {
     <button type="button" className="heritage-help__button" popoverTarget="heritage-access-help" aria-label={t('What the access levels mean')} title={t('What the access levels mean')}>i</button>
     <div id="heritage-access-help" popover="auto" className="heritage-help__panel" role="dialog" aria-label={t('What the access levels mean')}>
       <dl>{rows.map(([level, means]) => <div key={level}><dt>{t(level)}</dt><dd>{t(means)}</dd></div>)}</dl>
-      <p>{t('Team leaders are chosen per team in Serving → Teams; they need no extra access here.')}</p>
+      <p>{t('Team leaders are chosen per team in Serving → Teams. They schedule and invite people for their team in libre.church and need no extra access here.')}</p>
       <button type="button" className="heritage-help__close" popoverTarget="heritage-access-help" popoverTargetAction="hide">{t('Close')}</button>
     </div>
   </>

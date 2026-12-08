@@ -59,11 +59,12 @@ import { default as default_c70bb9ef8b577a7a4a1364b61dab1f81 } from '@/component
 import { default as default_11a11c277f6e59acc2a19ea09ad8fdad } from '@/components/EventFilesPanel'
 import { default as default_c03da918e88e4a667a6b0a5791aa38fd } from '@/components/ReminderField'
 import { default as default_11da70e19fc4e82f9e441f9ef3707d09 } from '@/components/EventsCalendar'
-import { default as default_a202ad21aea188adfad41087711ba85c } from '@/components/AdminNav'
+import { default as default_e0b39719a049a245267fb0dcb2387674 } from '@/components/AdminNavServer'
 import { default as default_fa4a20611f8e562519785c8b58bf013b } from '@/components/WorkspaceSignInGuide'
 import { WorkspaceLocalizationProvider as WorkspaceLocalizationProvider_81c48168acfc5d9e94dce9766029d3eb } from '@/components/WorkspaceLocalization'
 import { default as default_e0b48401a02b5ae04fb61f404a26aaaf } from '@/components/WorkspaceActivityProvider'
 import { default as default_628fe6ba015feadf63f9f21be796721b } from '@/components/People'
+import { default as default_a22daffdc8d96210f84ef5d8145a6894 } from '@/components/WorkspaceUnauthorized'
 import { default as default_87008e549ebe4179e05b74889afad30c } from '@/components/Serving'
 import { default as default_da4b43bb0c416255d26b791177244c87 } from '@/components/ChurchSettings'
 import { default as default_d2e5e8cdcf265e3c61c4d683161d9698 } from '@/components/AdminDashboard'
@@ -137,11 +138,12 @@ export const importMap = {
   "@/components/EventFilesPanel#default": default_11a11c277f6e59acc2a19ea09ad8fdad,
   "@/components/ReminderField#default": default_c03da918e88e4a667a6b0a5791aa38fd,
   "@/components/EventsCalendar#default": default_11da70e19fc4e82f9e441f9ef3707d09,
-  "@/components/AdminNav#default": default_a202ad21aea188adfad41087711ba85c,
+  "@/components/AdminNavServer#default": default_e0b39719a049a245267fb0dcb2387674,
   "@/components/WorkspaceSignInGuide#default": default_fa4a20611f8e562519785c8b58bf013b,
   "@/components/WorkspaceLocalization#WorkspaceLocalizationProvider": WorkspaceLocalizationProvider_81c48168acfc5d9e94dce9766029d3eb,
   "@/components/WorkspaceActivityProvider#default": default_e0b48401a02b5ae04fb61f404a26aaaf,
   "@/components/People#default": default_628fe6ba015feadf63f9f21be796721b,
+  "@/components/WorkspaceUnauthorized#default": default_a22daffdc8d96210f84ef5d8145a6894,
   "@/components/Serving#default": default_87008e549ebe4179e05b74889afad30c,
   "@/components/ChurchSettings#default": default_da4b43bb0c416255d26b791177244c87,
   "@/components/AdminDashboard#default": default_d2e5e8cdcf265e3c61c4d683161d9698,

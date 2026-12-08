@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import type { CollectionAfterLoginHook, PayloadRequest } from 'payload'
 import { communityPublicConfig } from './publicConfig'
+import { INVITATION_LINK_DAYS, trustedAppUrl } from './communityMagicLinkEmail'
 import { workspaceInvitationContent, workspaceLanguage, workspaceLanguageURL } from './workspaceLanguage'
 
-export const WORKSPACE_INVITATION_HOURS = 24
+export const WORKSPACE_INVITATION_DAYS = INVITATION_LINK_DAYS
 
 /** The recipient chooses their password; invitation creation never elevates systemRole. */
 export async function sendWorkspaceInvitation(
@@ -51,7 +52,7 @@ export async function sendWorkspaceInvitation(
     req,
     data: { email },
     disableEmail: true,
-    expiration: WORKSPACE_INVITATION_HOURS * 60 * 60_000,
+    expiration: WORKSPACE_INVITATION_DAYS * 24 * 60 * 60_000,
   })
   if (!token) throw new Error('Workspace account could not be prepared.')
   const language = workspaceLanguage(invitation.preferredLanguage)
@@ -60,7 +61,7 @@ export async function sendWorkspaceInvitation(
   await payload.sendEmail({
     to: email,
     ...workspaceInvitationContent({ name: communityPublicConfig.name, role: invitation.role,
-      setupURL, loginURL, hours: WORKSPACE_INVITATION_HOURS, language }),
+      setupURL, loginURL, days: WORKSPACE_INVITATION_DAYS, appURL: trustedAppUrl('church'), language }),
   })
 }
 

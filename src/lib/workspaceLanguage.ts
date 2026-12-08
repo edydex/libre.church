@@ -23,25 +23,28 @@ export function escapeEmailHTML(value: unknown) {
 }
 
 export function workspaceInvitationContent(options: {
-  name: string; role: string; setupURL: string; loginURL: string; hours: number; language?: unknown
+  name: string; role: string; setupURL: string; loginURL: string; days: number; appURL?: string; language?: unknown
 }) {
-  const { name, role, setupURL, loginURL, hours } = options
+  const { name, role, setupURL, loginURL, days, appURL } = options
   const ru = workspaceLanguage(options.language) === 'ru'
   const roleName = ru ? (role === 'admin' ? 'администратора церкви' : 'руководителя церкви')
     : (role === 'admin' ? 'church administrator' : 'church leader')
   const introduction = ru ? `Вас приглашают в рабочую область ${name} в качестве ${roleName}.`
     : `You have been invited as a ${roleName} at ${name}.`
   const action = ru ? 'Создать пароль для рабочей области' : 'Set your workspace password'
-  const expires = ru ? `Ссылка действует ${hours} часа. Уже есть пароль? Войдите в рабочую область. Приглашение будет принято после входа.`
-    : `This setup link expires in ${hours} hours. Already have a workspace password? Sign in to the church workspace. Your invitation is accepted when you sign in.`
+  const dayWord = ru ? (days === 1 ? 'день' : days < 5 ? 'дня' : 'дней') : (days === 1 ? 'day' : 'days')
+  const expires = ru ? `Ссылка действует ${days} ${dayWord}. Уже есть пароль? Войдите в рабочую область. Приглашение будет принято после входа.`
+    : `This setup link works for ${days} ${dayWord}. Already have a workspace password? Sign in to the church workspace. Your invitation is accepted when you sign in.`
   const explanation = ru ? 'Здесь можно готовить богослужения, работать с песнями и создавать слайды проповеди. Вход для синхронизации чтения в Heritage выполняется отдельно.'
     : 'The church workspace is where you prepare services, manage songs and create sermon slides. Heritage reader sign-in is separate.'
+  const app = appURL ? (ru ? `Ваше служение, календарь церкви и песни — в приложении церкви: ${appURL}`
+    : `Your own serving, the church calendar and songs are in the church app: ${appURL}`) : ''
   const recovery = ru ? 'Если срок ссылки истёк, нажмите «Забыли пароль?» на странице входа.'
     : 'If the setup link expires, use Forgot Password on the workspace sign-in page.'
   return {
     subject: ru ? `Приглашение в рабочую область ${name}` : `You’re invited to the ${name} workspace`,
-    text: `${introduction}\n\n${action}: ${setupURL}\n\n${expires}\n${loginURL}\n\n${explanation}\n\n${recovery}`,
-    html: `<p>${escapeEmailHTML(introduction)}</p><p><a href="${escapeEmailHTML(setupURL)}">${action}</a></p><p>${escapeEmailHTML(expires)} <a href="${escapeEmailHTML(loginURL)}">${ru ? 'Войти' : 'Sign in'}</a></p><p>${explanation}</p><p>${recovery}</p>`,
+    text: `${introduction}\n\n${action}: ${setupURL}\n\n${expires}\n${loginURL}\n\n${explanation}${app ? `\n\n${app}` : ''}\n\n${recovery}`,
+    html: `<p>${escapeEmailHTML(introduction)}</p><p><a href="${escapeEmailHTML(setupURL)}">${action}</a></p><p>${escapeEmailHTML(expires)} <a href="${escapeEmailHTML(loginURL)}">${ru ? 'Войти' : 'Sign in'}</a></p><p>${explanation}</p>${app ? `<p>${escapeEmailHTML(app)}</p>` : ''}<p>${recovery}</p>`,
   }
 }
 

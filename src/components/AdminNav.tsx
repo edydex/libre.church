@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { churchWorkspaceLinks, isWorkspaceLinkActive } from '@/lib/churchWorkspaceLinks'
 
-export default function AdminNav() {
+export default function AdminNav({ administrator = true, appURL = 'https://libre.church' }: { administrator?: boolean; appURL?: string }) {
   const pathname = usePathname()
   const { i18n } = useTranslation()
   const ru = i18n.language === 'ru'
@@ -39,18 +39,19 @@ export default function AdminNav() {
           <button type="button" aria-label={ru ? 'Закрыть меню' : 'Close workspace menu'} onClick={() => setNavOpen(false)}>×</button>
         </div>
         <div className="heritage-admin-nav__primary">
-          {churchWorkspaceLinks.map(item => link(item.href, ru ? labels[item.label] : item.label))}
+          {churchWorkspaceLinks.filter(item => administrator || item.href !== '/admin/bible-translations').map(item => link(item.href, ru ? labels[item.label] : item.label))}
         </div>
         <div className="heritage-admin-nav__secondary">
           <p>{ru ? 'Управление церковью' : 'Church administration'}</p>
           {link('/admin/collections/events', ru ? 'События' : 'Events')}
           {link('/admin/people', ru ? 'Люди' : 'People')}
           {link('/admin/serving', ru ? 'Служение' : 'Serving')}
-          {link('/admin/collections/reading-plans', ru ? 'Планы чтения' : 'Reading plans')}
-          {link('/admin/collections/books', ru ? 'Книги' : 'Books')}
-          {link('/admin/church-settings', ru ? 'Настройки церкви' : 'Church settings')}
+          {administrator && link('/admin/collections/reading-plans', ru ? 'Планы чтения' : 'Reading plans')}
+          {administrator && link('/admin/collections/books', ru ? 'Книги' : 'Books')}
+          {administrator && link('/admin/church-settings', ru ? 'Настройки церкви' : 'Church settings')}
         </div>
         <div className="heritage-admin-nav__footer">
+          <a href={appURL} target="_blank" rel="noreferrer">{ru ? 'Приложение церкви ↗' : 'Church app ↗'}</a>
           <a href="/" target="_blank" rel="noreferrer">{ru ? 'Сайт церкви ↗' : 'Church website ↗'}</a>
           {link('/admin/account', ru ? 'Моя учётная запись' : 'My account')}
           <Logout />

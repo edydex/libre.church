@@ -1,4 +1,5 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
+import { canOpenWorkspace } from '@/lib/workspaceAccess'
 import { markCommunitySessionUser } from '@/lib/communitySession'
 import { communityAuthEnabled } from '@/lib/publicConfig'
 import { hashOpaqueToken } from '@/lib/tokens'
@@ -91,6 +92,8 @@ export const Users: CollectionConfig = {
   },
   hooks: { afterLogin: [acceptWorkspaceInvitations] },
   access: {
+    // The admin panel is for church owners, administrators and leaders; everyone else uses the church app.
+    admin: canOpenWorkspace,
     create: async ({ req }) => {
       if (req.user?.systemRole === 'system-admin') return true
       const existing = await req.payload.count({ collection: 'users', overrideAccess: true })

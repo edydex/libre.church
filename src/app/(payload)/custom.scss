@@ -2429,3 +2429,10 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-help__panel p { margin: .8rem 0 0; color: var(--theme-elevation-650, var(--theme-elevation-600)); }
 .heritage-help__close { display: block; margin: 1rem 0 0 auto; min-height: 2.3rem; padding: .3rem 1rem; border: 1px solid var(--theme-elevation-250); border-radius: 8px;
   background: transparent; color: var(--theme-text); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* The page a signed-in Basic member sees instead of the workspace: it points to the church app. */
+.heritage-workspace-door { display: grid; gap: 1rem; justify-items: center; max-width: 30rem; margin: 0 auto; text-align: center; }
+.heritage-workspace-door h1 { margin: 0; font-size: 1.6rem; }
+.heritage-workspace-door p { margin: 0; }
+.heritage-workspace-door__open { margin: .5rem 0; }
+.heritage-workspace-door__muted { color: var(--theme-elevation-650, var(--theme-elevation-600)); }

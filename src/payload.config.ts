@@ -45,6 +45,7 @@ import { servingEndpoints } from '@/endpoints/serving'
 import { People } from '@/collections/People'
 import { PeoplePhotos } from '@/collections/PeoplePhotos'
 import { meEndpoints } from '@/endpoints/me'
+import { churchInviteEndpoints } from '@/endpoints/churchInvites'
 import { Events } from '@/collections/Events'
 import { EventFiles } from '@/collections/EventFiles'
 import { eventFileEndpoints } from '@/endpoints/eventFiles'
@@ -166,10 +167,12 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
     components: {
       beforeLogin: ['@/components/WorkspaceSignInGuide'],
-      Nav: '@/components/AdminNav',
+      Nav: '@/components/AdminNavServer',
       providers: ['@/components/WorkspaceLocalization#WorkspaceLocalizationProvider', '@/components/WorkspaceActivityProvider'],
       views: {
         people: { Component: '@/components/People', exact: true, meta: { title: 'People' }, path: '/people' },
+        // Signed in, but the workspace is not for them (Basic members): point them to the church app.
+        unauthorized: { Component: '@/components/WorkspaceUnauthorized' },
         serving: { Component: '@/components/Serving', exact: true, meta: { title: 'Serving' }, path: '/serving' },
         churchSettings: { Component: '@/components/ChurchSettings', exact: true, meta: { title: 'Church settings' }, path: '/church-settings' },
         dashboard: {
@@ -296,6 +299,7 @@ export default buildConfig({
     ...eventRegistrationEndpoints,
     ...servingEndpoints,
     ...meEndpoints,
+    ...churchInviteEndpoints,
     ...homeGroupEndpoints,
     ...zeffyEndpoints,
     ...peopleAccessEndpoints,

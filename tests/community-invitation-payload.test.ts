@@ -153,7 +153,7 @@ test(
       const setupToken = () => {
         const message = messages.at(-1)
         assert.match(message.subject, /workspace/)
-        assert.match(message.text, /24 hours/)
+        assert.match(message.text, /7 days/)
         assert.doesNotMatch(message.text, /community\/callback/)
         return message.text.match(/\/admin\/reset\/([a-f0-9]+)/)[1]
       }

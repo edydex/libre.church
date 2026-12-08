@@ -78,10 +78,11 @@ test('localized invitation email preserves password token and escapes church nam
   assert.equal(new URL(setupURL).pathname, '/admin/reset/opaque-token')
   assert.equal(new URL(setupURL).searchParams.get('language'), 'ru')
   const email = workspaceInvitationContent({ name: 'Church <script>alert(1)</script>', role: 'admin', setupURL,
-    loginURL: 'https://church.example.test/admin/login?language=ru', hours: 24, language: 'ru' })
+    loginURL: 'https://church.example.test/admin/login?language=ru', days: 7, appURL: 'https://app.example.test', language: 'ru' })
   assert.match(email.subject, /Приглашение/)
   assert.match(email.text, /Создать пароль/)
-  assert.match(email.text, /24 часа/)
+  assert.match(email.text, /7 дней/)
+  assert.match(email.text, /приложении церкви: https:\/\/app.example.test/)
   assert.doesNotMatch(email.html, /<script>/)
   assert.match(email.html, /&lt;script&gt;/)
 })

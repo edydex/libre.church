@@ -1,7 +1,7 @@
 import type { AdminViewServerProps } from 'payload'
 import { redirect } from 'next/navigation'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
-import { churchSettingsHref, workspaceSignInRedirect } from '@/lib/workspaceNavigation'
+import { churchSettingsHref, workspaceDoor } from '@/lib/workspaceNavigation'
 
 /**
  * /admin/church-settings opens this server's one Church settings record, so the
@@ -10,7 +10,7 @@ import { churchSettingsHref, workspaceSignInRedirect } from '@/lib/workspaceNavi
  */
 export default async function ChurchSettings({ initPageResult }: AdminViewServerProps) {
   const { req } = initPageResult
-  const signIn = workspaceSignInRedirect(req.user, '/admin/church-settings')
+  const signIn = workspaceDoor(initPageResult, '/admin/church-settings')
   if (signIn) redirect(signIn)
   redirect(churchSettingsHref(await getConfiguredCommunityId(req.payload)))
 }

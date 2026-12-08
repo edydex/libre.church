@@ -37,6 +37,7 @@
     "test:event-dates-live": "node --import tsx --test --test-force-exit tests/event-dates-postgres.test.ts",
     "test:event-files-live": "node --import tsx --test --test-force-exit tests/event-files-postgres.test.ts",
     "test:people-access-live": "node --import tsx --test --test-force-exit tests/people-access-postgres.test.ts",
+    "test:church-invites-live": "node --import tsx --test --test-force-exit tests/church-invites-postgres.test.ts",
     "test:song-pptx": "node --import tsx --test tests/song-pptx-import.test.ts",
     "test:calendar-mcp": "node --import tsx --test --test-force-exit tests/calendar-mcp*.test.ts"
   },

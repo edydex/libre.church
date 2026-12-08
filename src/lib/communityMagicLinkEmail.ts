@@ -6,6 +6,8 @@ import { createOpaqueToken, hashOpaqueToken } from '@/lib/tokens'
 import { workspaceLanguage } from './workspaceLanguage'
 
 export const MAGIC_LINK_MINUTES = 15
+/** An invitation's link waits a week, long enough to remind someone in person on Sunday. */
+export const INVITATION_LINK_DAYS = 7
 
 type ChallengeDatabase = {
   execute: (query: unknown) => Promise<{ rows?: Array<Record<string, unknown>> }>
@@ -69,6 +71,7 @@ export async function sendCommunityMagicLinkEmail({
   purpose = 'sign-in',
   flow = 'community',
   app = 'heritage',
+  lifetimeMinutes = MAGIC_LINK_MINUTES,
 }: {
   payload: Payload
   email: string
@@ -82,6 +85,8 @@ export async function sendCommunityMagicLinkEmail({
   purpose?: 'sign-in' | 'reverify'
   flow?: 'community' | 'sync'
   app?: CommunityApp
+  /** How long the link works; invitations last days, ordinary sign-in links minutes. */
+  lifetimeMinutes?: number
 }) {
   let user = userID
     ? await payload.findByID({
@@ -129,7 +134,7 @@ export async function sendCommunityMagicLinkEmail({
   }
 
   const token = createOpaqueToken()
-  const expiresAt = new Date(Date.now() + MAGIC_LINK_MINUTES * 60_000).toISOString()
+  const expiresAt = new Date(Date.now() + lifetimeMinutes * 60_000).toISOString()
   const now = new Date().toISOString()
   const emailHash = createHmac('sha256', payload.secret)
     .update(String(user.email || email).trim().toLowerCase())
@@ -184,16 +189,29 @@ export async function sendCommunityMagicLinkEmail({
   const subject = invitation
     ? (ru ? `Приглашение: ${communityPublicConfig.name}` : `You’re invited to ${communityPublicConfig.name}`)
     : (ru ? `Вход: ${communityPublicConfig.name}` : `Sign in to ${communityPublicConfig.name}`)
+  const appHost = (() => { try { return new URL(link).host } catch { return '' } })()
+  const churchApp = flow !== 'sync' && app === 'church'
   const introduction = invitation
-    ? (ru ? `${communityPublicConfig.name} приглашает вас присоединиться к Heritage Community.` : `${communityPublicConfig.name} invited you to join its Heritage Community.`)
+    ? (churchApp
+      ? (ru ? `${communityPublicConfig.name} приглашает вас в приложение церкви ${appHost}: там ваше служение, календарь церкви и песни.`
+        : `${communityPublicConfig.name} invited you to its church app, ${appHost}, where you can see when you serve, the church calendar and songs.`)
+      : (ru ? `${communityPublicConfig.name} приглашает вас присоединиться к Heritage Community.` : `${communityPublicConfig.name} invited you to join its Heritage Community.`))
     : (ru ? `Воспользуйтесь одноразовой ссылкой для входа в ${communityPublicConfig.name}.` : `Use this one-time link to sign in to ${communityPublicConfig.name}.`)
+  const days = Math.round(lifetimeMinutes / (24 * 60))
+  const lasts = lifetimeMinutes >= 24 * 60
+    ? (ru ? `Ссылка действует ${days} ${days === 1 ? 'день' : days < 5 ? 'дня' : 'дней'}.` : `This link works for ${days} ${days === 1 ? 'day' : 'days'}.`)
+    : (ru ? `Ссылка действует ${lifetimeMinutes} минут.` : `This link expires in ${lifetimeMinutes} minutes.`)
+  const afterwards = invitation && churchApp
+    ? (ru ? ` Если срок истёк, откройте ${appHost} и войдите с этим адресом электронной почты.` : ` If it has expired, open ${appHost} and sign in with this email address.`)
+    : ''
+  const ignore = ru ? 'Если вы не ожидали это письмо, просто проигнорируйте его.' : 'If you did not expect this, you can ignore this email.'
 
   try {
     await payload.sendEmail({
       to: email,
       subject,
-      text: ru ? `${introduction}\n\nСсылка действует ${MAGIC_LINK_MINUTES} минут:\n\n${link}\n\nЕсли вы не ожидали это письмо, просто проигнорируйте его.` : `${introduction}\n\nUse this one-time link within ${MAGIC_LINK_MINUTES} minutes:\n\n${link}\n\nIf you did not expect this, you can ignore this email.`,
-      html: `<p>${htmlEscape(introduction)}</p><p><a href="${escapedLink}">${ru ? (invitation ? 'Присоединиться' : 'Войти') : (invitation ? `Join ${escapedName}` : `Sign in to ${escapedName}`)}</a></p><p>${ru ? `Ссылка действует ${MAGIC_LINK_MINUTES} минут. Если вы не ожидали это письмо, просто проигнорируйте его.` : `This link expires in ${MAGIC_LINK_MINUTES} minutes. If you did not expect this, you can ignore this email.`}</p>`,
+      text: `${introduction}\n\n${link}\n\n${lasts}${afterwards}\n\n${ignore}`,
+      html: `<p>${htmlEscape(introduction)}</p><p><a href="${escapedLink}">${ru ? (invitation ? 'Присоединиться' : 'Войти') : (invitation ? `Join ${escapedName}` : `Sign in to ${escapedName}`)}</a></p><p>${htmlEscape(`${lasts}${afterwards} ${ignore}`)}</p>`,
     })
   } catch {
     // Never leave a usable token behind when SMTP rejected the message. The
