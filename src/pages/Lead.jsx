@@ -305,10 +305,11 @@ export function LeadMembers({ lead }) {
         onPick={value => { const id = Number(value); if (id) void act({ action: 'members', teamId: team.id, members: [...team.members, id] }, `${nameOf(id)} added to ${team.name}.`) }}>
         {data.people.filter(person => !team.members.includes(person.id)).map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
       </AddRow>
+      {/* Older church servers don't say; then the button shows and the church decides. */}
       {inviting === team.id
         ? <InviteForm team={team} onCancel={() => setInviting(null)}
           onDone={result => { setInviting(null); setNotice({ team: team.id, text: inviteMessage(result) }); void lead.reload() }} />
-        : <button type="button" className="team__add team__invite" disabled={busy} onClick={() => { setInviting(team.id); setNotice(null) }}>+ Invite someone new</button>}
+        : team.mayInvite !== false && <button type="button" className="team__add team__invite" disabled={busy} onClick={() => { setInviting(team.id); setNotice(null) }}>+ Invite someone new</button>}
       {notice?.team === team.id && <p className="muted team__notice" role="status">{notice.text}</p>}
     </div>)}
   </div>
