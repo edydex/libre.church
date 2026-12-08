@@ -463,6 +463,18 @@ export interface Membership {
   community: number | Community;
   user: number | User;
   role: 'owner' | 'admin' | 'leader' | 'member';
+  /**
+   * Changed from People → Access.
+   */
+  permissions?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   joinedAt: string;
   updatedAt: string;
   createdAt: string;
@@ -798,6 +810,15 @@ export interface CommunityInvite {
    * Members receive a Heritage join link. Leaders and church administrators receive a workspace password-setup link for service planning, songs and sermons. This does not grant server-wide administration or reduce an existing role.
    */
   role: 'member' | 'leader' | 'admin';
+  permissions?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   /**
    * The email, password setup and menus use this language. The recipient can change it in My account. Existing accounts keep their current language.
    */
@@ -2178,6 +2199,7 @@ export interface MembershipsSelect<T extends boolean = true> {
   community?: T;
   user?: T;
   role?: T;
+  permissions?: T;
   joinedAt?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2365,6 +2387,7 @@ export interface CommunityInvitesSelect<T extends boolean = true> {
   email?: T;
   displayName?: T;
   role?: T;
+  permissions?: T;
   preferredLanguage?: T;
   active?: T;
   sendEmailNow?: T;

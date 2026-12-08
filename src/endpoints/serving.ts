@@ -80,12 +80,12 @@ async function findAll<T>(req: PayloadRequest, collection: 'serving-assignments'
   return result.docs as unknown as T[]
 }
 
-/** Signed-in owners, administrators and leaders of the configured church. */
+/** Signed-in people who schedule every team: owners, administrators, and Custom access with "Schedule people". */
 async function manager(req: PayloadRequest) {
   const communityId = await getConfiguredCommunityId(req.payload)
   if (!communityId) throw new ServingError('Church settings are unavailable.', 503)
   const access = await communityRequestAccess(req.payload, req.headers, communityId)
-  if (!access.manager) throw new ServingError('Sign in as a church owner, administrator or leader.', access.authenticated ? 403 : 401)
+  if (!access.can('schedule')) throw new ServingError('Sign in with “Schedule people” access.', access.authenticated ? 403 : 401)
   return { communityId, user: access.user as { id: number; preferredLanguage?: string | null } }
 }
 
@@ -94,7 +94,7 @@ async function scheduler(req: PayloadRequest) {
   const communityId = await getConfiguredCommunityId(req.payload)
   if (!communityId) throw new ServingError('Church settings are unavailable.', 503)
   const access = await communityRequestAccess(req.payload, req.headers, communityId)
-  if (access.manager) return { communityId, user: access.user as { id: number; preferredLanguage?: string | null }, teams: null as number[] | null }
+  if (access.can('schedule')) return { communityId, user: access.user as { id: number; preferredLanguage?: string | null }, teams: null as number[] | null }
   const teams = access.user ? await ledTeamIds(req, access.user.id, communityId) : []
   if (!teams.length) throw new ServingError('Sign in as a church owner, administrator, leader or team leader.', access.authenticated ? 403 : 401)
   return { communityId, user: access.user as { id: number; preferredLanguage?: string | null }, teams }
@@ -106,7 +106,7 @@ async function scheduler(req: PayloadRequest) {
  * answered, and hints for choosing people (away, already serving that day, how often lately).
  * Other teams appear by name only; away reasons and contact details are not included.
  */
-async function leadOverview(req: PayloadRequest, communityId: number, church: Church, scope: number[] | null) {
+async function leadOverview(req: PayloadRequest, communityId: number, church: Church, scope: number[] | null, invite: 'all' | number[] = []) {
   const from = today(church)
   const to = addDays(from, SCHEDULE_DAYS - 1)
   const inChurch = { community: { equals: communityId } }
@@ -143,7 +143,9 @@ async function leadOverview(req: PayloadRequest, communityId: number, church: Ch
     })
   return {
     manager: scope === null, emailEnabled: servingEmailEnabled(), from, to,
-    teams: myTeams.map(team => ({ id: team.id, name: team.name, positions: teamPositions(team), members: teamMemberIds(team) })),
+    // mayInvite: "Invite people" invites onto any team; a team leader onto the teams they lead.
+    teams: myTeams.map(team => ({ id: team.id, name: team.name, positions: teamPositions(team), members: teamMemberIds(team),
+      mayInvite: invite === 'all' || invite.includes(team.id) })),
     otherTeams: teams.filter(team => !mine.has(team.id)).map(team => ({ id: team.id, name: team.name })),
     people: people.filter(person => person.status !== 'inactive').map(person => ({ id: person.id, name: person.fullName }))
       .sort((a, b) => a.name.localeCompare(b.name)),
@@ -191,7 +193,7 @@ async function signedInPerson(req: PayloadRequest) {
     where: { and: [{ community: { equals: communityId } }, { user: { equals: access.user.id } }] } })).docs[0] as unknown as Person | undefined
   if (!person) throw new ServingError('Your account is not in the church directory yet. Ask your church administrator.', 404)
   // Whether the app should show "Teams you lead": church managers schedule every team, team leaders their own.
-  const schedules = access.manager || (await ledTeamIds(req, access.user.id, communityId)).length > 0
+  const schedules = access.can('schedule') || (await ledTeamIds(req, access.user.id, communityId)).length > 0
   return { communityId, church: await churchOf(req, communityId), person, schedules }
 }
 
@@ -336,7 +338,7 @@ export const servingEndpoints: Endpoint[] = [
       const people = personIds.length ? await findAll<Person & { photo?: unknown }>(req, 'people', { id: { in: personIds } }) : []
       const personById = new Map(people.map(person => [person.id, person]))
       const myId = me[0]?.id ?? null
-      const ledTeams = access.manager ? null : await ledTeamIds(req, access.user.id, communityId)
+      const ledTeams = access.can('schedule') ? null : await ledTeamIds(req, access.user.id, communityId)
       // The order of service, when "Plan a service" has a plan for this date.
       const start = `${key.date}T00:00:00.000Z`, end = `${addDays(key.date, 1)}T00:00:00.000Z`
       const documents = await req.payload.find({ collection: 'service-documents', depth: 0, limit: 5, overrideAccess: true, req, sort: '-updatedAt',
@@ -352,7 +354,7 @@ export const servingEndpoints: Endpoint[] = [
         timeZone: canonicalTimeZone(event.timeZone) || 'UTC', title: occurrence.title || event.title, location: occurrence.location || event.location || null,
         cancelled: Boolean(occurrence.cancelled), note: occurrence.note || null,
         mine: rows.filter(row => myId && refId(row.person) === myId).map(row => ({ id: row.id, team: refId(row.team), position: row.position, status: row.status })),
-        schedules: access.manager || (ledTeams?.some(id => teamIds.includes(id)) ?? false),
+        schedules: access.can('schedule') || (ledTeams?.some(id => teamIds.includes(id)) ?? false),
         teams: teamIds.map(id => teams.find(team => team.id === id)).filter((team): team is TeamRecord => Boolean(team)).map(team => {
           const teamRows = rows.filter(row => refId(row.team) === team.id)
           const positions = teamPositions(team)
@@ -430,7 +432,9 @@ export const servingEndpoints: Endpoint[] = [
           break
         default: throw new ServingError('This change is not available.')
       }
-      return json(req, await leadOverview(req, communityId, await churchOf(req, communityId), scope))
+      const access = await communityRequestAccess(req.payload, req.headers, communityId)
+      const invite = access.can('invite') ? 'all' as const : await ledTeamIds(req, user.id, communityId)
+      return json(req, await leadOverview(req, communityId, await churchOf(req, communityId), scope, invite))
     } catch (error) { return failure(req, error, 'Serving lead failed') }
   } },
 

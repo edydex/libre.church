@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm'
+import { membershipGrantsSql } from '@/lib/churchPermissionsSql'
 import type { PayloadRequest } from 'payload'
 import { CalendarMcpError } from './config.ts'
 export type Database = { execute(query: SQL): Promise<any> }
@@ -27,7 +28,7 @@ export async function transaction<T>(req: PayloadRequest, operation: (db: Databa
 export async function managerExists(db: Database, userId: number, communityId: number, lock = false) {
   const result = rows(await db.execute(sql`
     SELECT m.id FROM memberships m JOIN users u ON u.id = m.user_id
-    WHERE m.user_id = ${userId} AND m.community_id = ${communityId} AND m.role IN ('owner','admin','leader')
+    WHERE m.user_id = ${userId} AND m.community_id = ${communityId} AND ${membershipGrantsSql(['events'], 'm')}
     ${lock ? sql`FOR SHARE OF m, u` : sql``}`))
   return result.length > 0
 }

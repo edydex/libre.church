@@ -1,5 +1,6 @@
 import type { Endpoint, PayloadRequest, Where } from 'payload'
-import { membershipCommunityIds } from '@/access'
+import { permittedCommunityIds } from '@/access'
+import { WORKSPACE_PERMISSIONS } from '@/lib/churchPermissions'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { WORKSPACE_SCREENS } from '@/lib/workspaceActivity'
 
@@ -9,7 +10,7 @@ async function authority(req: PayloadRequest) {
   const community = await getConfiguredCommunityId(req.payload)
   if (!community) return null
   if (req.user.systemRole === 'system-admin') return community
-  const ids = await membershipCommunityIds(req, ['owner', 'admin', 'leader'])
+  const ids = await permittedCommunityIds(req, WORKSPACE_PERMISSIONS)
   return ids.map(String).includes(String(community)) ? community : null
 }
 

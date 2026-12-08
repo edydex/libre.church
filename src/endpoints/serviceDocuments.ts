@@ -12,6 +12,7 @@ import {
 } from 'payload'
 import serviceCore from '../../packages/service-core/node.js'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
+import { grants, permissionsOf, type Permission } from '@/lib/churchPermissions'
 import { workspaceLanguage } from '@/lib/workspaceLanguage'
 import {
   serializeSongForSync,
@@ -130,9 +131,22 @@ async function boundedJson(req: PayloadRequest) {
   }
 }
 
+/** The planner's tools (songs, Scripture, templates, pictures) serve whole services and sermon slides alike. */
+export const PLANNER_PERMISSIONS: Permission[] = ['services', 'sermons', 'own-sermons']
+
+async function membershipOf(req: PayloadRequest, userId: unknown, communityId: number) {
+  return (await req.payload.find({ collection: 'memberships', depth: 0, limit: 1, overrideAccess: true, req,
+    where: { and: [{ user: { equals: userId as number } }, { community: { equals: communityId } }] } })).docs[0] as { role?: string | null; permissions?: unknown } | undefined
+}
+
+/**
+ * Who is planning, and what their checkboxes allow. `need` names the checkboxes this request needs
+ * (any one of them); opening or saving one document also asks documentAccess, by its purpose.
+ */
 export async function managerContext(
   req: PayloadRequest,
   access: 'read' | 'write' = 'read',
+  need: Permission[] = PLANNER_PERMISSIONS,
 ) {
   if ((req.headers.get('authorization') || '').startsWith('SyncShow ')) {
     const authorized = await authorizeSyncShow(
@@ -141,10 +155,14 @@ export async function managerContext(
         ? SYNCSHOW_SERVICE_DOCUMENT_WRITE_SCOPE
         : SYNCSHOW_SERVICE_DOCUMENT_READ_SCOPE,
     )
+    // A paired SyncShow acts for the person who approved it, with their current checkboxes.
+    const membership = await membershipOf(req, authorized.userId, Number(authorized.communityId))
+    if (!grants(membership, ...need)) throw new ServiceDocumentEditorError('MANAGER_REQUIRED', 'Your access does not include this.', 403)
     return {
       communityId: authorized.communityId,
       userId: authorized.userId,
       workspaceLanguageSource: 'device' as const,
+      permissions: permissionsOf(membership),
     }
   }
   const current = req.user || (await req.payload.auth({ headers: req.headers })).user
@@ -157,24 +175,11 @@ export async function managerContext(
       401,
     )
   }
-  const membership = (await req.payload.find({
-    collection: 'memberships',
-    depth: 0,
-    limit: 1,
-    overrideAccess: true,
-    req,
-    where: {
-      and: [
-        { user: { equals: userId } },
-        { community: { equals: communityId } },
-        { role: { in: ['owner', 'admin', 'leader'] } },
-      ],
-    },
-  })).docs[0]
-  if (!membership) {
+  const membership = await membershipOf(req, userId, Number(communityId))
+  if (!grants(membership, ...need)) {
     throw new ServiceDocumentEditorError(
       'MANAGER_REQUIRED',
-      'Your Community role cannot plan services.',
+      need.includes('services') && need.length === 1 ? 'Your access does not include planning services.' : 'Your Community role cannot plan services.',
       403,
     )
   }
@@ -183,7 +188,15 @@ export async function managerContext(
     userId,
     workspaceLanguageSource: 'account' as const,
     workspaceLanguage: workspaceLanguage(current?.preferredLanguage),
+    permissions: permissionsOf(membership),
   }
+}
+
+/** Whole services need "Service slides"; a sermon's slides need "Sermons". */
+export function documentAccess(context: { permissions: Set<Permission> }, document: { purpose?: unknown } | null | undefined) {
+  const sermon = document?.purpose === 'sermon'
+  if (sermon ? context.permissions.has('sermons') : context.permissions.has('services')) return
+  throw new ServiceDocumentEditorError('MANAGER_REQUIRED', sermon ? 'Your access does not include this sermon.' : 'Your access does not include planning services.', 403)
 }
 
 function exactKeys(value: RequestDoc, keys: string[]) {
@@ -317,7 +330,7 @@ const list: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const context = await managerContext(req)
+      const context = await managerContext(req, 'read', ['services'])
       const { communityId } = context
       // Device approval belongs to one manager. Only their menu language crosses
       // this boundary, after the device scope and current membership are checked.
@@ -360,7 +373,7 @@ const create: Endpoint = {
   method: 'post',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req, 'write')
+      const { communityId } = await managerContext(req, 'write', ['services'])
       const mutation = blankServiceDocument(await boundedJson(req))
       const templates = await serviceTemplates(req, communityId)
       let project = serviceCore.parseHeritageServiceDocumentSource(mutation.write.documentSource).project
@@ -388,12 +401,14 @@ const read: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      const context = await managerContext(req)
+      const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
       const document = await findServiceDocument(req, communityId, syncId)
       if (!document) {
         throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
       }
+      documentAccess(context, document)
       return json(req, {
         schemaVersion: 1,
         serviceDocument: serviceDocumentResponse(document),
@@ -409,8 +424,11 @@ const update: Endpoint = {
   method: 'put',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req, 'write')
+      const context = await managerContext(req, 'write')
+      const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
+      // What is being saved decides the checkbox; its purpose never changes, and a new document is a whole service.
+      documentAccess(context, await findServiceDocument(req, communityId, syncId))
       const input = await boundedJson(req)
       const mutation = managerWrite(input, syncId)
       const actor = req.user || (await req.payload.auth({ headers: req.headers })).user
@@ -620,13 +638,15 @@ const readAsset: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      const context = await managerContext(req)
+      const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
       const identity = serviceDocumentAssetId(req.routeParams?.assetId)
       const stored = await findServiceDocument(req, communityId, syncId)
       if (!stored) {
         throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
       }
+      documentAccess(context, stored)
       let document
       try {
         document = serviceCore.parseHeritageServiceDocumentSource(

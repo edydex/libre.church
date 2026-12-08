@@ -1,6 +1,6 @@
 import type { Block, CollectionConfig } from 'payload'
 import { ValidationError } from 'payload'
-import { createCommunityContent, manageCommunityContent, readPublishedOrMember } from '@/access'
+import { createAsAdministrator, manageAsAdministrator, readPublishedOrMember } from '@/access'
 import { communityContentFields } from '@/fields/communityContentFields'
 import { fillContentSlug } from '@/lib/contentAdmin'
 
@@ -90,9 +90,9 @@ export const ReadingPlans: CollectionConfig = {
   },
   access: {
     read: readPublishedOrMember,
-    create: createCommunityContent,
-    update: manageCommunityContent,
-    delete: manageCommunityContent,
+    create: createAsAdministrator,
+    update: manageAsAdministrator,
+    delete: manageAsAdministrator,
   },
   hooks: {
     beforeValidate: [fillContentSlug, ({ data, originalDoc, req }) => {

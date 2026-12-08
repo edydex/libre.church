@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { canCreate, canManage, updateRelationAsSystemAdmin } from '@/access'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { POSITION_NAME_LIMIT, TEAM_NAME_LIMIT } from '@/lib/serving'
 import { prepareTeam } from '@/lib/servingHooks'
@@ -25,7 +25,7 @@ export const Teams: CollectionConfig = {
   },
   defaultSort: ['name'],
   // Team leaders read and update their own teams (who is on them); everything else stays with the church's managers.
-  access: { read: teamsOfManagersOrLeaders, create: createCommunityContent, update: teamsOfManagersOrLeaders, delete: manageCommunityContent },
+  access: { read: teamsOfManagersOrLeaders, create: canCreate('schedule'), update: teamsOfManagersOrLeaders, delete: canManage('schedule') },
   hooks: { beforeChange: [prepareTeam] },
   fields: [
     {

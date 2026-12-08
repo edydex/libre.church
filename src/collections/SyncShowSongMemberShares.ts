@@ -1,5 +1,5 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
-import { manageCommunityContent } from '@/access'
+import { canManage } from '@/access'
 
 const immutableFieldAccess = {
   update: () => false,
@@ -40,7 +40,7 @@ export const SyncShowSongMemberShares: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: manageCommunityContent,
+    read: canManage('songs'),
     create: () => false,
     update: () => false,
     delete: () => false,

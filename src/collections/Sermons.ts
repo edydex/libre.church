@@ -1,5 +1,5 @@
 import type { Access, CollectionBeforeChangeHook, CollectionConfig, FieldAccess, Where } from 'payload'
-import { createCommunityContent, manageCommunityContent, membershipCommunityIds } from '@/access'
+import { canCreate, canManage, membershipCommunityIds, permittedCommunityIds } from '@/access'
 import { communityContentFields } from '@/fields/communityContentFields'
 import { fillContentSlug } from '@/lib/contentAdmin'
 
@@ -71,7 +71,7 @@ const keepPrivateSermonState: CollectionBeforeChangeHook = ({
 )
 
 const manageLegacySermonsOnly: Access = async args => {
-  const managed = await manageCommunityContent(args)
+  const managed = await canManage('sermons')(args)
   if (!managed) return false
   const legacyOnly: Where = { syncId: { exists: false } }
   if (managed === true) return legacyOnly
@@ -81,10 +81,7 @@ const manageLegacySermonsOnly: Access = async args => {
 export const readSermonsByPublicationOrManager: Access = async ({ req }) => {
   if (req.user?.systemRole === 'system-admin') return true
   const memberCommunityIds = await membershipCommunityIds(req)
-  const managerCommunityIds = await membershipCommunityIds(
-    req,
-    ['owner', 'admin', 'leader'],
-  )
+  const managerCommunityIds = await permittedCommunityIds(req, ['sermons'])
   const clauses: Where[] = [{
     and: [
       { status: { equals: 'published' } },
@@ -124,7 +121,7 @@ export const Sermons: CollectionConfig = {
   },
   access: {
     read: readSermonsByPublicationOrManager,
-    create: createCommunityContent,
+    create: canCreate('sermons'),
     // SyncShow-managed rows are canonical private records. Keep Payload's
     // generic legacy form read-only so title/date/transcript fields cannot
     // silently drift away from the exact canonical document.

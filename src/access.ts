@@ -1,4 +1,5 @@
 import type { Access, FieldAccess, Where } from 'payload'
+import { grants, isAdministratorRole, type Permission } from '@/lib/churchPermissions'
 
 export const isSystemAdmin: Access = ({ req }) => req.user?.systemRole === 'system-admin'
 export const isAuthenticated: Access = ({ req }) => Boolean(req.user)
@@ -21,6 +22,70 @@ export async function membershipCommunityIds(req: Parameters<Access>[0]['req'], 
   return result.docs.map(row => typeof row.community === 'object' ? row.community.id : row.community)
 }
 
+/** This account's memberships (church, role and checkboxes), remembered for the request. */
+export function membershipRows(req: Parameters<Access>[0]['req']) {
+  if (!req.user) return Promise.resolve([] as Array<{ community: number | string; role: string | null; permissions: unknown }>)
+  const context = (req.context ||= {}) as Record<string, unknown>
+  const key = `heritage:membership-rows:${req.user.id}`
+  if (!context[key]) context[key] = req.payload.find({ collection: 'memberships', depth: 0, limit: 500, overrideAccess: true, pagination: false,
+    where: { user: { equals: req.user.id } } }).then(result => result.docs.map(row => ({
+    community: (typeof row.community === 'object' ? row.community.id : row.community) as number | string,
+    role: (row.role as string | null) ?? null, permissions: (row as { permissions?: unknown }).permissions ?? null })))
+  return context[key] as Promise<Array<{ community: number | string; role: string | null; permissions: unknown }>>
+}
+
+/** Churches where this account has any of these checkboxes (owners and administrators have them all). */
+export async function permittedCommunityIds(req: Parameters<Access>[0]['req'], permissions: Permission[]) {
+  return (await membershipRows(req)).filter(row => grants(row, ...permissions)).map(row => row.community)
+}
+
+/** Churches where this account is an owner or administrator. */
+export async function administeredCommunityIds(req: Parameters<Access>[0]['req']) {
+  return (await membershipRows(req)).filter(row => isAdministratorRole(row.role)).map(row => row.community)
+}
+
+/** Read, change or delete a church's records with any of these checkboxes. */
+export const canManage = (...permissions: Permission[]): Access => async ({ req }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  const communityIds = await permittedCommunityIds(req, permissions)
+  return communityIds.length ? { community: { in: communityIds } } : false
+}
+
+/** Add a record to a church with any of these checkboxes. */
+export const canCreate = (...permissions: Permission[]): Access => async ({ req, data }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  const communityIds = await permittedCommunityIds(req, permissions)
+  const communityId = relationId(data?.community)
+  if (!communityId) return communityIds.length > 0
+  return communityIds.map(String).includes(communityId)
+}
+
+/** Service documents: whole service plans need "Service slides"; sermon slides need "Sermons". */
+export const manageServiceDocuments: Access = async ({ req }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  const [services, sermons] = await Promise.all([permittedCommunityIds(req, ['services']), permittedCommunityIds(req, ['sermons'])])
+  const clauses: Where[] = []
+  if (services.length) clauses.push({ and: [{ community: { in: services } }, { purpose: { not_equals: 'sermon' } }] })
+  if (sermons.length) clauses.push({ and: [{ community: { in: sermons } }, { purpose: { equals: 'sermon' } }] })
+  if (!clauses.length) return false
+  return clauses.length === 1 ? clauses[0] : { or: clauses }
+}
+
+/** Church administration that has no checkbox (books, reading plans, home groups): owners and administrators. */
+export const manageAsAdministrator: Access = async ({ req }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  const communityIds = await administeredCommunityIds(req)
+  return communityIds.length ? { community: { in: communityIds } } : false
+}
+
+export const createAsAdministrator: Access = async ({ req, data }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  const communityIds = await administeredCommunityIds(req)
+  const communityId = relationId(data?.community)
+  if (!communityId) return communityIds.length > 0
+  return communityIds.map(String).includes(communityId)
+}
+
 export const readPublishedOrMember: Access = async ({ req }) => {
   if (req.user?.systemRole === 'system-admin') return true
   const communityIds = await membershipCommunityIds(req)
@@ -29,28 +94,9 @@ export const readPublishedOrMember: Access = async ({ req }) => {
   return { or: clauses }
 }
 
-export const manageCommunityContent: Access = async ({ req }) => {
-  if (req.user?.systemRole === 'system-admin') return true
-  const communityIds = await membershipCommunityIds(req, ['owner', 'admin', 'leader'])
-  if (!communityIds.length) return false
-  return { community: { in: communityIds } }
-}
-
 function relationId(value: unknown) {
   if (value && typeof value === 'object' && 'id' in value) return String(value.id)
   return value == null ? '' : String(value)
-}
-
-export const createCommunityContent: Access = async ({ req, data }) => {
-  if (req.user?.systemRole === 'system-admin') return true
-  const communityIds = await membershipCommunityIds(req, ['owner', 'admin', 'leader'])
-  const communityId = relationId(data?.community)
-  // Payload calls create access without document data when deciding whether to
-  // render the create form. Missing relationships still fail each collection's
-  // required-field validation on a real write; a supplied ID remains scoped to
-  // the user's eligible communities below.
-  if (!communityId) return communityIds.length > 0
-  return communityIds.map(String).includes(communityId)
 }
 
 export const createMemberCommunityContent: Access = async ({ req, data }) => {
@@ -77,7 +123,7 @@ export const readMemberCommunityContent: Access = async ({ req }) => {
 
 // Raw library records are for church managers. Public readers receive only the
 // explicit Songbook publication snapshot through the public content routes.
-export const readSongsByVisibility: Access = manageCommunityContent
+export const readSongsByVisibility: Access = canManage('songs', 'services')
 
 export const readSharedPlanNotes: Access = async ({ req }) => {
   if (req.user?.systemRole === 'system-admin') return true

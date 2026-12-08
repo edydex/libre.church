@@ -1,12 +1,13 @@
 import type { CollectionConfig } from 'payload'
-import { manageCommunityContent } from '@/access'
+import { canManage } from '@/access'
+import { WORKSPACE_PERMISSIONS } from '@/lib/churchPermissions'
 import { WORKSPACE_SCREENS } from '@/lib/workspaceActivity'
 
 export const WorkspaceActivity: CollectionConfig = {
   slug: 'workspace-activity',
   admin: { hidden: true },
   indexes: [{ fields: ['community', 'user'], unique: true }],
-  access: { read: manageCommunityContent, create: () => false, update: () => false, delete: () => false },
+  access: { read: canManage(...WORKSPACE_PERMISSIONS), create: () => false, update: () => false, delete: () => false },
   fields: [
     { name: 'community', type: 'relationship', relationTo: 'communities', required: true, index: true },
     { name: 'user', type: 'relationship', relationTo: 'users', required: true, index: true },

@@ -1,5 +1,5 @@
 import { APIError, type CollectionBeforeChangeHook, type CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { createAsAdministrator, manageAsAdministrator, updateRelationAsSystemAdmin } from '@/access'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { AUDIENCES, WEEKDAYS } from '@/lib/homeGroups'
 import { refId } from '@/lib/serving'
@@ -45,7 +45,7 @@ export const HomeGroups: CollectionConfig = {
     components: { views: { list: { Component: '@/components/HomeGroupsListRedirect#default' } } },
   },
   defaultSort: ['weekday', 'name'],
-  access: { read: manageCommunityContent, create: createCommunityContent, update: manageCommunityContent, delete: manageCommunityContent },
+  access: { read: manageAsAdministrator, create: createAsAdministrator, update: manageAsAdministrator, delete: manageAsAdministrator },
   hooks: { beforeChange: [prepareHomeGroup] },
   fields: [
     {

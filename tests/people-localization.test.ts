@@ -18,13 +18,22 @@ test('People shows each person’s access: an invitation never replaces a curren
       { id: 14, email: 'revoked@example.test', role: 'leader', active: false },
       { id: 15, email: 'stranger@example.test', role: 'leader', active: true },
     ], 9)
-  assert.deepEqual(access['1'], { state: 'account', role: 'owner', serverAdmin: true, self: false }, 'an invitation never replaces a current role')
-  assert.deepEqual(access['2'], { state: 'invited', role: 'admin', sentAt: '2026-01-03', invitationId: 12 })
-  assert.deepEqual(access['3'], { state: 'invited', role: 'member', sentAt: null, invitationId: 13 })
+  assert.deepEqual(access['1'], { state: 'account', role: 'owner', serverAdmin: true, self: false, permissions: null }, 'an invitation never replaces a current role')
+  assert.deepEqual(access['2'], { state: 'invited', role: 'admin', sentAt: '2026-01-03', invitationId: 12, permissions: null })
+  assert.deepEqual(access['3'], { state: 'invited', role: 'member', sentAt: null, invitationId: 13, permissions: null })
   assert.deepEqual(access['4'], { state: 'none', canInvite: true }, 'a cancelled invitation is gone')
   assert.deepEqual(access['5'], { state: 'none', canInvite: false }, 'no email, nothing to invite')
-  assert.deepEqual(access['6'], { state: 'account', role: 'admin', serverAdmin: false, self: true })
+  assert.deepEqual(access['6'], { state: 'account', role: 'admin', serverAdmin: false, self: true, permissions: null })
   assert.deepEqual(unmatched, [{ id: 15, email: 'stranger@example.test', role: 'leader', sentAt: null }])
+})
+
+test('Custom access shows its checkboxes; an older leader without a list has every checkbox', () => {
+  const people = [{ id: 1, email: 'a@example.test', user: 1 }, { id: 2, email: 'b@example.test', user: 2 }, { id: 3, email: 'c@example.test' }]
+  const { access } = peopleAccess(people, [{ id: 1 }, { id: 2 }], [{ user: 1, role: 'leader', permissions: ['songs', 'invite', 'bogus'] }, { user: 2, role: 'leader' }],
+    [{ id: 7, email: 'c@example.test', role: 'leader', active: true, permissions: ['events'] }], null)
+  assert.deepEqual((access['1'] as any).permissions, ['invite', 'songs'])
+  assert.equal((access['2'] as any).permissions.length, 9)
+  assert.deepEqual((access['3'] as any).permissions, ['events'])
 })
 
 test('who may change whose access', () => {

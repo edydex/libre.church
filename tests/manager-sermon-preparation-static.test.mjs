@@ -74,7 +74,7 @@ test('Payload wires a same-origin manager sermon-preparation task into admin', a
   assert.doesNotMatch(client, /max=\{999\}/)
 
   assert.match(endpoint, /startsWith\('SyncShow '\)/)
-  assert.match(endpoint, /role" IN \('owner', 'admin', 'leader'\)/)
+  assert.match(endpoint, /membershipGrantsSql\(\['sermons'/)
   assert.match(endpoint, /FOR SHARE/)
   assert.match(endpoint, /authorize:\s*database => assertLiveManager/)
   assert.match(endpoint, /Idempotency-Key is required/)

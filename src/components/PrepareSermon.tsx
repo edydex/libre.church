@@ -2,11 +2,11 @@ import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps } from 'payload'
 import PrepareSermonClient from './PrepareSermonClient'
 import { redirect } from 'next/navigation'
-import { workspaceDoor } from '../lib/workspaceNavigation'
+import { workspacePageDoor } from '../lib/workspacePageDoor'
 
-export default function PrepareSermon(props: AdminViewServerProps) {
+export default async function PrepareSermon(props: AdminViewServerProps) {
   const { initPageResult } = props
-  const signIn = workspaceDoor(initPageResult, '/admin/prepare-sermon', props.searchParams)
+  const signIn = await workspacePageDoor(initPageResult, '/admin/prepare-sermon', props.searchParams)
   if (signIn) redirect(signIn)
   return (
     <DefaultTemplate

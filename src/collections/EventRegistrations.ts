@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { canManage, updateRelationAsSystemAdmin } from '@/access'
 import { REGISTRATION_STATUSES } from '@/lib/eventRegistration'
 
 // Sign-ups from public event pages. Visitors never use this collection's API:
@@ -18,10 +18,10 @@ export const EventRegistrations: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: manageCommunityContent,
+    read: canManage('events'),
     create: () => false,
-    update: manageCommunityContent,
-    delete: manageCommunityContent,
+    update: canManage('events'),
+    delete: canManage('events'),
   },
   defaultSort: ['-createdAt'],
   fields: [

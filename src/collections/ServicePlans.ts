@@ -1,7 +1,7 @@
 import type { CollectionConfig, FieldAccess, FilterOptions, Where } from 'payload'
 import {
-  createCommunityContent,
-  manageCommunityContent,
+  canCreate,
+  canManage,
   updateRelationAsSystemAdmin,
 } from '@/access'
 import { CANONICAL_BIBLE_BOOKS } from '@/lib/syncshow/BibleRange'
@@ -76,9 +76,9 @@ export const ServicePlans: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: manageCommunityContent,
-    create: createCommunityContent,
-    update: manageCommunityContent,
+    read: canManage('services'),
+    create: canCreate('services'),
+    update: canManage('services'),
     // Archived and cancelled states preserve the stable identity SyncShow has
     // already seen. Plans are therefore never physically deleted.
     delete: () => false,

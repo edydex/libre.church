@@ -112,7 +112,7 @@ export default function PeopleDirectory({ people, households, access: initialAcc
         <label>{t('Access')}<select value={accessFilter} onChange={event => setAccessFilter(event.target.value as AccessFilter)}>
           <option value="all">{t('Everyone')}</option>
           <option value="admin">{t('Administrators')} ({accessCount('admin')})</option>
-          <option value="leader">{t('Leaders')} ({accessCount('leader')})</option>
+          <option value="leader">{t('Custom access')} ({accessCount('leader')})</option>
           <option value="member">{t('Basic')} ({accessCount('member')})</option>
           <option value="invited">{t('Invited')} ({accessCount('invited')})</option>
           <option value="none">{t('No account')} ({accessCount('none')})</option>

@@ -70,11 +70,11 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
       if (published) return contentJson({ ...published, id: String(doc.id), publicPageUrl: `${communityPublicConfig.publicUrl}/songs/${encodeURIComponent(doc.slug)}` })
       const access = await communityRequestAccess(payload, request.headers, communityId)
       // A Members song: its shared words, for signed-in members of this church only (managers see everything below).
-      const forMembers = access.authenticated && !access.manager ? memberSongContent(doc as unknown as Record<string, unknown>) : null
+      const forMembers = access.authenticated && !access.can('songs', 'services') ? memberSongContent(doc as unknown as Record<string, unknown>) : null
       if (forMembers) return contentJson({ ...forMembers, id: String(doc.id), publicPageUrl: `${communityPublicConfig.publicUrl}/songs/${encodeURIComponent(doc.slug)}` })
       if (!access.authenticated
         || doc.status === 'archived'
-        || !access.manager) {
+        || !access.can('songs', 'services')) {
         return contentJson({ error: 'Not found.' }, { status: 404 })
       }
     } else if (doc.status !== 'published') {

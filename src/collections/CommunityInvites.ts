@@ -2,11 +2,12 @@ import type { CollectionConfig } from 'payload'
 import { isSystemAdmin } from '@/access'
 import { sendInvitationEmail } from '@/lib/communityInvitationEmail'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
+import { normalizePermissions } from '@/lib/churchPermissions'
 import { workspaceLanguageOptions } from '@/lib/workspaceLanguage'
 
 const invitationRoles = [
   { label: { en: 'Member', ru: 'Участник' }, value: 'member' },
-  { label: { en: 'Church leader — workspace access', ru: 'Руководитель церкви — рабочая область' }, value: 'leader' },
+  { label: { en: 'Custom — chosen checkboxes', ru: 'Особый — выбранные права' }, value: 'leader' },
   { label: { en: 'Church administrator — workspace access', ru: 'Администратор церкви — рабочая область' }, value: 'admin' },
 ]
 
@@ -69,6 +70,8 @@ export const CommunityInvites: CollectionConfig = {
       options: invitationRoles,
       admin: { description: { en: 'Members receive a Heritage join link. Leaders and church administrators receive a workspace password-setup link for service planning, songs and sermons. This does not grant server-wide administration or reduce an existing role.', ru: 'Участники получают ссылку для подключения к Heritage. Руководители и администраторы церкви получают ссылку для создания пароля и доступа к подготовке богослужений, песням и проповедям. Приглашение не предоставляет права администратора сервера и не снижает существующие права.' } },
     },
+    // Custom access: the checkboxes the person gets when they accept (see lib/churchPermissions). Empty means every checkbox.
+    { name: 'permissions', type: 'json', admin: { hidden: true }, hooks: { beforeChange: [({ value }) => normalizePermissions(value)] } },
     {
       name: 'preferredLanguage', label: { en: 'Invitation and workspace language', ru: 'Язык приглашения и рабочей области' },
       type: 'select', defaultValue: 'en', options: workspaceLanguageOptions,

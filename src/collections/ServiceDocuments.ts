@@ -6,8 +6,8 @@ import type {
   FieldAccess,
 } from 'payload'
 import {
-  createCommunityContent,
-  manageCommunityContent,
+  canCreate,
+  manageServiceDocuments,
   updateRelationAsSystemAdmin,
 } from '@/access'
 import serviceCore from '../../packages/service-core/node.js'
@@ -193,9 +193,9 @@ export const ServiceDocuments: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: manageCommunityContent,
-    create: createCommunityContent,
-    update: manageCommunityContent,
+    read: manageServiceDocuments,
+    create: canCreate('services', 'sermons'),
+    update: manageServiceDocuments,
     delete: () => false,
   },
   hooks: {

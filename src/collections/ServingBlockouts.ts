@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { canCreate, canManage, updateRelationAsSystemAdmin } from '@/access'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { NOTE_LIMIT } from '@/lib/serving'
 import { prepareServingBlockout } from '@/lib/servingHooks'
@@ -17,7 +17,7 @@ export const ServingBlockouts: CollectionConfig = {
     components: { views: { list: { Component: '@/components/ServingListRedirect#AwayListRedirect' } } },
   },
   defaultSort: ['startDate', 'id'],
-  access: { read: manageCommunityContent, create: createCommunityContent, update: manageCommunityContent, delete: manageCommunityContent },
+  access: { read: canManage('schedule'), create: canCreate('schedule'), update: canManage('schedule'), delete: canManage('schedule') },
   hooks: { beforeChange: [prepareServingBlockout] },
   fields: [
     {

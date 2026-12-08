@@ -2,9 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { CollectionConfig } from 'payload'
 import {
-  createCommunityContent,
+  canCreate,
   createMemberCommunityContent,
 } from '../src/access.ts'
+
+// What owners, administrators and "Songs" may add (the rule every checkbox shares).
+const createCommunityContent = canCreate('songs')
 import { Books } from '../src/collections/Books.ts'
 import { Commentaries } from '../src/collections/Commentaries.ts'
 import { EventRsvps } from '../src/collections/EventRsvps.ts'
@@ -21,6 +24,7 @@ type Membership = {
   community: string | { id: string }
   role: string
   user: string
+  permissions?: string[] | null
 }
 
 function requestFor(memberships: Membership[], user: Record<string, unknown> | null = {
@@ -33,7 +37,7 @@ function requestFor(memberships: Membership[], user: Record<string, unknown> | n
       find: async (args: Record<string, any>) => {
         assert.equal(args.collection, 'memberships')
         assert.equal(args.overrideAccess, true)
-        const clauses = args.where.and as Array<Record<string, any>>
+        const clauses = (args.where.and || [args.where]) as Array<Record<string, any>>
         const expectedUser = clauses.find(clause => clause.user)?.user.equals
         const roles = clauses.find(clause => clause.role)?.role.in as string[] | undefined
         return {
@@ -73,6 +77,16 @@ test('manager create access permits the data-less form probe but keeps supplied 
   assert.equal(await allowed(createCommunityContent, req, {
     community: 'church-elsewhere',
   }), false)
+})
+
+test('Custom access adds only what its checkboxes allow; an older leader without a list keeps them all', async () => {
+  const req = requestFor([
+    { community: 'church-1', role: 'leader', user: 'user-1', permissions: ['events'] },
+    { community: 'church-2', role: 'leader', user: 'user-1', permissions: null },
+  ])
+  assert.equal(await allowed(canCreate('events'), req, { community: 'church-1' }), true)
+  assert.equal(await allowed(canCreate('songs'), req, { community: 'church-1' }), false)
+  assert.equal(await allowed(canCreate('songs'), req, { community: 'church-2' }), true)
 })
 
 test('manager create-form access remains closed without an eligible manager membership', async () => {
@@ -130,11 +144,13 @@ test('every collection using the probe fallback still requires community validat
   const memberCollections: CollectionConfig[] = [EventRsvps, PlanNotes]
 
   for (const [access, collections] of [
-    [createCommunityContent, managerCollections],
+    [null, managerCollections],
     [createMemberCommunityContent, memberCollections],
   ] as const) {
     for (const collection of collections) {
-      assert.equal(collection.access?.create, access, `${collection.slug} create access`)
+      // Manager collections each use their own checkbox (or administrators only); members share one rule.
+      if (access) assert.equal(collection.access?.create, access, `${collection.slug} create access`)
+      else assert.equal(typeof collection.access?.create, 'function', `${collection.slug} create access`)
       const community = collection.fields.find(field => (
         'name' in field && field.name === 'community'
       ))

@@ -5,7 +5,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { churchWorkspaceLinks, isWorkspaceLinkActive } from '@/lib/churchWorkspaceLinks'
 
-export default function AdminNav({ administrator = true, appURL = 'https://libre.church' }: { administrator?: boolean; appURL?: string }) {
+// Pages the menu may hide (the same list as lib/workspaceAccess WORKSPACE_PAGES).
+const KNOWN_PAGES = new Set(['/admin/plan-service', '/admin/live-translation', '/admin/prepare-sermon', '/admin/sermon-publications', '/admin/collections/songs',
+  '/admin/collections/sermons', '/admin/collections/media', '/admin/collections/events', '/admin/serving', '/admin/people', '/admin/collections/reading-plans',
+  '/admin/collections/books', '/admin/church-settings', '/admin/bible-translations'])
+
+export default function AdminNav({ pages, appURL = 'https://libre.church' }: { pages?: string[]; appURL?: string }) {
+  // Pages missing from the list are hidden; without a list (older callers) everything shows.
+  const may = (href: string) => !pages || pages.includes(href) || !KNOWN_PAGES.has(href)
   const pathname = usePathname()
   const { i18n } = useTranslation()
   const ru = i18n.language === 'ru'
@@ -39,16 +46,16 @@ export default function AdminNav({ administrator = true, appURL = 'https://libre
           <button type="button" aria-label={ru ? 'Закрыть меню' : 'Close workspace menu'} onClick={() => setNavOpen(false)}>×</button>
         </div>
         <div className="heritage-admin-nav__primary">
-          {churchWorkspaceLinks.filter(item => administrator || item.href !== '/admin/bible-translations').map(item => link(item.href, ru ? labels[item.label] : item.label))}
+          {churchWorkspaceLinks.filter(item => may(item.href)).map(item => link(item.href, ru ? labels[item.label] : item.label))}
         </div>
         <div className="heritage-admin-nav__secondary">
           <p>{ru ? 'Управление церковью' : 'Church administration'}</p>
-          {link('/admin/collections/events', ru ? 'События' : 'Events')}
-          {link('/admin/people', ru ? 'Люди' : 'People')}
-          {link('/admin/serving', ru ? 'Служение' : 'Serving')}
-          {administrator && link('/admin/collections/reading-plans', ru ? 'Планы чтения' : 'Reading plans')}
-          {administrator && link('/admin/collections/books', ru ? 'Книги' : 'Books')}
-          {administrator && link('/admin/church-settings', ru ? 'Настройки церкви' : 'Church settings')}
+          {may('/admin/collections/events') && link('/admin/collections/events', ru ? 'События' : 'Events')}
+          {may('/admin/people') && link('/admin/people', ru ? 'Люди' : 'People')}
+          {may('/admin/serving') && link('/admin/serving', ru ? 'Служение' : 'Serving')}
+          {may('/admin/collections/reading-plans') && link('/admin/collections/reading-plans', ru ? 'Планы чтения' : 'Reading plans')}
+          {may('/admin/collections/books') && link('/admin/collections/books', ru ? 'Книги' : 'Books')}
+          {may('/admin/church-settings') && link('/admin/church-settings', ru ? 'Настройки церкви' : 'Church settings')}
         </div>
         <div className="heritage-admin-nav__footer">
           <a href={appURL} target="_blank" rel="noreferrer">{ru ? 'Приложение церкви ↗' : 'Church app ↗'}</a>

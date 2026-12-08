@@ -1,4 +1,6 @@
 import { sql } from '@payloadcms/db-postgres'
+import { grants } from '@/lib/churchPermissions'
+import { membershipGrantsSql } from '@/lib/churchPermissionsSql'
 import { createHash, randomBytes } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
 import { hashOpaqueToken } from '@/lib/tokens'
@@ -93,7 +95,7 @@ async function managerMembership(
   userId: number,
   communityId: number,
 ) {
-  return (await req.payload.find({
+  const membership = (await req.payload.find({
     collection: 'memberships',
     depth: 0,
     limit: 1,
@@ -103,10 +105,10 @@ async function managerMembership(
       and: [
         { user: { equals: userId } },
         { community: { equals: communityId } },
-        { role: { in: ['owner', 'admin', 'leader'] } },
       ],
     },
-  })).docs[0]
+  })).docs[0] as { role?: string | null; permissions?: unknown } | undefined
+  return grants(membership, 'songs') ? membership : undefined
 }
 
 export async function authorizeSongMemberSharing(
@@ -237,7 +239,7 @@ async function recheckAuthority(
     FROM "memberships"
     WHERE "community_id" = ${authority.communityId}
       AND "user_id" = ${authority.userId}
-      AND "role" IN ('owner', 'admin', 'leader')
+      AND ${membershipGrantsSql(['songs'])}
     LIMIT 2
     FOR UPDATE;
   `))

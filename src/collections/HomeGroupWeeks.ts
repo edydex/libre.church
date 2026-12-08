@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { manageAsAdministrator, updateRelationAsSystemAdmin } from '@/access'
 import { MEETING_STATUSES, NOTE_LIMIT } from '@/lib/homeGroups'
 
 // One answer per group per meeting date: meeting or not, and an optional public
@@ -9,7 +9,7 @@ export const HomeGroupWeeks: CollectionConfig = {
   labels: { singular: { en: 'Home group week', ru: 'Неделя группы' }, plural: { en: 'Home group weeks', ru: 'Недели групп' } },
   admin: { hidden: true, useAsTitle: 'date' },
   indexes: [{ fields: ['group', 'date'], unique: true }],
-  access: { read: manageCommunityContent, create: () => false, update: () => false, delete: manageCommunityContent },
+  access: { read: manageAsAdministrator, create: () => false, update: () => false, delete: manageAsAdministrator },
   fields: [
     { name: 'community', type: 'relationship', relationTo: 'communities', required: true, index: true, access: { update: updateRelationAsSystemAdmin } },
     { name: 'group', type: 'relationship', relationTo: 'home-groups', required: true, index: true },

@@ -25,7 +25,7 @@ export async function authorizeTranslation(req: PayloadRequest, options: { origi
   } else {
     const access = await communityRequestAccess(req.payload, req.headers, communityId)
     if (!access.user) throw new SyncShowProtocolError('ACCESS', 'Sign in to control live translation.', 401)
-    if (!access.manager) throw new SyncShowProtocolError('ACCESS', 'A church manager account is required.', 403)
+    if (!access.can('translation')) throw new SyncShowProtocolError('ACCESS', 'Live translation access is required.', 403)
     identity = `community:${communityId}:user:${access.user.id}`
   }
   return { origin, communityId, identity }

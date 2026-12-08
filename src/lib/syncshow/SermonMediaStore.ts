@@ -1,4 +1,6 @@
 import { sql } from '@payloadcms/db-postgres'
+import { grants } from '@/lib/churchPermissions'
+import { membershipGrantsSql } from '@/lib/churchPermissionsSql'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Payload, PayloadRequest } from 'payload'
 import { createOpaqueToken, hashOpaqueToken } from '@/lib/tokens'
@@ -202,7 +204,7 @@ async function managerMembership(
   userId: number,
   communityId: number,
 ) {
-  return (await req.payload.find({
+  const membership = (await req.payload.find({
     collection: 'memberships',
     depth: 0,
     limit: 1,
@@ -212,10 +214,10 @@ async function managerMembership(
       and: [
         { user: { equals: userId } },
         { community: { equals: communityId } },
-        { role: { in: ['owner', 'admin', 'leader'] } },
       ],
     },
-  })).docs[0]
+  })).docs[0] as { role?: string | null; permissions?: unknown } | undefined
+  return grants(membership, 'sermons') ? membership : undefined
 }
 
 export async function authorizeSermonMedia(
@@ -236,7 +238,7 @@ export async function authorizeSermonMedia(
     if (!communityId) throw new SermonMediaError('COMMUNITY_NOT_READY', 'This church has not finished setup.', 503)
     const access = await communityRequestAccess(req.payload, req.headers, communityId)
     if (!access.user) throw new SermonMediaError('UNAUTHORIZED', 'Sign in to manage sermon recordings.', 401)
-    if (!access.manager) throw new SermonMediaError('MANAGER_REQUIRED', 'A church manager account is required.', 403)
+    if (!access.can('sermons')) throw new SermonMediaError('MANAGER_REQUIRED', 'Sermons access is required.', 403)
     return Object.freeze({ connectionId: null, communityId: Number(communityId), userId: relationId(access.user.id), mode })
   }
   const found = (await req.payload.find({
@@ -402,7 +404,7 @@ export async function recheckSermonMediaAuthority(
     FROM "memberships"
     WHERE "community_id" = ${authority.communityId}
       AND "user_id" = ${authority.userId}
-      AND "role" IN ('owner', 'admin', 'leader')
+      AND ${membershipGrantsSql(['sermons'])}
     LIMIT 2
     FOR UPDATE;
   `))

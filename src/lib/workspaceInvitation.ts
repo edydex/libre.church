@@ -149,8 +149,10 @@ export const acceptWorkspaceInvitations: CollectionAfterLoginHook = async ({
           community,
           user: user.id,
           role: invitation.role,
+          // Custom access brings its checkboxes along.
+          ...(invitation.role === 'leader' ? { permissions: (invitation as { permissions?: unknown }).permissions ?? null } : {}),
           joinedAt: new Date().toISOString(),
-        },
+        } as never,
       })
     } else if (roleRank[invitation.role] > roleRank[membership.role]) {
       await req.payload.update({
@@ -158,7 +160,7 @@ export const acceptWorkspaceInvitations: CollectionAfterLoginHook = async ({
         id: membership.id,
         req,
         overrideAccess: true,
-        data: { role: invitation.role },
+        data: { role: invitation.role, ...(invitation.role === 'leader' ? { permissions: (invitation as { permissions?: unknown }).permissions ?? null } : {}) } as never,
       })
     }
     await req.payload.update({

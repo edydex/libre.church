@@ -1,7 +1,7 @@
 import typography from '../../packages/service-core/node/services/project/SlideTypography.js'
 import type { CollectionConfig, Field } from 'payload'
 import { captureSongPublicationIntent, prepareSongPublication, withdrawSongPublicLinks } from '@/lib/songPublication'
-import { createCommunityContent, manageCommunityContent, readSongsByVisibility } from '@/access'
+import { canCreate, canManage, readSongsByVisibility } from '@/access'
 import { communityContentFields } from '@/fields/communityContentFields'
 import { fillSongSlug } from '@/lib/contentAdmin'
 import { assignSongCommunity } from '@/lib/songEditor'
@@ -34,8 +34,8 @@ export const Songs: CollectionConfig = {
   defaultSort: ['title', 'id'],
   access: {
     read: readSongsByVisibility,
-    create: createCommunityContent,
-    update: manageCommunityContent,
+    create: canCreate('songs'),
+    update: canManage('songs'),
     // Sync clients and administrators archive or make a song private. Hard
     // deletion would make offline conflict resolution ambiguous.
     delete: () => false,

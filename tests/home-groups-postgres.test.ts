@@ -52,7 +52,9 @@ test('home groups: leaders answer each week from their private link, the website
         return user
       }
       await account('owner@example.invalid', 'owner')
-      const leader = await account('leader@example.invalid', 'leader')
+      // Home groups are church administration: an administrator sets them up (Custom access cannot).
+      const leader = await account('leader@example.invalid', 'admin')
+      const custom = await account('custom@example.invalid', 'leader')
       const member = await account('member@example.invalid', 'member')
       const person = (data: Record<string, unknown>) => payload.create({ collection: 'people', overrideAccess: true, data: { community: church.id, ...data } })
       const pavel = await person({ firstName: 'Pavel', lastName: 'L', email: 'pavel@example.invalid', phone: '(206) 555-0101' })
@@ -63,6 +65,7 @@ test('home groups: leaders answer each week from their private link, the website
       // Church leaders set up groups; members cannot read them through the API.
       const create = (data: Record<string, unknown>) => payload.create({ collection: 'home-groups', overrideAccess: false, user: leader, data })
       await assert.rejects(create({ name: 'Wrong', weekday: 'tuesday', leaders: [stranger.id] }), /this church’s directory/)
+      await assert.rejects(payload.create({ collection: 'home-groups', overrideAccess: false, user: custom, data: { name: 'Not mine', weekday: 'monday', leaders: [pavel.id] } }), /not allowed/)
       const tacoma = await create({ name: ' Tacoma ', weekday: 'tuesday', leaders: [pavel.id] })
       assert.equal(tacoma.name, 'Tacoma')
       const teens = await create({ name: 'Teens', weekday: 'friday', audience: 'teens', leaders: [ivan.id] })

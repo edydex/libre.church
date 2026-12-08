@@ -1,3 +1,4 @@
+import { grants } from '@/lib/churchPermissions'
 import {
   headersWithCors,
   type Endpoint,
@@ -317,7 +318,7 @@ function html(value: string, status = 200) {
 }
 
 async function managerMembership(req: PayloadRequest, userId: number | string, communityId: number | string) {
-  return (await req.payload.find({
+  const membership = (await req.payload.find({
     collection: 'memberships',
     depth: 0,
     limit: 1,
@@ -326,10 +327,10 @@ async function managerMembership(req: PayloadRequest, userId: number | string, c
       and: [
         { user: { equals: userId } },
         { community: { equals: communityId } },
-        { role: { in: ['owner', 'admin', 'leader'] } },
       ],
     },
-  })).docs[0]
+  })).docs[0] as { role?: string | null; permissions?: unknown } | undefined
+  return grants(membership, 'services') ? membership : undefined
 }
 
 async function configuredCommunity(req: PayloadRequest) {

@@ -3,11 +3,11 @@ import type { AdminViewServerProps } from 'payload'
 import SermonPublicationReviewClient from './SermonPublicationReviewClient'
 import { parseSermonPublicationReviewTarget } from './sermonPublicationReviewModel'
 import { redirect } from 'next/navigation'
-import { workspaceDoor } from '../lib/workspaceNavigation'
+import { workspacePageDoor } from '../lib/workspacePageDoor'
 
-export default function SermonPublicationReview(props: AdminViewServerProps) {
+export default async function SermonPublicationReview(props: AdminViewServerProps) {
   const { initPageResult } = props
-  const signIn = workspaceDoor(initPageResult, '/admin/sermon-publications', props.searchParams)
+  const signIn = await workspacePageDoor(initPageResult, '/admin/sermon-publications', props.searchParams)
   if (signIn) redirect(signIn)
   const initialTarget = parseSermonPublicationReviewTarget(props.searchParams)
   return (

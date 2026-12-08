@@ -111,7 +111,7 @@ export const homeGroupEndpoints: Endpoint[] = [
     try {
       const { communityId, today } = await church(req)
       const access = await communityRequestAccess(req.payload, req.headers, communityId)
-      if (!access.manager) throw new GroupError('Sign in as a church owner, administrator or leader.', access.authenticated ? 403 : 401)
+      if (!access.administrator) throw new GroupError('Sign in as a church owner or administrator.', access.authenticated ? 403 : 401)
       const body = await readBody(req)
       const group = await findGroup(req, communityId, req.routeParams?.id)
       if (!group) throw new GroupError('This group was not found.', 404)

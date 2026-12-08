@@ -1,5 +1,5 @@
 import type { CollectionBeforeChangeHook, CollectionConfig, FieldAccess } from 'payload'
-import { isSystemAdmin, manageCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { canManage, isSystemAdmin, updateRelationAsSystemAdmin } from '@/access'
 
 const systemAdminField: FieldAccess = ({ req }) => req.user?.systemRole === 'system-admin'
 const protectedFieldAccess = {
@@ -41,9 +41,9 @@ export const SyncShowConnections: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: manageCommunityContent,
+    read: canManage('services'),
     create: () => false,
-    update: manageCommunityContent,
+    update: canManage('services'),
     delete: () => false,
   },
   hooks: { beforeChange: [keepRevocationOneWay] },

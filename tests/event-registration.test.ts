@@ -127,5 +127,5 @@ test('the migration is registered and the collection is not writable through its
   assert.match(migration, /"payload_locked_documents_rels" ADD COLUMN "event_registrations_id"/)
   const collection = readFileSync(new URL('../src/collections/EventRegistrations.ts', import.meta.url), 'utf8')
   assert.match(collection, /create: \(\) => false/)
-  assert.match(collection, /read: manageCommunityContent/)
+  assert.match(collection, /read: canManage\('events'\)/)
 })

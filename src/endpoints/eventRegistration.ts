@@ -228,7 +228,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       const communityId = await getConfiguredCommunityId(req.payload)
       if (!communityId) throw new Error('Church settings are unavailable.')
       const access = await communityRequestAccess(req.payload, req.headers, communityId)
-      if (!access.manager) return json(req, { error: 'Sign in as a church manager to download sign-ups.' }, access.authenticated ? 403 : 401)
+      if (!access.can('events')) return json(req, { error: 'Sign in as someone who manages events to download sign-ups.' }, access.authenticated ? 403 : 401)
       const eventId = String(req.routeParams?.id || '')
       if (!/^\d+$/.test(eventId)) return json(req, { error: 'Choose a valid event.' }, 404)
       const event = (await req.payload.find({ collection: 'events', depth: 0, limit: 1, overrideAccess: true, req,

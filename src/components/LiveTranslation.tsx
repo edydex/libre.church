@@ -1,13 +1,13 @@
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps } from 'payload'
 import { redirect } from 'next/navigation'
-import { workspaceDoor } from '@/lib/workspaceNavigation'
+import { workspacePageDoor } from '@/lib/workspacePageDoor'
 import LiveTranslationClient from './LiveTranslationClient'
 
-export default function LiveTranslation(props: AdminViewServerProps) {
+export default async function LiveTranslation(props: AdminViewServerProps) {
   const { initPageResult } = props
   // A signed-in account the workspace is not for (a Basic member) is sent to the church app instead.
-  const door = workspaceDoor(initPageResult, '/admin/live-translation', props.searchParams, { signedOutAllowed: true })
+  const door = await workspacePageDoor(initPageResult, '/admin/live-translation', props.searchParams, { signedOutAllowed: true })
   if (door) redirect(door)
   // SyncShow supplies its scoped credential to the client API request, not this
   // HTML request. Let that request distinguish a paired window from a visitor.

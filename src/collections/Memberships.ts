@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 import { isSystemAdmin, readCommunityMembership } from '@/access'
 import { createProfileForNewMember } from '@/lib/peopleAccounts'
+import { normalizePermissions } from '@/lib/churchPermissions'
 
 export const Memberships: CollectionConfig = {
   slug: 'memberships',
@@ -34,10 +35,13 @@ export const Memberships: CollectionConfig = {
       options: [
         { label: 'Owner', value: 'owner' },
         { label: 'Church administrator', value: 'admin' },
-        { label: 'Group leader', value: 'leader' },
+        { label: 'Custom (checkboxes)', value: 'leader' },
         { label: 'Member', value: 'member' },
       ],
     },
+    // Custom access: the checkboxes this person has (see lib/churchPermissions). Empty means every checkbox.
+    { name: 'permissions', type: 'json', admin: { readOnly: true, description: 'Changed from People → Access.' },
+      hooks: { beforeChange: [({ value }) => normalizePermissions(value)] } },
     { name: 'joinedAt', type: 'date', required: true, defaultValue: () => new Date().toISOString() },
   ],
 }

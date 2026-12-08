@@ -52,7 +52,7 @@ export async function churchInviteResponse(req: PayloadRequest) {
     const body = await readBody(req)
     const teamId = body.teamId == null || body.teamId === '' ? null : Number(body.teamId)
     if (teamId !== null && (!Number.isSafeInteger(teamId) || teamId < 1)) throw new InviteError('Choose a team.')
-    if (!access.manager) {
+    if (!access.can('invite')) {
       const led = await ledTeamIds(req, access.user.id, communityId)
       if (!led.length) throw new InviteError('Church leaders and team leaders can invite people.', 403)
       if (teamId === null || !led.includes(teamId)) throw new InviteError('Invite people onto a team you lead.', 403)

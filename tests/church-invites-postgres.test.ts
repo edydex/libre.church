@@ -8,13 +8,18 @@ import config from '../src/payload.config.ts'
 import { migrations } from '../src/migrations/index.ts'
 import { churchInviteResponse } from '../src/endpoints/churchInvites.ts'
 import { meEndpoints } from '../src/endpoints/me.ts'
-import { canOpenWorkspace, workspaceRole } from '../src/lib/workspaceAccess.ts'
+import { canOpenWorkspace, mayOpenPage, workspaceAccess, workspaceRole } from '../src/lib/workspaceAccess.ts'
+import { communityRequestAccess } from '../src/lib/communityMemberRequest.ts'
+import { grants, PERMISSIONS } from '../src/lib/churchPermissions.ts'
+import { membershipGrantsSql } from '../src/lib/churchPermissionsSql.ts'
+import { changeRoleResponse, inviteResponse } from '../src/endpoints/peopleAccess.ts'
+import { sql } from 'drizzle-orm'
 import { workspaceDoor } from '../src/lib/workspaceNavigation.ts'
 import { assertDisposableLiveDatabase } from './lib/disposableLiveDatabase.ts'
 
 const url = process.env.CHURCH_INVITES_TEST_DATABASE_URL
 
-test('workspace door: owners, administrators and leaders open the admin panel; Basic members use the church app',
+test('workspace door, Custom access checkboxes, and inviting from the church app',
   { skip: !url, timeout: 240_000 }, async () => {
     assertDisposableLiveDatabase({ databaseUrl: url, expectedDatabase: 'heritage_church_invites_test',
       expectedMarker: 'heritage-church-invites-test-v1', variableName: 'CHURCH_INVITES_TEST_DATABASE_URL' })
@@ -160,6 +165,84 @@ test('workspace door: owners, administrators and leaders open the admin panel; B
       // The same address cannot be emailed over and over.
       for (let index = 0; index < 2; index++) await invite({ name: 'Wes Worship', email: 'wes@example.invalid', teamId: worship.id }, leaderAuth)
       assert.equal((await invite({ name: 'Wes Worship', email: 'wes@example.invalid', teamId: worship.id }, leaderAuth)).status, 429)
+
+      // ---- Custom access: checkboxes ----
+      const custom = async (email: string, permissions: string[] | null) => {
+        const user = await account(email, null)
+        await payload.create({ collection: 'memberships', overrideAccess: true, data: { community: church.id, user: user.id, role: 'leader', permissions, joinedAt: new Date().toISOString() } })
+        return { ...user, collection: 'users' }
+      }
+      const vlad = await custom('vlad@example.invalid', ['songs', 'invite', 'events', 'schedule'])
+      const appOnly = await custom('apponly@example.invalid', ['schedule', 'invite'])
+      const planner = await custom('planner@example.invalid', ['services'])
+      const older = await custom('older@example.invalid', null)
+      const asUser = (user: any) => ({ user, overrideAccess: false })
+      const attempt = async (work: () => Promise<unknown>) => { try { await work(); return true } catch { return false } }
+      const song = (user: any) => attempt(() => payload.create({ collection: 'songs', ...asUser(user), data: { community: church.id, title: `Song by ${user.email}` } }))
+      const event = (user: any) => attempt(() => payload.create({ collection: 'events', ...asUser(user), data: { community: church.id, title: 'Picnic', startsAt: new Date().toISOString(), timeZone: 'America/Los_Angeles' } }))
+      const group = (user: any) => attempt(() => payload.create({ collection: 'home-groups', ...asUser(user), data: { community: church.id, name: `Group ${user.email}`, weekday: 'tuesday', leaders: [leadPerson.id] } }))
+      const plans = (user: any) => payload.find({ collection: 'service-documents', ...asUser(user), limit: 1 }).then(() => true, () => false)
+      const plainUser = { ...plain, collection: 'users' }, adminUser = { ...admin, collection: 'users' }
+
+      // Vlad: songs, events, inviting and scheduling, but not service slides.
+      assert.equal(await song(vlad), true)
+      assert.equal(await event(vlad), true)
+      assert.equal(await song(planner), false, 'service slides alone do not add songs')
+      assert.equal(await event(planner), false)
+      assert.equal(await song(plainUser), false)
+      assert.equal(await song(older), true, 'a leader saved before the checkboxes keeps every checkbox')
+      // Home groups (and books, reading plans) are for administrators.
+      assert.equal(await group(older), false)
+      assert.equal(await group(adminUser), true)
+      const serviceRules = (await import('../src/access.ts')).manageServiceDocuments
+      const reqFor = async (user: any) => { const req: any = await createLocalReq({ user }, payload); return req }
+      assert.equal(await serviceRules({ req: await reqFor(vlad) } as any), false, 'Vlad cannot open service plans')
+      assert.ok(await serviceRules({ req: await reqFor(planner) } as any))
+      assert.equal(await plans(vlad), false, 'Vlad cannot read service plans')
+      assert.equal(await plans(planner), true)
+
+      // The workspace: Vlad sees songs and events, not the planner; schedule/invite only stays in the app.
+      const pages = async (user: any) => { const access = await workspaceAccess(await reqFor(user)); return ['/admin/collections/songs', '/admin/collections/events', '/admin/plan-service', '/admin/people', '/admin/serving'].filter(href => mayOpenPage(access, href)) }
+      assert.deepEqual(await pages(vlad), ['/admin/collections/songs', '/admin/collections/events', '/admin/serving'])
+      assert.deepEqual(await pages(planner), ['/admin/plan-service'])
+      assert.deepEqual(await pages(appOnly), [], 'scheduling and inviting alone use the church app')
+      assert.equal(await canOpenWorkspace({ req: await reqFor(appOnly) }), false)
+      assert.deepEqual(await pages(adminUser), ['/admin/collections/songs', '/admin/collections/events', '/admin/plan-service', '/admin/people', '/admin/serving'])
+
+      // The app profile and the request helper follow the checkboxes.
+      const vladAuth = await login('vlad@example.invalid'), appOnlyAuth = await login('apponly@example.invalid'), plannerAuth = await login('planner@example.invalid')
+      assert.deepEqual(await profile(vladAuth).then(row => [row.invite, Boolean(row.workspaceUrl)]), ['church', true])
+      assert.deepEqual(await profile(appOnlyAuth).then(row => [row.invite, row.workspaceUrl]), ['church', null])
+      assert.deepEqual(await profile(plannerAuth).then(row => [row.invite, Boolean(row.workspaceUrl)]), [null, true])
+      const helper = await communityRequestAccess(payload, new Headers(vladAuth), church.id)
+      assert.deepEqual([helper.can('songs'), helper.can('services'), helper.can('translation'), helper.administrator], [true, false, false, false])
+      assert.equal((await invite({ name: 'Pia Planner', email: 'pia@example.invalid' }, plannerAuth)).status, 403, 'no "Invite people", no team: no inviting')
+      assert.equal((await invite({ name: 'Ivy Invited', email: 'ivy@example.invalid' }, vladAuth)).body.outcome, 'invited')
+
+      // The SQL version of the rule agrees with the code version for everyone and every checkbox.
+      const rows = (await pool.query(`SELECT user_id, role, permissions FROM memberships WHERE community_id = $1`, [church.id])).rows
+      for (const permission of PERMISSIONS) {
+        const allowed = await payload.db.drizzle.execute(sql`SELECT "user_id" FROM "memberships" WHERE "community_id" = ${church.id} AND ${membershipGrantsSql([permission])}`)
+        const sqlUsers = new Set((allowed.rows || []).map((row: any) => Number(row.user_id)))
+        for (const row of rows) assert.equal(sqlUsers.has(Number(row.user_id)), grants({ role: row.role, permissions: row.permissions }, permission), `${row.role} ${JSON.stringify(row.permissions)} ${permission}`)
+      }
+
+      // People → Access: administrators choose Custom and its checkboxes; an invitation carries them.
+      const adminAuth = await login('admin@example.invalid')
+      const personOf = async (userId: number) => (await payload.find({ collection: 'people', overrideAccess: true, depth: 0, limit: 1, where: { user: { equals: userId } } })).docs[0]
+      const plainPersonId = (await personOf(plain.id)).id
+      const setAccess = async (body: unknown, headers: Record<string, string>, id: number) => {
+        const req: any = await request(body, headers); req.routeParams = { id: String(id) }
+        const response = await changeRoleResponse(req); return { status: response.status, body: await response.json() }
+      }
+      const changed = await setAccess({ role: 'leader', permissions: ['songs', 'media', 'nonsense'] }, adminAuth, plainPersonId)
+      assert.equal(changed.status, 200, JSON.stringify(changed.body))
+      assert.deepEqual([changed.body.access.role, changed.body.access.permissions], ['leader', ['songs', 'media']])
+      assert.equal((await setAccess({ role: 'leader', permissions: ['songs'] }, vladAuth, plainPersonId)).status, 403, 'only owners and administrators change access')
+      const newcomer = await payload.create({ collection: 'people', overrideAccess: true, data: { community: church.id, firstName: 'Ned', lastName: 'New', email: 'ned@example.invalid' } })
+      const inviteReq: any = await request({ role: 'leader', permissions: ['own-sermons'], language: 'en' }, adminAuth); inviteReq.routeParams = { id: String(newcomer.id) }
+      const invited = await (await inviteResponse(inviteReq)).json()
+      assert.deepEqual([invited.access.state, invited.access.role, invited.access.permissions], ['invited', 'leader', ['own-sermons']])
     } finally {
       await payload?.destroy?.()
       await pool.end()

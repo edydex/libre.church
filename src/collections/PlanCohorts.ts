@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, readMemberCommunityContent, updateRelationAsSystemAdmin } from '@/access'
+import { createAsAdministrator, manageAsAdministrator, readMemberCommunityContent, updateRelationAsSystemAdmin } from '@/access'
 import { validateRelatedCommunity } from '@/lib/communityRelationships'
 
 export const PlanCohorts: CollectionConfig = {
@@ -14,9 +14,9 @@ export const PlanCohorts: CollectionConfig = {
   },
   access: {
     read: readMemberCommunityContent,
-    create: createCommunityContent,
-    update: manageCommunityContent,
-    delete: manageCommunityContent,
+    create: createAsAdministrator,
+    update: manageAsAdministrator,
+    delete: manageAsAdministrator,
   },
   hooks: {
     beforeValidate: [async ({ data, originalDoc, req }) => {

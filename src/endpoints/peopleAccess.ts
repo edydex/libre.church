@@ -2,6 +2,7 @@ import { APIError, headersWithCors, type Endpoint, type PayloadRequest } from 'p
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { inviteProblem, isAssignableRole, peopleAccess, roleChangeProblem, type AccessActor, type ChurchRole } from '@/lib/peopleAccess'
 import { relationId } from '@/lib/peopleProfiles'
+import { normalizePermissions, PERMISSIONS } from '@/lib/churchPermissions'
 import { workspaceLanguage } from '@/lib/workspaceLanguage'
 
 class AccessError extends Error {
@@ -64,21 +65,24 @@ function failure(req: PayloadRequest, error: unknown) {
   return json(req, { error: 'Something went wrong. Please try again.' }, 500)
 }
 
-/** Change what someone with an account may do: Basic, Leader or Administrator. */
+/** Change what someone with an account may do: Basic, Custom (with its checkboxes) or Administrator. */
 export async function changeRoleResponse(req: PayloadRequest) {
   try {
     const { communityId, actor } = await actorFor(req)
     const person = await personIn(req, communityId)
-    const { role } = await readBody(req)
+    const { role, permissions: requested } = await readBody(req)
     const userId = relationId(person.user)
     if (!userId) throw new AccessError(409, 'This person has no account yet. Invite them instead.')
     const membership = (await req.payload.find({ collection: 'memberships', depth: 0, limit: 1, overrideAccess: true, req,
       where: { and: [{ community: { equals: communityId } }, { user: { equals: userId } }] } })).docs[0] as Record<string, any> | undefined
     const problem = roleChangeProblem(actor, { userId, role: (membership?.role as ChurchRole) || null }, role)
     if (problem) throw new AccessError(canManage(actor) ? 400 : 403, problem)
-    if (membership) await req.payload.update({ collection: 'memberships', id: membership.id, overrideAccess: true, req, data: { role } as any })
+    // Custom access saves its checkboxes; becoming Custom without a list starts with every checkbox.
+    const permissions = role === 'leader' ? (normalizePermissions(requested) ?? [...PERMISSIONS]) : undefined
+    const data = { role, ...(permissions ? { permissions } : {}) }
+    if (membership) await req.payload.update({ collection: 'memberships', id: membership.id, overrideAccess: true, req, data: data as any })
     // An account on this server that is not in the church yet joins it with that role.
-    else await req.payload.create({ collection: 'memberships', overrideAccess: true, req, data: { community: communityId, user: userId, role } as any })
+    else await req.payload.create({ collection: 'memberships', overrideAccess: true, req, data: { community: communityId, user: userId, ...data } as any })
     return json(req, { access: await accessOf(req, communityId, person, actor) })
   } catch (error) { return failure(req, error) }
 }
@@ -98,7 +102,9 @@ export async function inviteResponse(req: PayloadRequest) {
     const existing = (await req.payload.find({ collection: 'community-invites', depth: 0, limit: 1, overrideAccess: true, req,
       where: { and: [{ community: { equals: communityId } }, { email: { equals: email } }] } })).docs[0] as Record<string, any> | undefined
     const data = { role: body.role, active: true, sendEmailNow: true, displayName: person.fullName || null,
-      preferredLanguage: workspaceLanguage(body.language) }
+      preferredLanguage: workspaceLanguage(body.language),
+      // Custom access: the checkboxes they get when they accept.
+      permissions: body.role === 'leader' ? (normalizePermissions(body.permissions) ?? [...PERMISSIONS]) : null }
     // The invitation's own hook sends the email; if sending fails, nothing is saved and the reason is shown.
     if (existing) await req.payload.update({ collection: 'community-invites', id: existing.id, overrideAccess: true, req, data: data as any })
     else await req.payload.create({ collection: 'community-invites', overrideAccess: true, req, data: { ...data, community: communityId, email } as any })

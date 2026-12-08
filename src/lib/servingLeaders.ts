@@ -2,10 +2,9 @@
 // is on it) without being church administrators. Their account reaches the team through its
 // entry in the church directory (people.user).
 import type { Access, FieldAccess, PayloadRequest, Where } from 'payload'
-import { membershipCommunityIds } from '@/access'
+import { permittedCommunityIds } from '@/access'
 import { refId } from './serving'
 
-export const SERVING_MANAGER_ROLES = ['owner', 'admin', 'leader']
 
 type Req = Parameters<Access>[0]['req'] | PayloadRequest
 
@@ -15,9 +14,9 @@ function remembered<T>(req: Req, key: string, load: () => Promise<T>): Promise<T
   return context[key] as Promise<T>
 }
 
-/** Churches where the signed-in account schedules every team (owner, administrator or church-wide leader). */
+/** Churches where the signed-in account schedules every team (owner, administrator, or “Schedule people”). */
 export function managedChurchIds(req: Req) {
-  return remembered(req, `heritage:serving-managed:${req.user?.id ?? 'anonymous'}`, () => membershipCommunityIds(req, SERVING_MANAGER_ROLES))
+  return remembered(req, `heritage:serving-managed:${req.user?.id ?? 'anonymous'}`, () => permittedCommunityIds(req, ['schedule']))
 }
 
 /** The teams an account leads. `communityId` narrows it to one church. */

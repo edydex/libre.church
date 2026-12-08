@@ -3,7 +3,7 @@ import { prepareCalendarEvent } from '@/lib/calendar'
 import { TURN_EVERY_LIMIT } from '@/lib/serving'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { normalizeRegistrationSettings, validateRegistrationField } from '@/lib/eventRegistration'
-import { createCommunityContent, manageCommunityContent, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
+import { canCreate, canManage, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
 import { canonicalTimeZone, validTimeOfDay, zeffyForm } from '../../packages/calendar-core/index.js'
 
 /** New events start from the church's calendar defaults. */
@@ -36,9 +36,9 @@ export const Events: CollectionConfig = {
   },
   access: {
     read: readChurchEvents,
-    create: createCommunityContent,
-    update: manageCommunityContent,
-    delete: manageCommunityContent,
+    create: canCreate('events'),
+    update: canManage('events'),
+    delete: canManage('events'),
   },
   hooks: {
     // An event's files go with it, from the disk too (the database alone would leave them behind).

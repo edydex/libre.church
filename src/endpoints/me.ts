@@ -12,6 +12,7 @@ import { relationId } from '@/lib/peopleProfiles'
 import { initials, PEOPLE_PHOTO_MAX_BYTES, PEOPLE_PHOTO_TYPES, PEOPLE_PHOTOS_DIR, photoUrl, validPhotoToken } from '@/lib/peoplePhotos'
 import { publicUrl } from '@/lib/publicConfig'
 import { ledTeamIds } from '@/lib/servingLeaders'
+import { WORKSPACE_PERMISSIONS } from '@/lib/churchPermissions'
 
 class MeError extends Error { constructor(message: string, readonly status = 400) { super(message) } }
 type Person = { id: number; fullName?: string | null; firstName?: string | null; preferredName?: string | null; email?: string | null; photo?: unknown }
@@ -36,7 +37,7 @@ async function member(req: PayloadRequest) {
   if (!access.authenticated) throw new MeError('Your account is not part of this church yet.', 403)
   const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
     where: { and: [{ community: { equals: communityId } }, { user: { equals: access.user.id } }] } })).docs[0] as unknown as Person | undefined
-  return { communityId, manager: access.manager, user: access.user as { id: number; email?: string; displayName?: string }, person: person ?? null }
+  return { communityId, access, user: access.user as { id: number; email?: string; displayName?: string }, person: person ?? null }
 }
 
 /** What the app shows for a person: their name, initials and (signed) photo link. */
@@ -46,10 +47,14 @@ export function personCard(person: Person | null | undefined, fallbackName = '')
 }
 
 async function profile(req: PayloadRequest, signedIn: Awaited<ReturnType<typeof member>>) {
-  // Church leaders invite anyone and work in the workspace too; team leaders invite onto their teams.
-  const leadsTeams = !signedIn.manager && (await ledTeamIds(req, signedIn.user.id, signedIn.communityId)).length > 0
+  // "Invite people" invites anyone; team leaders invite onto their teams. Workspace checkboxes open the workspace.
+  const { access } = signedIn
+  const inviteChurch = access.can('invite')
+  const leadsTeams = !inviteChurch && (await ledTeamIds(req, signedIn.user.id, signedIn.communityId)).length > 0
+  const workspace = access.administrator || access.can(...WORKSPACE_PERMISSIONS)
   return { ...personCard(signedIn.person, signedIn.user.displayName || ''), email: signedIn.user.email || null, inDirectory: Boolean(signedIn.person),
-    invite: signedIn.manager ? 'church' : leadsTeams ? 'team' : null, workspaceUrl: signedIn.manager ? `${publicUrl}/admin` : null }
+    invite: inviteChurch ? 'church' : leadsTeams ? 'team' : null, workspaceUrl: workspace ? `${publicUrl}/admin` : null,
+    permissions: [...access.permissions] }
 }
 
 async function limited(req: PayloadRequest, key: string, maximum: number) {

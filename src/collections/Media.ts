@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, readPublishedOrMember, updateRelationAsSystemAdmin } from '@/access'
+import { canCreate, canManage, readPublishedOrMember, updateRelationAsSystemAdmin } from '@/access'
 
 export const Media: CollectionConfig = {
   slug: 'media',
@@ -14,9 +14,10 @@ export const Media: CollectionConfig = {
   upload: { staticDir: 'media' },
   access: {
     read: readPublishedOrMember,
-    create: createCommunityContent,
-    update: manageCommunityContent,
-    delete: manageCommunityContent,
+    // Planning a service or a sermon can add pictures; changing the library is for “Media”.
+    create: canCreate('media', 'services', 'sermons', 'own-sermons'),
+    update: canManage('media'),
+    delete: canManage('media'),
   },
   fields: [
     {

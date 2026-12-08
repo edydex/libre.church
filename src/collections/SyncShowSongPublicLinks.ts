@@ -3,7 +3,7 @@ import type {
   CollectionConfig,
   FieldAccess,
 } from 'payload'
-import { isSystemAdmin, manageCommunityContent } from '@/access'
+import { canManage, isSystemAdmin } from '@/access'
 
 type UnknownRecord = Record<string, unknown>
 
@@ -150,9 +150,9 @@ export const SyncShowSongPublicLinks: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: manageCommunityContent,
+    read: canManage('songs'),
     create: () => false,
-    update: manageCommunityContent,
+    update: canManage('songs'),
     delete: () => false,
   },
   hooks: {

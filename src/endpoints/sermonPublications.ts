@@ -1,4 +1,6 @@
 import { sql } from '@payloadcms/db-postgres'
+import { grants } from '@/lib/churchPermissions'
+import { membershipGrantsSql } from '@/lib/churchPermissionsSql'
 import { createHash } from 'node:crypto'
 import {
   headersWithCors,
@@ -218,7 +220,7 @@ async function hasManagerMembership(
   userId: number,
   communityId: number,
 ) {
-  return Boolean((await req.payload.find({
+  return grants((await req.payload.find({
     collection: 'memberships',
     depth: 0,
     limit: 1,
@@ -228,10 +230,9 @@ async function hasManagerMembership(
       and: [
         { user: { equals: userId } },
         { community: { equals: communityId } },
-        { role: { in: ['owner', 'admin', 'leader'] } },
       ],
     },
-  })).docs[0])
+  })).docs[0] as { role?: string | null; permissions?: unknown } | undefined, 'sermons')
 }
 
 async function managerReadContext(req: PayloadRequest) {
@@ -282,7 +283,7 @@ async function assertLiveManager(
     FROM "memberships"
     WHERE "user_id" = ${userId}
       AND "community_id" = ${communityId}
-      AND "role" IN ('owner', 'admin', 'leader')
+      AND ${membershipGrantsSql(['sermons'])}
     FOR SHARE;
   `)).rows?.[0]
   if (!membership) {

@@ -26,7 +26,8 @@ export const sermonPresentationEndpoints: Endpoint[] = [
   } },
   { path: '/community/sermon-presentations', method: 'get', handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      // Service planners pick from these sermons ("Add whole sermon"); people with "Sermons" prepare them.
+      const { communityId } = await managerContext(req, 'read', ['services', 'sermons'])
       const found = await req.payload.find({ collection: 'sermons', req, depth: 0, limit: 1000, sort: ['-createdAt', '-id'], overrideAccess: true,
         where: { and: [{ community: { equals: communityId } }, { syncId: { exists: true } }, { syncPublicationStatus: { not_equals: 'archived' } }] } })
       return json(req, { items: found.docs.map(doc => ({ syncId: doc.syncId, recordId: doc.id, title: doc.title, speaker: doc.speaker, serviceDate: String(doc.preachedAt || '').slice(0, 10), createdAt: doc.createdAt })) })
@@ -34,7 +35,7 @@ export const sermonPresentationEndpoints: Endpoint[] = [
   } },
   ...(['get', 'post'] as const).map(method => ({ path: '/community/sermon-presentations/:syncId', method, handler: async (req: Parameters<NonNullable<Endpoint['handler']>>[0]) => {
     try {
-      const { communityId } = await managerContext(req, method === 'post' ? 'write' : 'read')
+      const { communityId } = await managerContext(req, method === 'post' ? 'write' : 'read', method === 'post' ? ['sermons'] : ['services', 'sermons'])
       const syncId = String(req.routeParams?.syncId || '')
       const sermon = await findCanonicalSermon(req, communityId, syncId)
       if (!sermon) throw new SyncShowProtocolError('SERMON_NOT_FOUND', 'Sermon not found.', 404)

@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { createCommunityContent, manageCommunityContent, readPublishedOrMember } from '@/access'
+import { createAsAdministrator, manageAsAdministrator, readPublishedOrMember } from '@/access'
 import { communityContentFields } from '@/fields/communityContentFields'
 import { fillContentSlug } from '@/lib/contentAdmin'
 
@@ -14,7 +14,7 @@ export const Commentaries: CollectionConfig = {
     listSearchableFields: ['title', 'author', 'book'],
     hideAPIURL: true,
   },
-  access: { read: readPublishedOrMember, create: createCommunityContent, update: manageCommunityContent, delete: manageCommunityContent },
+  access: { read: readPublishedOrMember, create: createAsAdministrator, update: manageAsAdministrator, delete: manageAsAdministrator },
   hooks: { beforeValidate: [fillContentSlug] },
   fields: [
     ...communityContentFields,

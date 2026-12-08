@@ -2436,3 +2436,14 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-workspace-door p { margin: 0; }
 .heritage-workspace-door__open { margin: .5rem 0; }
 .heritage-workspace-door__muted { color: var(--theme-elevation-650, var(--theme-elevation-600)); }
+
+/* Custom access: the checkboxes, and their summary under the access choice. */
+.heritage-access__permissions { width: min(34rem, calc(100vw - 2rem)); }
+.heritage-access__permissions fieldset { display: grid; gap: .55rem; margin: .8rem 0 0; padding: 0; border: 0; }
+.heritage-access__permission { display: flex; gap: .65rem; align-items: flex-start; font-weight: 400; cursor: pointer; }
+.heritage-access__permission input { width: 1.1rem; height: 1.1rem; margin: .2rem 0 0; flex: none; }
+.heritage-access__permission span { display: grid; gap: .1rem; }
+.heritage-access__permission small { color: var(--theme-elevation-650, var(--theme-elevation-600)); line-height: 1.35; }
+.heritage-access__note { margin-top: .9rem !important; color: var(--theme-elevation-650, var(--theme-elevation-600)); font-size: .9rem; }
+.heritage-access__summary { display: block; max-width: 16rem; color: var(--theme-elevation-650, var(--theme-elevation-600)); white-space: normal; line-height: 1.35; }
+.heritage-access__edit { margin-left: .35rem; padding: 0; border: 0; background: none; color: var(--theme-success-600, #2f5d50); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

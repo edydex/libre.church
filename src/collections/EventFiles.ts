@@ -1,5 +1,5 @@
 import { APIError, type CollectionConfig } from 'payload'
-import { createCommunityContent, membershipCommunityIds, updateRelationAsSystemAdmin } from '@/access'
+import { administeredCommunityIds, canCreate, permittedCommunityIds, updateRelationAsSystemAdmin } from '@/access'
 import type { Access, Where } from 'payload'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { EVENT_FILE_MAX_BYTES, EVENT_FILE_TYPES, EVENT_FILES_DIR } from '@/lib/eventFileRules'
@@ -12,8 +12,8 @@ import { validDate } from '../../packages/calendar-core/index.js'
  */
 const eventFileAccess: Access = async ({ req }) => {
   if (req.user?.systemRole === 'system-admin') return true
-  const admin = await membershipCommunityIds(req, ['owner', 'admin'])
-  const leader = (await membershipCommunityIds(req, ['leader'])).filter(id => !admin.map(String).includes(String(id)))
+  const admin = await administeredCommunityIds(req)
+  const leader = (await permittedCommunityIds(req, ['events'])).filter(id => !admin.map(String).includes(String(id)))
   if (!admin.length && !leader.length) return false
   const reach: Where[] = []
   if (admin.length) reach.push({ community: { in: admin } })
@@ -31,7 +31,7 @@ export const EventFiles: CollectionConfig = {
   labels: { singular: { en: 'Event file', ru: 'Файл события' }, plural: { en: 'Event files', ru: 'Файлы событий' } },
   admin: { hidden: true, useAsTitle: 'title' },
   upload: { staticDir: EVENT_FILES_DIR, mimeTypes: EVENT_FILE_TYPES },
-  access: { read: eventFileAccess, create: createCommunityContent, update: eventFileAccess, delete: eventFileAccess },
+  access: { read: eventFileAccess, create: canCreate('events'), update: eventFileAccess, delete: eventFileAccess },
   hooks: {
     beforeValidate: [async ({ data, req, originalDoc, operation, context }) => {
       if (!data) return data

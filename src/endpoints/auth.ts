@@ -417,7 +417,8 @@ export const authEndpoints: Endpoint[] = [
         if (!membership && challenge?.flow !== 'sync') {
           await req.payload.create({
             collection: 'memberships', draft: false, overrideAccess: true, req,
-            data: { community: community.id, user: user.id, role: invitation?.role || 'member', joinedAt: now },
+            data: { community: community.id, user: user.id, role: invitation?.role || 'member', joinedAt: now,
+              ...(invitation?.role === 'leader' ? { permissions: (invitation as { permissions?: unknown }).permissions ?? null } : {}) } as never,
           })
         }
         if (invitation) {

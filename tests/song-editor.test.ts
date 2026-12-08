@@ -41,7 +41,7 @@ test('active and archived library view changes preserve title and publication fi
 test('derive the church for new songs and enforce the derived tenant scope', async () => {
   const hook = (user: unknown, managerCommunity: number) => assignSongCommunity({
     data: { title: 'Test song' }, req: { user, payload: {
-      find: async ({ collection }: { collection: string }) => ({ docs: collection === 'communities' ? [{ id: 7 }] : [{ community: managerCommunity }] }),
+      find: async ({ collection }: { collection: string }) => ({ docs: collection === 'communities' ? [{ id: 7 }] : [{ community: managerCommunity, role: 'leader', permissions: ['songs'] }] }),
     } },
   } as never)
   assert.deepEqual(await hook({ id: 3, systemRole: 'member' }, 7), { title: 'Test song', community: 7 })

@@ -100,7 +100,7 @@ export const calendarEndpoints: Endpoint[] = [
         events.push(...eventOccurrences(visibleEvent(doc, access, id), from, to, { includeCancelled }))
       }
       events.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.title.localeCompare(b.title) || Number(a.id) - Number(b.id))
-      return json(req, { events, timeZone: canonicalTimeZone(church.timeZone) || 'UTC', authenticated: access.authenticated, canManage: access.manager })
+      return json(req, { events, timeZone: canonicalTimeZone(church.timeZone) || 'UTC', authenticated: access.authenticated, canManage: access.can('events') })
     } catch (error: any) {
       if (error?.tooLarge) return json(req, { error: 'The calendar is too large to load. Please contact your church administrator.' }, 422)
       req.payload.logger.error({ err: error }, 'Calendar failed'); return json(req, { error: 'Could not load the church calendar.' }, 500)
@@ -129,7 +129,7 @@ export const calendarEndpoints: Endpoint[] = [
       }
       // Files the viewer may download on this date, each with its own expiring link.
       const files = await eventFileLinks(req, doc.id, access, doc.recurrence && doc.recurrence !== 'none' ? occurrenceDate : null)
-      return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.manager })
+      return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.can('events') })
     } catch (error) { req.payload.logger.error({ err: error }, 'Event details failed'); return json(req, { error: 'Could not load this event. Please try again.' }, 500) }
   } })),
   // Calendar subscriptions: public events for everyone, every event behind the members' private link.
@@ -169,7 +169,7 @@ export const calendarEndpoints: Endpoint[] = [
   { path: '/community/calendar/subscribe/reset', method: 'post', handler: async req => {
     try {
       const { id, access } = await context(req)
-      if (!access.manager) return json(req, { error: 'Sign in as a church manager to change calendar settings.' }, access.authenticated ? 403 : 401)
+      if (!access.can('events')) return json(req, { error: 'Sign in as someone who manages events to change calendar settings.' }, access.authenticated ? 403 : 401)
       const result = await transactionDatabase(req).execute(sql`UPDATE "communities" SET "calendar_feed_version" = COALESCE("calendar_feed_version", 1) + 1
         WHERE "id" = ${Number(id)} RETURNING "calendar_feed_version" AS "version"`)
       return json(req, feedLinks(Number(id), Number(result.rows?.[0]?.version), { leaders: true }))
@@ -178,7 +178,7 @@ export const calendarEndpoints: Endpoint[] = [
   ...(['get', 'put'] as const).map(method => ({ path: '/community/calendar/settings', method, handler: async (req: PayloadRequest) => {
     try {
       const { id, church, access } = await context(req)
-      if (!access.manager) return json(req, { error: 'Sign in as a church manager to change calendar settings.' }, access.authenticated ? 403 : 401)
+      if (!access.can('events')) return json(req, { error: 'Sign in as someone who manages events to change calendar settings.' }, access.authenticated ? 403 : 401)
       if (method === 'get') return json(req, settingsBody(Number(id), church))
       const raw = await req.text?.()
       if (!raw || raw.length > 4096) return json(req, { error: 'Invalid settings.' }, 400)

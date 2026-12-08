@@ -32,7 +32,7 @@ async function allowed(req: PayloadRequest, communityId: number, level: 'admin' 
   const access = await communityRequestAccess(req.payload, req.headers, communityId)
   if (!access.user) return json(req, { error: 'Sign in as a church manager.' }, 401)
   if (access.user.systemRole === 'system-admin') return null
-  if (!access.manager) return json(req, { error: 'Only church managers can do this.' }, 403)
+  if (!access.can('events')) return json(req, { error: 'Only people who manage events can do this.' }, 403)
   if (level === 'manager') return null
   const membership = (await req.payload.find({ collection: 'memberships', depth: 0, limit: 1, overrideAccess: true, req,
     where: { and: [{ user: { equals: access.user.id } }, { community: { equals: communityId } }] } })).docs[0] as Record<string, any> | undefined

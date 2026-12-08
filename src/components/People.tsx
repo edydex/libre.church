@@ -1,7 +1,7 @@
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps, CollectionSlug, PayloadRequest, SelectType } from 'payload'
 import { redirect } from 'next/navigation'
-import { workspaceDoor } from '@/lib/workspaceNavigation'
+import { workspacePageDoor } from '@/lib/workspacePageDoor'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { peopleAccess } from '@/lib/peopleAccess'
 import type { HouseholdRecord, PersonRecord } from '@/lib/peopleProfiles'
@@ -39,8 +39,8 @@ async function churchAccess(req: PayloadRequest, community: number, people: Pers
   const userIds = [...new Set(people.map(person => person.user && typeof person.user === 'object' ? (person.user as any).id : person.user).filter(Boolean))]
   const [accounts, memberships, invitations] = await Promise.all([
     userIds.length ? all('users', { systemRole: true }, { id: { in: userIds } }) : Promise.resolve([]),
-    all('memberships', { user: true, role: true }, { community: { equals: community } }),
-    all('community-invites', { email: true, role: true, active: true, emailSentAt: true }, { community: { equals: community } }),
+    all('memberships', { user: true, role: true, permissions: true }, { community: { equals: community } }),
+    all('community-invites', { email: true, role: true, active: true, emailSentAt: true, permissions: true }, { community: { equals: community } }),
   ])
   return peopleAccess(people as any, accounts, memberships, invitations, req.user?.id ?? null)
 }
@@ -48,7 +48,7 @@ async function churchAccess(req: PayloadRequest, community: number, people: Pers
 export default async function People(props: AdminViewServerProps) {
   const { initPageResult } = props
   const { req } = initPageResult
-  const door = workspaceDoor(initPageResult, '/admin/people')
+  const door = await workspacePageDoor(initPageResult, '/admin/people')
   if (door || !req.user) redirect(door || '/admin/login')
   const systemAdmin = req.user.systemRole === 'system-admin'
   const community = await getConfiguredCommunityId(req.payload)

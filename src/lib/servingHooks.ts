@@ -1,12 +1,11 @@
 import { APIError, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type PayloadRequest } from 'payload'
-import { membershipCommunityIds } from '@/access'
+import { permittedCommunityIds } from '@/access'
 import { getConfiguredCommunityId } from './configuredCommunity'
 import { cleanNote, refId, serviceOn, teamPositions, teamsOn, uniqueIds, usualTeams, validateBlockout, type DateTeamsRecord, type EventRecord, type TeamRecord } from './serving'
 import { canScheduleTeam, ledTeamIds, managedChurchIds } from './servingLeaders'
 
 /** Set by the volunteer-link endpoints, which act for the volunteer rather than a signed-in user. */
 export const SERVING_SYSTEM_WRITE = 'heritage:serving-system-write'
-const MANAGER_ROLES = ['owner', 'admin', 'leader']
 
 const fail = (message: string, status = 400) => new APIError(message, status, null, true)
 
@@ -22,7 +21,7 @@ function systemWrite(req: PayloadRequest) {
 async function assertManager(req: PayloadRequest, communityId: number | null) {
   if (!communityId) throw fail('Choose a church.')
   if (systemWrite(req) || !req.user || req.user.systemRole === 'system-admin') return
-  const ids = await membershipCommunityIds(req, MANAGER_ROLES)
+  const ids = await permittedCommunityIds(req, ['schedule'])
   if (!ids.map(String).includes(String(communityId))) throw fail('You can only manage your own church’s serving schedule.', 403)
 }
 

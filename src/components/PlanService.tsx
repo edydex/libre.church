@@ -1,13 +1,13 @@
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps } from 'payload'
 import { redirect } from 'next/navigation'
-import { workspaceDoor } from '@/lib/workspaceNavigation'
+import { workspacePageDoor } from '@/lib/workspacePageDoor'
 import PlanServicePayloadClient from './PlanServicePayloadClient'
 
-export default function PlanService(props: AdminViewServerProps) {
+export default async function PlanService(props: AdminViewServerProps) {
   const { initPageResult } = props
   // A signed-in account the workspace is not for (a Basic member) is sent to the church app instead.
-  const door = workspaceDoor(initPageResult, '/admin/plan-service', props.searchParams, { signedOutAllowed: true })
+  const door = await workspacePageDoor(initPageResult, '/admin/plan-service', props.searchParams, { signedOutAllowed: true })
   if (door) redirect(door)
   // The embedded SyncShow planner authenticates its service-document API calls.
   // Requiring a Payload cookie here would prevent the paired planner from loading.

@@ -1,7 +1,8 @@
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import type { AdminViewServerProps, CollectionSlug, PayloadRequest, SelectType, Where } from 'payload'
 import { redirect } from 'next/navigation'
-import { workspaceDoor } from '@/lib/workspaceNavigation'
+import { workspacePageDoor } from '@/lib/workspacePageDoor'
+import { grants } from '@/lib/churchPermissions'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import {
   assignmentsFor, parseServiceKey, refId, SCHEDULE_DAYS, RECENT_DAYS, servingServices, teamMemberIds, teamPositions,
@@ -27,13 +28,14 @@ async function readAll<T>(req: PayloadRequest, collection: CollectionSlug, where
 export default async function Serving(props: AdminViewServerProps) {
   const { initPageResult } = props
   const { req } = initPageResult
-  const door = workspaceDoor(initPageResult, '/admin/serving')
+  const door = await workspacePageDoor(initPageResult, '/admin/serving')
   if (door || !req.user) redirect(door || '/admin/login')
   const systemAdmin = req.user.systemRole === 'system-admin'
   const community = await getConfiguredCommunityId(req.payload)
-  const role = community ? (await req.payload.find({ collection: 'memberships', req, overrideAccess: true, depth: 0, limit: 1,
-    where: { and: [{ community: { equals: community } }, { user: { equals: req.user.id } }] } })).docs[0]?.role ?? null : null
-  const canManage = Boolean(community) && (systemAdmin || ['owner', 'admin', 'leader'].includes(String(role)))
+  const membership = community ? (await req.payload.find({ collection: 'memberships', req, overrideAccess: true, depth: 0, limit: 1,
+    where: { and: [{ community: { equals: community } }, { user: { equals: req.user.id } }] } })).docs[0] : null
+  // Owners, administrators and "Schedule people" schedule every team.
+  const canManage = Boolean(community) && (systemAdmin || grants(membership as never, 'schedule'))
   // Someone named as a team leader schedules just their own teams.
   const ledTeams = community && !canManage ? await ledTeamIds(req, req.user.id, community) : []
   const canSchedule = canManage || ledTeams.length > 0
