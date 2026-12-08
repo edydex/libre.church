@@ -4,6 +4,7 @@ import { churchApi } from '../lib/church.js'
 import { useCached, useOnReturn } from '../lib/cache.js'
 import { initialsOf } from '../lib/profile.js'
 import Avatar from '../components/Avatar.jsx'
+import InviteForm, { inviteMessage } from '../components/InviteForm.jsx'
 import StatusMark from '../components/StatusMark.jsx'
 import { formatDay, formatShortDay, formatTime } from '../lib/format.js'
 
@@ -41,6 +42,7 @@ export function useLead(enabled) {
     mine: new Set((data?.teams || []).map(team => team.id)),
     nameOf(id) { return this.names.get(id) || 'Someone no longer in the directory' },
     act: (body, done) => run(async () => { saved.keep(await churchApi(LEAD_PATH, { method: 'POST', body })) }, done),
+    reload: () => saved.reload(),
     send: service => run(async () => {
       const result = await churchApi('community/serving/send', { method: 'POST', body: { service: service.key } })
       const parts = []
@@ -249,6 +251,9 @@ function MemberRow({ name, onShare, onRemove, busy }) {
 export function LeadMembers({ lead }) {
   const { data, busy, act, link } = lead
   const nameOf = id => lead.nameOf(id)
+  // One invitation form at a time, and what came of the last one, shown on that team's card.
+  const [inviting, setInviting] = useState(null)
+  const [notice, setNotice] = useState(null)
   if (!data.teams.length) return <p className="card muted">You don’t lead a team yet.</p>
   return <div className="stack lead">
     <LeadMessage lead={lead} />
@@ -262,6 +267,11 @@ export function LeadMembers({ lead }) {
         onPick={value => { const id = Number(value); if (id) void act({ action: 'members', teamId: team.id, members: [...team.members, id] }, `${nameOf(id)} added to ${team.name}.`) }}>
         {data.people.filter(person => !team.members.includes(person.id)).map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
       </AddRow>
+      {inviting === team.id
+        ? <InviteForm team={team} onCancel={() => setInviting(null)}
+          onDone={result => { setInviting(null); setNotice({ team: team.id, text: inviteMessage(result) }); void lead.reload() }} />
+        : <button type="button" className="team__add team__invite" disabled={busy} onClick={() => { setInviting(team.id); setNotice(null) }}>+ Invite someone new</button>}
+      {notice?.team === team.id && <p className="muted team__notice" role="status">{notice.text}</p>}
     </div>)}
   </div>
 }
