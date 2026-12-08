@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { listenForAppLinks } from './lib/native.js'
 import PullToRefresh from './PullToRefresh.jsx'
+import Toast from './components/Toast.jsx'
 import Avatar from './components/Avatar.jsx'
 import { useProfile } from './lib/profile.js'
 import { ChurchProvider, useChurchState } from './ChurchContext.jsx'
@@ -86,6 +87,7 @@ function Shell() {
   if (!church && pathname !== '/callback') return <div className="app app--welcome"><main className="app__main"><ConnectPage /></main></div>
   return <div className="app">
     <PullToRefresh />
+    <Toast />
     <header className="app__header"><span className="app__church">{church?.name || 'libre.church'}<small>libre.church</small></span><MeButton /></header>
     <main className="app__main" onClick={followLink}>
       {TABS.filter(tab => visited.has(tab.to)).map(({ to, Page }) => <div key={to} hidden={to !== active}><KeptTab Page={Page} /></div>)}

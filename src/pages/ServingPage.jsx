@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { useOptimistic } from '../lib/optimistic.js'
 import { useCached, useOnReturn } from '../lib/cache.js'
 import { formatDay, formatShortDay, formatTime, today } from '../lib/format.js'
 import { useChurchState } from '../ChurchContext.jsx'
@@ -31,27 +32,43 @@ const VIEWS = [['mine', 'My serving'], ['schedule', 'Schedule'], ['members', 'Me
 const VIEW_KEY = 'libre-church:serving-view'
 const savedView = () => { try { return localStorage.getItem(VIEW_KEY) || 'mine' } catch { return 'mine' } }
 
+const FAILED = { respond: 'Couldn’t save your answer', 'group-week': 'Couldn’t save that', 'away/remove': 'Couldn’t remove those away dates', away: 'Couldn’t add your away dates' }
+/** What each answer looks like once the church has it, so it shows at once. */
+const CHANGES = {
+  respond: (summary, body) => ({ ...summary, assignments: summary.assignments.map(row => (row.id === body.assignmentId
+    ? { ...row, status: body.answer, ...(body.note !== undefined ? { note: body.note } : {}) } : row)) }),
+  'group-week': (summary, body) => ({ ...summary, groups: (summary.groups || []).map(group => (group.id !== body.groupId ? group
+    : { ...group, dates: group.dates.map(week => (week.date === body.date ? { ...week, status: body.status } : week)) })) }),
+  'away/remove': (summary, body) => ({ ...summary, away: summary.away.filter(row => row.id !== body.id) }),
+}
+
 /** Where and when I serve: answer requests, and tell the team when I’m away. Home group leaders answer “meeting this week?”. */
 export default function ServingPage() {
   const { session, church } = useChurchState()
   // The last answer shows at once; a fresh one follows. Every action returns the new summary.
   const saved = useCached(session ? 'community/serving/me' : null, () => churchApi('community/serving/me', { method: 'POST', body: {} }))
   const summary = saved.data || null
-  const [actionError, setActionError] = useState('')
-  const error = actionError || (summary ? '' : saved.error)
+  const error = summary ? '' : saved.error
   const [busy, setBusy] = useState(false)
   const [away, setAway] = useState({ startDate: '', endDate: '', reason: '' })
-  const { keep, reload } = saved
+  const { reload } = saved
   useOnReturn(() => { if (session) void reload() })
   // People who schedule a team switch between their own serving, the schedule they run, and their team members.
   const lead = useLead(Boolean(session && summary?.schedules))
   const [view, setView] = useState(savedView)
   const choose = value => { setView(value); try { localStorage.setItem(VIEW_KEY, value) } catch { /* storage off */ } }
 
-  const act = useCallback(async (path, body = {}) => {
-    setBusy(true); setActionError('')
-    try { keep(await churchApi(`community/serving/${path}`, { method: 'POST', body })) } catch (reason) { setActionError(reason.message) } finally { setBusy(false) }
-  }, [keep])
+  // Answers and removals show at once; one the church refuses is undone, with a message at the top.
+  const optimistic = useOptimistic(saved)
+  const act = useCallback((path, body = {}) => optimistic(CHANGES[path] ? value => CHANGES[path](value, body) : null,
+    () => churchApi(`community/serving/${path}`, { method: 'POST', body }), { failed: FAILED[path] }), [optimistic])
+  // Adding away dates waits for the church (it gives the dates their place in the list), so the form says so.
+  const addAway = async () => {
+    setBusy(true)
+    const outcome = await act('away', away)
+    setBusy(false)
+    if (outcome.ok) setAway({ startDate: '', endDate: '', reason: '' })
+  }
 
   if (!session) return <section className="stack"><h1>Serving</h1>
     <SignIn reason={`Sign in to see when you serve at ${church?.name} and answer requests.`} /></section>
@@ -93,9 +110,9 @@ export default function ServingPage() {
             {first.service && <span className="slot__chevron" aria-hidden="true">›</span>}
           </SlotLink>
           {pending.length > 0 && <div className="serving__actions slot__answer">
-            <button type="button" className="button button--primary" disabled={busy}
+            <button type="button" className="button button--primary"
               onClick={() => { for (const row of pending) void act('respond', { assignmentId: row.id, answer: 'accepted' }) }}>I’ll be there</button>
-            <button type="button" className="button" disabled={busy} onClick={() => decline(pending)}>I can’t make it</button>
+            <button type="button" className="button" onClick={() => decline(pending)}>I can’t make it</button>
           </div>}
         </article> })}
     </div>)}
@@ -107,9 +124,9 @@ export default function ServingPage() {
         {group.dates.map(week => <div key={week.date} className="serving__week">
           <span>{formatDay(week.date)}</span>
           <span className="serving__actions">
-            <button type="button" className={`button${week.status === 'meeting' ? ' button--primary' : ''}`} disabled={busy}
+            <button type="button" className={`button${week.status === 'meeting' ? ' button--primary' : ''}`}
               onClick={() => void act('group-week', { groupId: group.id, date: week.date, status: 'meeting' })}>Meeting</button>
-            <button type="button" className={`button${week.status === 'not-meeting' ? ' button--primary' : ''}`} disabled={busy}
+            <button type="button" className={`button${week.status === 'not-meeting' ? ' button--primary' : ''}`}
               onClick={() => void act('group-week', { groupId: group.id, date: week.date, status: 'not-meeting' })}>Not meeting</button>
           </span>
         </div>)}
@@ -124,13 +141,13 @@ export default function ServingPage() {
         <p className="muted">Let your team leaders know when you can’t serve.</p>
         {summary.away.map(row => <div key={row.id} className="serving__week">
           <span>{formatDay(row.startDate)}{row.endDate !== row.startDate ? ` – ${formatDay(row.endDate)}` : ''}{row.reason ? ` · ${row.reason}` : ''}</span>
-          <button type="button" className="button" disabled={busy} onClick={() => void act('away/remove', { id: row.id })}>Remove</button>
+          <button type="button" className="button" onClick={() => void act('away/remove', { id: row.id })}>Remove</button>
         </div>)}
-        <form className="serving__away" onSubmit={event => { event.preventDefault(); void act('away', away).then(() => setAway({ startDate: '', endDate: '', reason: '' })) }}>
+        <form className="serving__away" onSubmit={event => { event.preventDefault(); void addAway() }}>
           <label className="field">From<input type="date" min={today()} value={away.startDate} onChange={event => setAway({ ...away, startDate: event.target.value })} required /></label>
           <label className="field">Until<input type="date" min={away.startDate || today()} value={away.endDate} onChange={event => setAway({ ...away, endDate: event.target.value })} /></label>
           <label className="field">Reason (optional)<input value={away.reason} maxLength={300} onChange={event => setAway({ ...away, reason: event.target.value })} /></label>
-          <button className="button" disabled={busy}>Add away dates</button>
+          <button className="button" disabled={busy}>{busy ? 'Adding…' : 'Add away dates'}</button>
         </form>
       </div>
     </details>
