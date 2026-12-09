@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event payment options for churches · libre.church</title>
+<meta name="description" content="Compare what a church pays to collect event registration payments with Zeffy, Stripe, Tithely, Subsplash, Planning Center and Jotform.">
+<link rel="canonical" href="https://libre.church/payment-integration-options/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark;--bg:#faf8f4;--panel:#fff;--ink:#202b3b;--muted:#647185;--line:#e0e5ed;--accent:#2f5d50;--bar:#6f9f8f;--track:#e6ece8;--green:#25664b;--radius:16px}
+@media(prefers-color-scheme:dark){:root{--bg:#14191f;--panel:#20272f;--ink:#eaf0f7;--muted:#a9b6c7;--line:#37434f;--accent:#7fc0ab;--bar:#5f9c88;--track:#2e3a35;--green:#95d5b2}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--ink)}main{max-width:850px;margin:48px auto;padding:0 20px 40px}header{margin-bottom:24px}.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:var(--muted)}h1{font-size:clamp(25px,4.4vw,36px);letter-spacing:-.035em;line-height:1.15;margin:8px 0}h2{font-size:18px;letter-spacing:-.015em;margin:0 0 16px}p{margin:8px 0}.muted,small{color:var(--muted)}small{display:block;font-size:12px;line-height:1.5}.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}label{display:block;font-weight:600;font-size:14px}input[type=number]{width:100%;margin-top:7px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--accent);margin:10px 0 2px;cursor:pointer}.range{margin-top:20px}.line{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.number{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650}.total{font-size:30px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}.summary{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}.cost{margin:17px 0}.cost:first-child{margin-top:0}.cost:last-child{margin-bottom:0}.track{background:var(--track);height:9px;border-radius:99px;margin:7px 0 5px;overflow:hidden}.bar{background:var(--bar);height:100%;border-radius:99px;transition:width .17s ease}.cost-title{font-weight:650}.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--ink);font:inherit;cursor:pointer}button:hover{border-color:var(--accent);color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.notes summary{cursor:pointer;font-weight:650}.notes ul{padding-left:21px;color:var(--muted);font-size:13px}.notes a,header a{color:var(--accent)}.home{color:inherit!important;text-decoration:none}.metric{padding-top:10px}.metric .total{font-size:25px}.metric:first-child .total{color:var(--accent)}footer{font-size:12px;color:var(--muted);margin:16px 2px}footer a{color:inherit}output{font-variant-numeric:tabular-nums}@media(max-width:480px){main{margin:24px auto;padding:0 12px 24px}.panel{padding:17px}.grid{gap:12px}.total{font-size:26px}.metric .total{font-size:21px}}@media print{body{background:white;color:black}main{margin:0;max-width:none}.panel{break-inside:avoid;border:1px solid #ccc}.actions,input[type=range]{display:none}.track,.bar{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="eyebrow"><a href="/" class="home">libre.church</a> · Church event planning · USD</div><h1>Event payment options for churches</h1><p class="muted">Compare what it costs your church to collect event registration payments, and what attendees might pay on top. Change the numbers to match your event.</p><p class="muted">libre.church doesn’t process payments or charge anything. A church’s libre.church server can bring in <a href="https://www.zeffy.com/" target="_blank" rel="noopener noreferrer">Zeffy</a> registrations for its events automatically; the other providers work alongside it with their own registration pages.</p></header>
+<section class="panel" aria-label="Event assumptions">
+<h2>Event details</h2>
+<div class="grid"><label for="attendees">Paying attendees<input id="attendees" type="number" min="0" max="100000" step="1" value="60"></label><label for="price">Registration price ($)<input id="price" type="number" min="0" step="0.01" value="100"></label></div>
+<div class="range"><div class="line"><label for="ach">ACH usage (where modeled)</label><output id="achValue" for="ach">0%</output></div><input id="ach" type="range" min="0" max="100" step="5" value="0"><small>Applies to Stripe, Tithely, Planning Center and Jotform + Stripe in this model.</small></div>
+<div class="range"><div class="grid"><label for="subsplashRate">Subsplash card fee (%)<input id="subsplashRate" type="number" min="0" max="10" step="0.01" value="2.99"></label><label for="subsplashFixed">plus per payment ($)<input id="subsplashFixed" type="number" min="0" max="5" step="0.01" value="0.30"></label></div><small>Subsplash doesn’t publish its rates. One church’s giving page in December 2026 showed fees that match 2.99% + $0.30 exactly ($3.39 to cover a $100 gift, $6.47 for $200). To check yours, start two gifts of different amounts and look at “Cover processing fee”.</small></div>
+<div class="summary"><div class="muted">Total event revenue before fees</div><div class="total" id="revenue">$6,000.00</div><small id="mix"></small></div>
+<div class="actions"><button id="reset" type="button">Back to the example</button><button id="print" type="button">Print / Save as PDF</button></div>
+</section>
+<section class="panel" aria-labelledby="costHeading"><h2 id="costHeading">Estimated total cost to the church</h2><div id="costs" aria-live="polite"></div><small style="margin-top:18px">Includes one month of event-related subscription fees where applicable. Existing church-wide subscription costs are excluded.</small></section>
+<section class="panel" aria-labelledby="tipHeading"><h2 id="tipHeading">Zeffy's cost to attendees</h2><p class="muted">Zeffy charges the church no fees. It asks attendees for an optional contribution to Zeffy at checkout; Zeffy says no one is ever forced to give one.</p>
+<div class="range"><div class="line"><label for="tip">Average contribution among those tipping</label><output id="tipValue" for="tip">17%</output></div><input id="tip" type="range" min="0" max="20" step="1" value="17"></div>
+<div class="range"><div class="line"><label for="tippers">Attendees leaving a contribution</label><output id="tippersValue" for="tippers">25%</output></div><input id="tippers" type="range" min="0" max="100" step="5" value="25"></div>
+<div class="grid summary" aria-live="polite"><div class="metric"><small>Extra paid by attendees</small><div class="total" id="extra"></div></div><div class="metric"><small>Church receives</small><div class="total" id="received"></div></div></div><small id="tipDetail"></small>
+</section>
+<section class="panel notes"><details><summary>Rates, assumptions and limitations</summary><ul>
+<li><a href="https://www.zeffy.com/" target="_blank" rel="noopener noreferrer">Zeffy</a>: no platform or card fees for nonprofits, including tickets and registrations; it is funded by optional contributions from attendees, modeled separately below.</li>
+<li><a href="https://stripe.com/pricing" target="_blank" rel="noopener noreferrer">Stripe</a>: domestic cards 2.9% + $0.30; ACH Direct Debit 0.8%, capped at $5 per payment. No separate nonprofit rate is listed.</li>
+<li><a href="https://get.tithe.ly/pricing" target="_blank" rel="noopener noreferrer">Tithely</a>: cards 2.9% + $0.30 (American Express 3.5% + $0.30, not modeled); ACH 1% + $0.30. These are Tithely’s published giving rates; it lists no separate event rate.</li>
+<li><a href="https://www.subsplash.com/" target="_blank" rel="noopener noreferrer">Subsplash</a>: payment rates are not published and may differ by church. One church’s giving page in December 2026 showed card fees matching 2.99% + $0.30 (worked out from “Cover processing fee” on $100 and $200 gifts); enter your own if it differs. ACH is not modeled. Subsplash’s subscription (app, website, media) is not included.</li>
+<li><a href="https://www.planningcenter.com/pricing" target="_blank" rel="noopener noreferrer">Planning Center</a> (US): cards 2.15% + $0.30; ACH $0.30. Registrations is free for events of up to 5 attendees; above that, one month of Registrations is modeled at $15 / $32 / $69 / $115 / $179 for up to 20 / 50 / 150 / 400 / 1,000 attendees at your largest event. Those plan prices come from Planning Center’s pricing calculator; confirm them there. Above 1,000, check the plan price.</li>
+<li><a href="https://www.jotform.com/pricing/" target="_blank" rel="noopener noreferrer">Jotform + Stripe</a>: Stripe fees, plus one month of Jotform’s nonprofit pricing (50% off, billed monthly) at $0 / $19.50 / $24.50 / $64.50 for up to 10 / 100 / 250 / 1,000 payment submissions a month. Above 1,000, check the plan price. ACH assumes Jotform’s Stripe integration accepts it for your form.</li>
+<li>Assumes one payment per attendee and that all registrations fall in one billing month. Not modeled: refunds, disputes, international cards, taxes, bank verification fees, or passing fees on to attendees. Payment counts are rounded to whole payments; amounts are estimates before each provider’s own rounding. A free registration ($0) is treated as no payment, though a registration plan may still apply.</li>
+<li>Prices were checked against each provider’s pricing page on 9 December 2026. They change; confirm current pricing, which payment methods your event can use, and any nonprofit discount or contract before choosing. This page doesn’t send anything anywhere.</li></ul></details></section>
+<footer>From <a href="/">libre.church</a>, free software for churches · Works offline · No account or tracking.</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const integer=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+function plan(n,tiers){for(const [limit,cost] of tiers){if(n<=limit)return cost}return null}
+function update(){
+ const n=Math.max(0,Math.min(100000,Math.floor(Number($('attendees').value)||0)));
+ const p=Math.max(0,Number($('price').value)||0);
+ const ach=Number($('ach').value),tip=Number($('tip').value),tippers=Number($('tippers').value);
+ const subsplashRate=Math.max(0,Math.min(10,Number($('subsplashRate').value)||0)),subsplashFixed=Math.max(0,Math.min(5,Number($('subsplashFixed').value)||0));
+ const payments=p>0?n:0,banks=Math.round(payments*ach/100),cards=payments-banks,volume=n*p;
+ const stripe=cards*(p*.029+.30)+banks*Math.min(p*.008,5);
+ const pcPlan=plan(n,[[5,0],[20,15],[50,32],[150,69],[400,115],[1000,179]]);
+ const jotPlan=plan(payments,[[10,0],[100,19.5],[250,24.5],[1000,64.5]]);
+ const results=[
+ {name:'Zeffy',fee:0,detail:'No processing or subscription fee'},
+ {name:'Stripe directly',fee:stripe,detail:'Card and ACH processing'},
+ {name:'Tithely',fee:cards*(p*.029+.30)+banks*(p*.01+.30),detail:'Card and ACH processing'},
+ {name:'Subsplash',fee:subsplashRate>0||subsplashFixed>0?payments*(p*subsplashRate/100+subsplashFixed):null,ask:true,detail:'Card payments, at the rate entered above; your Subsplash subscription is extra'},
+ {name:'Planning Center',fee:pcPlan===null?null:cards*(p*.0215+.30)+banks*.30+pcPlan,detail:pcPlan===null?'Over 1,000 attendees: check the Registrations plan price':(pcPlan?'Includes '+money.format(pcPlan)+' for one month of Registrations (confirm in their calculator)':'Registrations is free up to 5 attendees')},
+ {name:'Jotform + Stripe',fee:jotPlan===null?null:stripe+jotPlan,detail:jotPlan===null?'Over 1,000 payments a month: check the plan price':'Includes '+money.format(jotPlan)+' for one month of nonprofit Jotform'}
+ ].sort((a,b)=>(a.fee??Infinity)-(b.fee??Infinity));
+ $('achValue').value=ach+'%';$('tipValue').value=tip+'%';$('tippersValue').value=tippers+'%';
+ $('revenue').textContent=money.format(volume);$('mix').textContent=integer.format(cards)+' card payments · '+integer.format(banks)+' ACH payments, where the provider takes both';
+ const max=Math.max(1,...results.map(x=>x.fee??0));
+ const host=$('costs');host.replaceChildren();
+ for(const item of results){
+  const row=document.createElement('div');row.className='cost';
+  const line=document.createElement('div');line.className='line';
+  const name=document.createElement('span');name.className='cost-title';name.textContent=item.name;
+  const number=document.createElement('span');number.className='number';number.textContent=item.fee===null?(item.ask?'Ask for a quote':'Check plan price'):money.format(item.fee);
+  line.append(name,number);row.append(line);
+  const track=document.createElement('div');track.className='track';track.setAttribute('aria-hidden','true');
+  const bar=document.createElement('div');bar.className='bar';bar.style.width=(item.fee===null?0:item.fee/max*100)+'%';track.append(bar);row.append(track);
+  const detail=document.createElement('small');detail.textContent=item.detail;row.append(detail);host.append(row);
+ }
+ $('extra').textContent=money.format(volume*tip/100*tippers/100);$('received').textContent=money.format(volume);
+ $('tipDetail').textContent='Hypothetical contribution scenario, not a prediction of attendee behavior.';
+}
+for(const id of ['attendees','price','ach','tip','tippers','subsplashRate','subsplashFixed'])$(id).addEventListener('input',update);
+$('reset').addEventListener('click',()=>{for(const [id,value] of Object.entries({attendees:60,price:100,ach:0,tip:17,tippers:25,subsplashRate:2.99,subsplashFixed:0.30}))$(id).value=value;update()});
+$('print').addEventListener('click',()=>window.print());
+update();
+</script>
+</body>
+</html>
