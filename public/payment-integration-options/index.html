@@ -56,13 +56,16 @@ function update(){
  const stripe=cards*(p*.029+.30)+banks*Math.min(p*.008,5);
  const pcPlan=plan(n,[[5,0],[20,15],[50,32],[150,69],[400,115],[1000,179]]);
  const jotPlan=plan(payments,[[10,0],[100,19.5],[250,24.5],[1000,64.5]]);
+ // Under each result: the rates it uses, so anyone can check them.
+ const pct=n=>(Math.round(n*100)/100).toString()+'%';
+ const stripeRates='2.9% + $0.30 per card payment, or 0.8% (max $5) per ACH payment';
  const results=[
- {name:'Zeffy',fee:0,detail:'No processing or subscription fee'},
- {name:'Stripe directly',fee:stripe,detail:'Card and ACH processing'},
- {name:'Tithely',fee:cards*(p*.029+.30)+banks*(p*.01+.30),detail:'Card and ACH processing'},
- {name:'Subsplash',fee:subsplashRate>0||subsplashFixed>0?payments*(p*subsplashRate/100+subsplashFixed):null,ask:true,detail:'Card payments, at the rate entered above; your Subsplash subscription is extra'},
- {name:'Planning Center',fee:pcPlan===null?null:cards*(p*.0215+.30)+banks*.30+pcPlan,detail:pcPlan===null?'Over 1,000 attendees: check the Registrations plan price':(pcPlan?'Includes '+money.format(pcPlan)+' for one month of Registrations (confirm in their calculator)':'Registrations is free up to 5 attendees')},
- {name:'Jotform + Stripe',fee:jotPlan===null?null:stripe+jotPlan,detail:jotPlan===null?'Over 1,000 payments a month: check the plan price':'Includes '+money.format(jotPlan)+' for one month of nonprofit Jotform'}
+ {name:'Zeffy',fee:0,detail:'No fees to the church; attendees may add an optional contribution to Zeffy'},
+ {name:'Stripe directly',fee:stripe,detail:stripeRates},
+ {name:'Tithely',fee:cards*(p*.029+.30)+banks*(p*.01+.30),detail:'2.9% + $0.30 per card payment, or 1% + $0.30 per ACH payment'},
+ {name:'Subsplash',fee:subsplashRate>0||subsplashFixed>0?payments*(p*subsplashRate/100+subsplashFixed):null,ask:true,detail:pct(subsplashRate)+' + '+money.format(subsplashFixed)+' per card payment (ACH not modeled) · plus your Subsplash subscription'},
+ {name:'Planning Center',fee:pcPlan===null?null:cards*(p*.0215+.30)+banks*.30+pcPlan,detail:'2.15% + $0.30 per card payment, or $0.30 per ACH payment · '+(pcPlan===null?'over 1,000 attendees: check the Registrations plan price':pcPlan?'plus '+money.format(pcPlan)+' for one month of Registrations (confirm in their calculator)':'Registrations free up to 5 attendees')},
+ {name:'Jotform + Stripe',fee:jotPlan===null?null:stripe+jotPlan,detail:'Stripe: '+stripeRates+' · '+(jotPlan===null?'over 1,000 payments a month: check the Jotform plan price':jotPlan?'plus '+money.format(jotPlan)+' for one month of nonprofit Jotform':'Jotform free up to 10 payments a month')}
  ].sort((a,b)=>(a.fee??Infinity)-(b.fee??Infinity));
  $('achValue').value=ach+'%';$('tipValue').value=tip+'%';$('tippersValue').value=tippers+'%';
  $('revenue').textContent=money.format(volume);$('mix').textContent=integer.format(cards)+' card payments · '+integer.format(banks)+' ACH payments, where the provider takes both';
