@@ -255,6 +255,17 @@ function descendantIds(project: ServiceProject, itemId: string, found = new Set<
   return found
 }
 
+const LINKED_SERMON_PROVIDER = 'heritage-community-linked-sermon'
+
+/** The sermon section this item belongs to, when that section follows its preacher's sermon. */
+function linkedSermonForItem(project: ServiceProject | null, item: ProjectItem | null) {
+  if (!project || !item) return null
+  const owner = item.kind === 'group' && item.sermonResourceId ? item : Object.values(project.items).find(candidate => (
+    candidate.kind === 'group' && candidate.sermonResourceId && descendantIds(project, candidate.id).has(item.id)))
+  const resource = owner?.sermonResourceId ? project.resources?.[owner.sermonResourceId] : null
+  return resource?.origin?.provider === LINKED_SERMON_PROVIDER ? { resourceId: String(owner!.sermonResourceId), sermonSyncId: String(resource.origin.itemId || '') } : null
+}
+
 function sermonDocumentIdForItem(project: ServiceProject | null, item: ProjectItem | null) {
   if (!project || !item) return null
   let resourceId = item.sermonResourceId || item.sermonReading?.sermonResourceId
@@ -384,6 +395,8 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
   const [songQuery, setSongQuery] = useState('')
   const [sermonLibrary, setSermonLibrary] = useState<any[]>([])
   const [sermonChoice, setSermonChoice] = useState('')
+  // New sermon sections follow the preacher's slides unless the planner chooses a fixed copy.
+  const [followSermon, setFollowSermon] = useState(true)
   const [bibleBooks, setBibleBooks] = useState<BibleBookOption[]>([])
   const [bibleTranslations, setBibleTranslations] = useState<{ id: string; name: string; language: string; online?: boolean }[]>([{ id: 'BSB', name: 'Berean Standard Bible', language: 'en' }, { id: 'SYNO-W', name: 'Russian Synodal Bible', language: 'ru' }])
   const [bibleEnglish, setBibleEnglish] = useState('BSB')
@@ -565,6 +578,8 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); window.removeEventListener('resize', position) }
   }, [menu])
   const selectedSermonDocumentId = sermonDocumentIdForItem(draft, selected)
+  const selectedLinkedSermon = linkedSermonForItem(draft, selected)
+  const linkedPreacher = selectedLinkedSermon ? sermonLibrary.find(sermon => sermon.syncId === selectedLinkedSermon.sermonSyncId)?.preacher?.name || '' : ''
   const selectedSongContentChannels = selected?.kind === 'song'
     ? CHANNEL_IDS.filter(channelId => selected.variants?.[channelId]?.mode === 'content')
     : []
@@ -758,11 +773,13 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
     try {
       const result = await jsonRequest(`/api/community/sermon-presentations/${encodeURIComponent(sermonChoice)}`)
       if (!result.serviceDocument) throw new Error('This sermon has no saved slides yet. Open Prepare a sermon first.')
-      const imported = importSermonPresentation(draft, projectFromServiceEnvelope(result.serviceDocument), result.sermonDocument, selectedId)
+      // Following: the section is rebuilt from the preacher's slides whenever they save (see lib/linkedSermons).
+      const origin = followSermon ? { provider: LINKED_SERMON_PROVIDER, providerId: `slides-${sermonChoice}`, itemId: sermonChoice, revision: String(result.serviceDocument.revision || '') } : null
+      const imported = importSermonPresentation(draft, projectFromServiceEnvelope(result.serviceDocument), result.sermonDocument, selectedId, undefined, { origin })
       change(project => Object.assign(project, imported.project))
       setSelectedId(plannerSlides(imported.project).find(row => row.cue && !draft.items[row.itemId])?.itemId || imported.selectedId)
       setSelectedRowIds([])
-      setNotice('Whole sermon added, including its saved slides and media. Save the service to keep it.')
+      setNotice(followSermon ? 'Sermon added. It follows the preacher’s slides from now on. Save the service to keep it.' : 'Whole sermon added, including its saved slides and media. Save the service to keep it.')
       setPaletteOpen(false)
     } catch (error) { setError(errorText(error)) } finally { setBusy(false) }
   }
@@ -1838,6 +1855,8 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
                   {CHANNEL_IDS.map(channelId => <label className="heritage-service-planner__check" key={channelId}><input type="checkbox" checked={selected.channelIds.includes(channelId)} disabled={channelId === selected.audioChannelId} onChange={event => updateSelected({ channelIds: event.target.checked ? [...new Set([...selected.channelIds, channelId])] : selected.channelIds.filter((id: string) => id !== channelId) })} /><span>{t("Show on")} {t(draft?.channels[channelId]?.label || channelId)}{channelId === selected.audioChannelId ? ` ${t('· audio')}` : ''}</span></label>)}
                 </> : null}
                 {selected.kind === 'bible' ? <p className="heritage-service-planner__boundary">{t("This reading keeps exact translation text and checksums. Use Add slide → Scripture if the passage changes.")}</p> : null}
+                {selectedLinkedSermon ? <p className="heritage-service-planner__boundary heritage-service-planner__linked">{linkedPreacher ? t("This section follows {name}’s sermon and updates when they save their slides. Slides added inside it here are replaced then.", { name: linkedPreacher }) : t("This section follows the preacher’s sermon and updates when they save their slides. Slides added inside it here are replaced then.")}
+                  <button type="button" onClick={() => change(project => { const resource = project.resources[selectedLinkedSermon.resourceId]; if (resource) resource.origin = { provider: 'local-sermon-library', itemId: selectedLinkedSermon.sermonSyncId } })}>{t("Stop following")}</button></p> : null}
                 {selectedSermonDocumentId ? <a className="btn btn--style-secondary" href={`/admin/sermon-publications?sermon=${encodeURIComponent(selectedSermonDocumentId)}`}>{t("Open sermon publication review")}</a> : null}
 </SlideSettingsDialog>}
 
@@ -1856,7 +1875,7 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
             <p className="heritage-add-description">{{templates:t("Choose a starting point, then edit the slide on the canvas."),songs:t("Search in either language. Select a song to see its first section."),scripture:sermonPassage?t("The current sermon heading stays above your passage."):t("Add a title, verse pages and a blank as one reading section."),media:t("Use a saved slide, or add a picture or video.")}[resourceTab]}</p>
             {resourceTab==='templates'&&<>
               <div className="heritage-add-template-grid">{SERMON_TEMPLATES.map(value=><button key={value.id} type="button" disabled={!draft} onClick={()=>{if(value.id==='passage'){setResourceTab('scripture');setSermonPassage(true)}else addTemplate(value.id)}}><PalettePresetPreview type={value.id}/><strong>{t(value.label)}</strong><small>{t(value.hint)}</small></button>)}</div>
-              {!sermonSyncId&&<details className="heritage-add-prepared"><summary>{t("Or add a prepared sermon")}</summary><label>{t("Saved sermon · newest first")}<select aria-label={t("Prepared sermon")} value={sermonChoice} onChange={event=>setSermonChoice(event.target.value)}><option value="">{t("Choose a sermon…")}</option>{sermonLibrary.map(sermon=><option key={sermon.syncId} value={sermon.syncId}>{sermon.serviceDate} · {sermon.title}</option>)}</select></label><button className="heritage-add-primary" type="button" disabled={!draft||!sermonChoice||busy} onClick={addWholeSermon}>{t("Add whole sermon")}</button><small>{t("Copies all saved slides, media and notes into a new sermon section.")}</small><div><a href="/admin/prepare-sermon" target="_blank" rel="noopener noreferrer">{t("Prepare a sermon ↗")}</a><button type="button" onClick={loadLibraries} disabled={busy}>{t("Refresh sermons")}</button></div></details>}
+              {!sermonSyncId&&<details className="heritage-add-prepared"><summary>{t("Or add a prepared sermon")}</summary><label>{t("Saved sermon · newest first")}<select aria-label={t("Prepared sermon")} value={sermonChoice} onChange={event=>setSermonChoice(event.target.value)}><option value="">{t("Choose a sermon…")}</option>{sermonLibrary.map(sermon=><option key={sermon.syncId} value={sermon.syncId}>{sermon.serviceDate} · {sermon.title}{sermon.preacher ? ` — ${sermon.preacher.name}` : ''}</option>)}</select></label><label className="heritage-service-planner__check"><input type="checkbox" checked={followSermon} onChange={event=>setFollowSermon(event.target.checked)} />{t("Keep it updated from the preacher’s slides")}</label><button className="heritage-add-primary" type="button" disabled={!draft||!sermonChoice||busy} onClick={addWholeSermon}>{t("Add whole sermon")}</button><small>{t(followSermon ? "The sermon section updates whenever the preacher saves; the rest of the service stays as it is." : "Copies all saved slides, media and notes into a new sermon section.")}</small><div><a href="/admin/prepare-sermon" target="_blank" rel="noopener noreferrer">{t("Prepare a sermon ↗")}</a><button type="button" onClick={loadLibraries} disabled={busy}>{t("Refresh sermons")}</button></div></details>}
             </>}
             {resourceTab==='songs'&&<div className="heritage-add-songs">
               <label>{t("Find a song")}<input type="search" value={songQuery} onChange={event=>setSongQuery(event.target.value)} placeholder={t("English or Russian title…")}/></label>

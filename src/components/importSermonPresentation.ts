@@ -37,8 +37,12 @@ export function importSermonPresentation(target: any, source: any, sermon: any, 
   if (sourceGroup) delete project.items[sourceGroup.id]
   const siblings = place.parentId ? project.items[place.parentId].childIds : project.rootItemIds
   siblings.splice(place.index, 0, id)
+  const before = project.resources
   const pinned = (core.addSermonResource as (project: unknown, sermon: unknown, origin?: unknown) => { project: any; resourceId: string })(project, sermon, origin)
   const next = JSON.parse(JSON.stringify(pinned.project))
+  // Copies of one sermon share its resource: if it already follows the preacher here, this copy follows too.
+  const earlier = before[pinned.resourceId]?.origin
+  if (!origin && earlier?.provider === 'heritage-community-linked-sermon') next.resources[pinned.resourceId].origin = earlier
   next.items[id].sermonResourceId = pinned.resourceId
   return { project: core.normalizeServiceProject(next), selectedId: id }
 }

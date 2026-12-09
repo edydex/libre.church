@@ -58,6 +58,8 @@ export function refreshLinkedSections(project: Project, deck: unknown, sermon: u
     const without = serviceCore.removeProjectItemAndDescendants(next, groupId)
     next = importSermonPresentation(without, deck, sermon, null, uuid, { origin: linkedSermonOrigin(sermonSyncId, revision), place }).project
   }
+  // The planner tidies sermon sections after every change; the core returns frozen projects, so tidy a copy.
+  next = JSON.parse(JSON.stringify(next))
   groupSermonSections(next)
   return next
 }
@@ -74,7 +76,10 @@ export async function refreshServicesFollowing(payload: Payload, communityId: nu
   if (!deck.rootItemIds.length) return 0
   const sermon = parseSermonDocument(String(record.syncCurrentDocumentSource))
   const revision = String(presentation.revision)
-  const preacher = typeof (record as any).preacher === 'object' ? (record as any).preacher?.fullName : null
+  // Whose sermon it was, for the service's history.
+  const preacherRef = (record as any).preacher
+  const preacherId = preacherRef && typeof preacherRef === 'object' ? preacherRef.id : preacherRef
+  const preacher = preacherId ? String((await payload.findByID({ collection: 'people', id: preacherId, depth: 0, overrideAccess: true, req, disableErrors: true }) as any)?.fullName || '') || null : null
   const since = new Date(Date.now() - 36 * 3600_000).toISOString().slice(0, 10)
   const services = await payload.find({ collection: 'service-documents' as never, depth: 0, limit: 200, overrideAccess: true, showHiddenFields: true, req,
     where: { and: [{ community: { equals: communityId } }, { purpose: { not_equals: 'sermon' } }, { status: { not_in: ['archived', 'cancelled'] } },

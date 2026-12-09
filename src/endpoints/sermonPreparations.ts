@@ -1,5 +1,5 @@
 import { sql } from '@payloadcms/db-postgres'
-import { grants } from '@/lib/churchPermissions'
+import { grants, permissionsOf } from '@/lib/churchPermissions'
 import { membershipGrantsSql } from '@/lib/churchPermissionsSql'
 import {
   headersWithCors,
@@ -24,7 +24,7 @@ import { parseSermonDocument } from '@/lib/syncshow/SermonDocument'
 
 type RequestDoc = Record<string, unknown>
 
-class SermonPreparationEndpointError extends Error {
+export class SermonPreparationEndpointError extends Error {
   code: string
   status: number
 
@@ -167,12 +167,12 @@ async function configuredCommunity(req: PayloadRequest): Promise<number> {
   return communityId
 }
 
-async function hasManagerMembership(
+async function sermonMembership(
   req: PayloadRequest,
   userId: number,
   communityId: number,
-): Promise<boolean> {
-  return grants((await req.payload.find({
+) {
+  return (await req.payload.find({
     collection: 'memberships',
     depth: 0,
     limit: 1,
@@ -184,20 +184,40 @@ async function hasManagerMembership(
         { community: { equals: communityId } },
       ],
     },
-  })).docs[0] as { role?: string | null; permissions?: unknown } | undefined, 'sermons')
+  })).docs[0] as { role?: string | null; permissions?: unknown } | undefined
 }
 
+/** Who prepares: "Sermons" prepares any sermon; "Own sermons" prepares sermons they preach. */
 export async function managerContext(req: PayloadRequest) {
   const userId = await authenticatedManagerUserId(req)
   const communityId = await configuredCommunity(req)
-  if (!await hasManagerMembership(req, userId, communityId)) {
+  const membership = await sermonMembership(req, userId, communityId)
+  if (!grants(membership, 'sermons', 'own-sermons')) {
     throw new SermonPreparationEndpointError(
       'MANAGER_REQUIRED',
       'Your current Community role cannot prepare sermons.',
       403,
     )
   }
-  return { userId, communityId }
+  return { userId, communityId, permissions: permissionsOf(membership) }
+}
+
+/** The preacher for a sermon prepared with "Own sermons" only: the person themselves, from the directory. */
+export async function ownPreacherId(req: PayloadRequest, userId: number, communityId: number) {
+  const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
+    where: { and: [{ user: { equals: userId } }, { community: { equals: communityId } }] } })).docs[0]
+  if (!person) throw new SermonPreparationEndpointError('NOT_IN_DIRECTORY', 'Your account is not in the church directory yet. Ask a church administrator.', 403)
+  return Number(person.id)
+}
+
+/** Name a sermon's preacher (a person in this church's directory, or nobody). */
+export async function assignPreacher(req: PayloadRequest, communityId: number, sermonId: number, personId: number | null) {
+  if (personId !== null) {
+    const person = await req.payload.findByID({ collection: 'people', id: personId, depth: 0, overrideAccess: true, req, disableErrors: true }) as Record<string, unknown> | null
+    const church = person && (typeof person.community === 'object' ? (person.community as { id?: unknown })?.id : person.community)
+    if (!person || Number(church) !== Number(communityId)) throw new SermonPreparationEndpointError('INVALID_PREACHER', 'Choose someone from this church’s directory.', 400)
+  }
+  return req.payload.update({ collection: 'sermons', id: sermonId, depth: 1, overrideAccess: true, req, data: { preacher: personId } as never })
 }
 
 export async function assertLiveManager(
@@ -210,7 +230,7 @@ export async function assertLiveManager(
     FROM "memberships"
     WHERE "user_id" = ${userId}
       AND "community_id" = ${communityId}
-      AND ${membershipGrantsSql(['sermons'])}
+      AND ${membershipGrantsSql(['sermons', 'own-sermons'])}
     FOR SHARE;
   `)).rows?.[0]
   if (!membership) {
@@ -282,7 +302,9 @@ const prepareSermon: Endpoint = {
   method: 'post',
   handler: async req => {
     try {
-      const { userId, communityId } = await managerContext(req)
+      const { userId, communityId, permissions } = await managerContext(req)
+      // With "Own sermons" only, the sermon is theirs: they are its preacher.
+      const preacher = permissions.has('sermons') ? null : await ownPreacherId(req, userId, communityId)
       const prepared = prepareManagerSermon(await boundedJson(req))
       const idempotencyKey = req.headers.get('idempotency-key')
       if (!idempotencyKey) {
@@ -308,6 +330,7 @@ const prepareSermon: Endpoint = {
           authorize: database => assertLiveManager(database, userId, communityId),
         },
       )
+      if (result.created && preacher !== null) await assignPreacher(req, communityId, Number(result.sermon.id), preacher)
       return json(
         req,
         managerSermonPreparationResponse(

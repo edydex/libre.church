@@ -1177,6 +1177,10 @@ export interface Sermon {
   slug: string;
   description?: string | null;
   speaker: string;
+  /**
+   * Set from Prepare a sermon. With “Own sermons” access, this person prepares the sermon’s slides.
+   */
+  preacher?: (number | null) | Person;
   preachedAt: string;
   /**
    * For example: John 3:16-21.
@@ -2638,6 +2642,7 @@ export interface SermonsSelect<T extends boolean = true> {
   slug?: T;
   description?: T;
   speaker?: T;
+  preacher?: T;
   preachedAt?: T;
   scripture?: T;
   transcript?: T;

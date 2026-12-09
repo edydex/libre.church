@@ -14,6 +14,13 @@ import { grants, PERMISSIONS } from '../src/lib/churchPermissions.ts'
 import { membershipGrantsSql } from '../src/lib/churchPermissionsSql.ts'
 import { changeRoleResponse, inviteResponse } from '../src/endpoints/peopleAccess.ts'
 import { sql } from 'drizzle-orm'
+import serviceCore from '../packages/service-core/node.js'
+import { managerServiceDocumentEndpoints } from '../src/endpoints/serviceDocuments.ts'
+import { sermonPresentationEndpoints } from '../src/endpoints/sermonPresentations.ts'
+import { serviceHistoryEndpoints } from '../src/endpoints/serviceHistory.ts'
+import { importSermonPresentation } from '../src/components/importSermonPresentation.ts'
+import { createTemplateSlide } from '../src/components/plannerTemplates.ts'
+import { linkedSermonOrigin } from '../src/lib/linkedSermons.ts'
 import { workspaceDoor } from '../src/lib/workspaceNavigation.ts'
 import { assertDisposableLiveDatabase } from './lib/disposableLiveDatabase.ts'
 
@@ -243,6 +250,74 @@ test('workspace door, Custom access checkboxes, and inviting from the church app
       const inviteReq: any = await request({ role: 'leader', permissions: ['own-sermons'], language: 'en' }, adminAuth); inviteReq.routeParams = { id: String(newcomer.id) }
       const invited = await (await inviteResponse(inviteReq)).json()
       assert.deepEqual([invited.access.state, invited.access.role, invited.access.permissions], ['invited', 'leader', ['own-sermons']])
+
+      // ---- Preachers: "Own sermons", and services that follow a sermon ----
+      const pete = await custom('pete@example.invalid', ['own-sermons'])
+      await custom('paul@example.invalid', ['own-sermons'])
+      const peteAuth = await login('pete@example.invalid'), paulAuth = await login('paul@example.invalid')
+      const endpoints = [...managerServiceDocumentEndpoints, ...sermonPresentationEndpoints, ...serviceHistoryEndpoints]
+      const call = async (method: string, path: string, headers: Record<string, string>, body?: unknown) => {
+        const endpoint = endpoints.find(item => item.method === method && new RegExp(`^${item.path.replace(/:[a-zA-Z]+/g, '[^/]+')}$`).test(path))
+        assert.ok(endpoint, `${method} ${path}`)
+        const names = [...endpoint.path.matchAll(/:([a-zA-Z]+)/g)].map(match => match[1])
+        const values = path.match(new RegExp(`^${endpoint.path.replace(/:[a-zA-Z]+/g, '([^/]+)')}$`))!.slice(1)
+        const req: any = await request(body ?? {}, { ...headers, 'Content-Type': 'application/json' })
+        req.routeParams = Object.fromEntries(names.map((name, index) => [name, decodeURIComponent(values[index])]))
+        req.url = `http://localhost/api${path}`
+        const response = await endpoint.handler(req)
+        return { status: response.status, body: await response.json().catch(() => ({})) }
+      }
+      const today = new Date().toISOString().slice(0, 10)
+      const draft = await call('post', '/community/sermon-drafts', peteAuth, { title: 'Walk in love', speaker: 'Pete', language: 'en', serviceDate: today, requestId: crypto.randomUUID() })
+      assert.equal(draft.status, 201, JSON.stringify(draft.body))
+      const sermonId = draft.body.syncId
+      const petePerson = (await payload.find({ collection: 'people', overrideAccess: true, where: { user: { equals: pete.id } } })).docs[0]
+      assert.equal(Number((await payload.findByID({ collection: 'sermons', id: draft.body.recordId, overrideAccess: true, depth: 0 })).preacher), petePerson.id, 'a preacher’s own sermon names them')
+      assert.deepEqual((await call('get', '/community/sermon-presentations', peteAuth)).body.items.map((item: any) => item.syncId), [sermonId])
+      assert.deepEqual((await call('get', '/community/sermon-presentations', paulAuth)).body.items, [], 'another preacher does not see it')
+      assert.equal((await call('get', '/community/sermon-presentations', vladAuth)).status, 403)
+      assert.equal((await call('get', `/community/sermon-presentations/${sermonId}`, paulAuth)).status, 404)
+      assert.equal((await call('post', `/community/sermon-presentations/${sermonId}`, plannerAuth)).status, 403, 'service planners add sermons but do not prepare them')
+
+      // Pete builds slides.
+      const opened = await call('post', `/community/sermon-presentations/${sermonId}`, peteAuth)
+      assert.equal(opened.status, 200, JSON.stringify(opened.body))
+      const save = async (envelope: any, change: (project: any) => any, headers: Record<string, string>, status = envelope.status) => {
+        const project = change(serviceCore.parseHeritageServiceDocumentSource(envelope.documentSource).project)
+        const documentSource = serviceCore.serializeHeritageServiceDocument(serviceCore.createHeritageServiceDocument(project))
+        return call('put', `/community/service-documents/${envelope.syncId}`, headers, { schemaVersion: 1, requestId: crypto.randomUUID(), syncId: envelope.syncId,
+          baseSyncVersion: envelope.syncVersion, baseRevision: envelope.revision, documentSource, status, saveKind: 'manual' })
+      }
+      const point = (heading: string, body: string) => (project: any) => createTemplateSlide(project, { id: `p-${crypto.randomUUID()}`, template: 'point', english: { heading, body }, russian: { heading, body }, selectedId: null })
+      let slides = await save(opened.body.serviceDocument, point('Love', 'Be patient'), peteAuth)
+      assert.equal(slides.status, 200, JSON.stringify(slides.body))
+      assert.equal((await save(slides.body.serviceDocument, point('Mine', 'Not yours'), paulAuth)).status, 403, 'another preacher cannot change it')
+
+      // The service planner adds it to a service, following the preacher, and marks the service Ready.
+      const created = await call('post', '/community/service-documents', plannerAuth, { schemaVersion: 1, requestId: crypto.randomUUID(), syncId: `service-${crypto.randomUUID()}`, title: 'Sunday', serviceDate: today })
+      assert.ok([200, 201].includes(created.status), JSON.stringify(created.body))
+      const picked = await call('get', `/community/sermon-presentations/${sermonId}`, plannerAuth)
+      const deck = serviceCore.parseHeritageServiceDocumentSource(picked.body.serviceDocument.documentSource).project
+      let service = await save(created.body.serviceDocument, project => importSermonPresentation(project, deck, picked.body.sermonDocument, null, undefined,
+        { origin: linkedSermonOrigin(sermonId, picked.body.serviceDocument.revision) }).project, plannerAuth)
+      assert.equal(service.status, 200, JSON.stringify(service.body))
+      service = await save(service.body.serviceDocument, project => project, plannerAuth, 'ready')
+      assert.equal(service.body.serviceDocument.status, 'ready')
+      assert.equal((await save(service.body.serviceDocument, project => project, peteAuth)).status, 403, 'a preacher cannot change the service itself')
+
+      // Pete saves again: the service's sermon section catches up and the service stays Ready.
+      slides = await save(slides.body.serviceDocument, point('Hope', 'Hold fast'), peteAuth)
+      assert.equal(slides.status, 200)
+      let current: any
+      for (let wait = 0; wait < 50; wait++) {
+        current = (await call('get', `/community/service-documents/${service.body.serviceDocument.syncId}`, plannerAuth)).body.serviceDocument
+        if (current.documentSource.includes('Hold fast')) break
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      assert.ok(current.documentSource.includes('Hold fast') && current.documentSource.includes('Be patient'), 'the service shows the preacher’s latest slides')
+      assert.equal(current.status, 'ready', 'and keeps its Ready approval')
+      const history = await call('get', `/community/service-documents/${current.syncId}/history`, plannerAuth)
+      assert.equal(history.body.groups[0].savedBy, `${petePerson.fullName} (sermon)`, 'its history says whose sermon changed it')
     } finally {
       await payload?.destroy?.()
       await pool.end()

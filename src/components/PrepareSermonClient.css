@@ -16,3 +16,6 @@
 .heritage-sermon-workspace[data-has-sermon=false] .heritage-sermon-menu { grid-column:1/-1; }
 .heritage-sermon-workspace__header > .heritage-sermon-menu[open] { display:block; }
 @media(max-width:600px) { .heritage-sermon-workspace[data-has-sermon=false] { grid-template-columns:11.5rem minmax(0,1fr); } .heritage-sermon-workspace__create,.heritage-sermon-workspace__empty { padding:1rem; } }
+
+/* "You are this sermon's preacher" under the new-sermon title. */
+.heritage-sermon-workspace__note { margin: 0; color: var(--theme-elevation-650, var(--theme-elevation-600)); font-size: .92rem; }
