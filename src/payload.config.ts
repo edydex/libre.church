@@ -37,6 +37,7 @@ import { HomeGroups } from '@/collections/HomeGroups'
 import { HomeGroupWeeks } from '@/collections/HomeGroupWeeks'
 import { homeGroupEndpoints } from '@/endpoints/homeGroups'
 import { zeffyEndpoints } from '@/endpoints/zeffy'
+import { stripeEndpoints } from '@/endpoints/stripe'
 import { peopleAccessEndpoints } from '@/endpoints/peopleAccess'
 import { ServingAssignments } from '@/collections/ServingAssignments'
 import { ServingBlockouts } from '@/collections/ServingBlockouts'
@@ -52,6 +53,7 @@ import { eventFileEndpoints } from '@/endpoints/eventFiles'
 import { eventDateEndpoints } from '@/endpoints/eventDates'
 import { Media } from '@/collections/Media'
 import { Memberships } from '@/collections/Memberships'
+import { Gifts } from '@/collections/Gifts'
 import { PlanCohorts } from '@/collections/PlanCohorts'
 import { PlanNotes } from '@/collections/PlanNotes'
 import { ReadingPlans } from '@/collections/ReadingPlans'
@@ -231,6 +233,7 @@ export default buildConfig({
     CommunityAuthRateLimits,
     Communities,
     Memberships,
+    Gifts,
     People,
     PeoplePhotos,
     Households,
@@ -302,6 +305,7 @@ export default buildConfig({
     ...churchInviteEndpoints,
     ...homeGroupEndpoints,
     ...zeffyEndpoints,
+    ...stripeEndpoints,
     ...peopleAccessEndpoints,
     ...eventFileEndpoints,
     ...eventDateEndpoints,

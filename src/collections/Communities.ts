@@ -63,6 +63,18 @@ export const Communities: CollectionConfig = {
     { name: 'zeffyWebhookSecret', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
     { name: 'zeffyLastEventAt', type: 'date', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
     { name: 'zeffyLastError', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    // Stripe (online payments and giving). The restricted key and webhook secret are sealed and never leave the server.
+    { name: 'stripeConnection', type: 'ui', admin: { components: { Field: '@/components/StripeConnectionField#default' } } },
+    { name: 'stripeApiKey', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'stripeWebhookSecret', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'stripeMode', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'stripeLastEventAt', type: 'date', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'stripeLastError', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    // Online giving (through Stripe): whether the giving page is open, and the funds people can give to.
+    { name: 'givingEnabled', type: 'checkbox', defaultValue: false, hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'givingFunds', type: 'json', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
+    // Stripe's no-code customer portal login link, where givers change or cancel a monthly gift.
+    { name: 'givingPortalUrl', type: 'text', hidden: true, access: { read: () => false, create: () => false, update: () => false } },
     { name: 'allowDirectoryListing', label: 'Show a public member directory', type: 'checkbox', defaultValue: false },
     { name: 'contentServerEnabled', label: 'Publish church resources to Heritage', type: 'checkbox', defaultValue: true },
     {

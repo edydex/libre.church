@@ -12,9 +12,9 @@ import { useWorkspaceText } from './useWorkspaceText'
 const QUESTION_LABELS: Record<QuestionType, string> = {
   text: 'Short answer', paragraph: 'Long answer', choice: 'One choice', choices: 'Several choices', checkbox: 'Checkbox (yes/no)', number: 'Number',
 }
-const PAYMENT_LABELS: Record<PaymentKind, string> = { zelle: 'Zelle', cashapp: 'Cash App', venmo: 'Venmo', paypal: 'PayPal', other: 'Other' }
+const PAYMENT_LABELS: Record<PaymentKind, string> = { stripe: 'Pay online with Stripe (card or bank)', zelle: 'Zelle', cashapp: 'Cash App', venmo: 'Venmo', paypal: 'PayPal', other: 'Other' }
 const PAYMENT_HINTS: Record<PaymentKind, string> = {
-  zelle: 'Email or phone registered with Zelle', cashapp: '$cashtag', venmo: '@username', paypal: 'PayPal.Me name', other: 'Details or an https:// link',
+  stripe: 'Uses the Stripe account connected in Church settings', zelle: 'Email or phone registered with Zelle', cashapp: '$cashtag', venmo: '@username', paypal: 'PayPal.Me name', other: 'Details or an https:// link',
 }
 
 // datetime-local works in the browser's time zone; store an exact instant.
@@ -105,8 +105,9 @@ export default function RegistrationSettingsField({ path, readOnly }: JSONFieldC
         <select aria-label={t('Payment type')} value={method.kind} onChange={event => update({ paymentMethods: settings.paymentMethods.map((item, i) => i === index ? { ...item, kind: event.target.value as PaymentKind } : item) })}>
           {PAYMENT_KINDS.map(kind => <option key={kind} value={kind}>{PAYMENT_LABELS[kind]}</option>)}
         </select>
-        <input aria-label={t(PAYMENT_HINTS[method.kind])} placeholder={t(PAYMENT_HINTS[method.kind])} value={method.handle} maxLength={LIMITS.handle}
-          onChange={event => update({ paymentMethods: settings.paymentMethods.map((item, i) => i === index ? { ...item, handle: event.target.value } : item) })} />
+        {method.kind === 'stripe' ? <small className="heritage-registration-settings__hint">{t(PAYMENT_HINTS.stripe)}</small>
+          : <input aria-label={t(PAYMENT_HINTS[method.kind])} placeholder={t(PAYMENT_HINTS[method.kind])} value={method.handle} maxLength={LIMITS.handle}
+          onChange={event => update({ paymentMethods: settings.paymentMethods.map((item, i) => i === index ? { ...item, handle: event.target.value } : item) })} />}
         <input aria-label={t('Name shown (optional)')} placeholder={method.kind === 'other' ? t('Name, such as “Cash at the door”') : t('Name shown (optional)')}
           value={method.label} maxLength={LIMITS.methodLabel}
           onChange={event => update({ paymentMethods: settings.paymentMethods.map((item, i) => i === index ? { ...item, label: event.target.value } : item) })} />

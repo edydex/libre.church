@@ -58,7 +58,7 @@ export default function ManageRegistration() {
         <div><dt>{text.statusConfirmed === status ? '✓' : '•'}</dt><dd>{status}{summary.paid ? ` · ${text.paid}` : ''}</dd></div>
       </dl>
       {summary.status === 'cancelled' && <p>{text.cancelledDone}</p>}
-      {summary.payment && !summary.paid && <PaymentBox payment={summary.payment} text={text} />}
+      {summary.payment && !summary.paid && <PaymentBox payment={summary.payment} text={text} token={token} />}
       {summary.canCancel && <button type="button" disabled={busy} onClick={() => void cancel()}>{busy ? text.cancelling : text.cancel}</button>}
     </article>}
   </section>

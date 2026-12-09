@@ -19,10 +19,37 @@ type Result = {
 }
 type Answer = string | string[] | boolean
 
-export function PaymentBox({ payment, text }: { payment: PaymentDetails; text: PublicText }) {
+/** "Pay online": straight to the Checkout page just opened, or (from the private link) a new one. */
+function PayOnline({ payment, token, text }: { payment: PaymentDetails; token?: string; text: PublicText }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const start = async () => {
+    if (payment.checkoutUrl) { window.location.href = payment.checkoutUrl; return }
+    setBusy(true); setFailed(false)
+    try {
+      const response = await fetch('/api/community/registrations/pay', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.url) throw new Error(result.error)
+      window.location.href = result.url
+    } catch { setFailed(true); setBusy(false) }
+  }
+  if (!payment.checkoutUrl && !token) return null
+  return <div className="church-signup__online">
+    <button type="button" className="church-signup__pay" disabled={busy} onClick={() => void start()}>{text.payOnline(payment.amount)}</button>
+    <small>{text.payOnlineHint}</small>
+    {failed && <p role="alert" className="church-signup__error">{text.payOnlineFailed}</p>}
+  </div>
+}
+
+export function PaymentBox({ payment, text, token }: { payment: PaymentDetails; text: PublicText; token?: string }) {
+  const others = payment.options.filter(option => option.kind !== 'stripe')
+  const online = payment.online && (payment.checkoutUrl || token)
   return <div className="church-signup__payment">
     <p className="church-signup__amount">{text.amountDue(payment.amount)}</p>
-    {payment.options.length > 0 && <ul>{payment.options.map((option, index) => <li key={index}>
+    {online && <PayOnline payment={payment} token={token} text={text} />}
+    {online && others.length > 0 && <p>{text.orPayAnotherWay}</p>}
+    {others.length > 0 && <ul>{others.map((option, index) => <li key={index}>
       <strong>{option.label}</strong>{' '}
       {option.url ? <a href={option.url} target="_blank" rel="noopener noreferrer">{option.handle}</a> : <span>{option.handle}</span>}
       {option.kind === 'zelle' && <small> — {text.zelleHint}</small>}
@@ -47,6 +74,12 @@ export default function EventRegistrationForm({ eventId }: { eventId: string | n
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; field?: string } | null>(null)
   const [result, setResult] = useState<Result | null>(null)
+  // Back from Stripe's payment page (?payment=done or ?payment=cancelled).
+  const [returned, setReturned] = useState<'done' | 'cancelled' | null>(null)
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('payment')
+    if (value === 'done' || value === 'cancelled') setReturned(value)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -94,7 +127,7 @@ export default function EventRegistrationForm({ eventId }: { eventId: string | n
     <h2>{result.status === 'waitlisted' ? text.waitlistedTitle : text.confirmedTitle}</h2>
     <p>{result.status === 'waitlisted' ? text.waitlistedBody : text.confirmedBody(result.name, result.partySize)}</p>
     <p>{text.reference}: <strong>{result.reference}</strong></p>
-    {result.payment && <PaymentBox payment={result.payment} text={text} />}
+    {result.payment && <PaymentBox payment={result.payment} text={text} token={result.manageUrl.split('#')[1]} />}
     {result.confirmationMessage && <p className="church-signup__instructions">{result.confirmationMessage}</p>}
     <p>{result.emailSent ? text.emailSent : text.noEmail}</p>
     {!result.emailSent && <p><a href={result.manageUrl}>{text.saveLink}</a></p>}
@@ -103,6 +136,8 @@ export default function EventRegistrationForm({ eventId }: { eventId: string | n
   const fieldError = (field: string) => error?.field === field ? <span className="church-signup__field-error" role="alert">{error.message}</span> : null
   const setAnswer = (id: string, value: Answer) => setAnswers(current => ({ ...current, [id]: value }))
 
+  const paymentNotice = returned && <p className="church-signup__notice" role="status">{returned === 'done' ? text.paymentDone : text.paymentCancelled}</p>
+  if (paymentNotice && !result) return <section className="church-signup" aria-live="polite">{languageSwitch}{paymentNotice}</section>
   return <section className="church-signup" aria-labelledby="church-signup-title">
     {languageSwitch}
     <h2 id="church-signup-title">{text.title}</h2>

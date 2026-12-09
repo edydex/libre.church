@@ -7,10 +7,11 @@ import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { publicUrl } from '@/lib/publicConfig'
 import { transactionDatabase, withSyncTransaction } from '@/lib/syncDatabase'
 import {
-  normalizeSubmission, paymentDetails, publicForm, registrationAvailability, registrationReference, registrationsCsv,
+  normalizeSubmission, paymentDetails, publicForm, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
   RegistrationError, storedRegistrationSettings, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
 } from '@/lib/eventRegistration'
 import { registrationEmailEnabled, sendRegistrationEmail, type RegistrationEmail } from '@/lib/eventRegistrationEmail'
+import { openCheckoutUrl, registrationCheckout, stripeKeyFor, stripeUnavailable } from '@/endpoints/stripe'
 import { canonicalTimeZone, eventIsPublic } from '../../packages/calendar-core/index.js'
 
 const HOUR = 60 * 60 * 1000
@@ -79,12 +80,12 @@ async function confirmedPeople(req: PayloadRequest, eventId: number | string) {
 }
 
 function emailFor(kind: RegistrationEmail['kind'], church: any, event: any, settings: RegistrationSettings,
-  registration: { id: number | string; name: string; partySize: number; language?: string | null }, manageUrl: string | null): RegistrationEmail {
+  registration: { id: number | string; name: string; partySize: number; language?: string | null }, manageUrl: string | null, stripeReady = false): RegistrationEmail {
   const reference = registrationReference(registration.id)
   const language = registration.language || 'en'
   return { kind, language, churchName: church.name || 'Church', eventTitle: event.title, when: when(event, language),
     location: event.location, name: registration.name, partySize: registration.partySize, reference,
-    payment: paymentDetails(settings, registration.partySize, reference), confirmationMessage: settings.confirmationMessage, manageUrl }
+    payment: withOnlinePayment(paymentDetails(settings, registration.partySize, reference), stripeReady), confirmationMessage: settings.confirmationMessage, manageUrl }
 }
 
 function failure(req: PayloadRequest, error: unknown, what: string) {
@@ -171,18 +172,23 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       const manageUrl = `${publicUrl}/registrations/manage#${token}`
       const status = created.status as RegistrationStatus
       const reference = registrationReference(created.id)
+      const stripe = settings.priceCents && settings.paymentMethods.some(method => method.kind === 'stripe') ? await stripeKeyFor(req) : null
+      // The sign-up stands even if Stripe is down; the "Pay online" button then opens a page on demand.
+      const checkoutUrl = stripe && status === 'confirmed'
+        ? await registrationCheckout(req, stripe, created, event, settings, reference).catch(error => stripeUnavailable(req, stripe.communityId, error).then(() => null))
+        : null
       const emailSent = await sendRegistrationEmail(req.payload, submission.email,
-        emailFor(status === 'waitlisted' ? 'waitlisted' : 'confirmed', church, event, settings, { ...created, language: submission.language } as any, manageUrl))
+        emailFor(status === 'waitlisted' ? 'waitlisted' : 'confirmed', church, event, settings, { ...created, language: submission.language } as any, manageUrl, Boolean(stripe)))
       if (emailSent) await req.payload.update({ collection: 'event-registrations', id: created.id, overrideAccess: true, req,
         data: { confirmationSentAt: new Date().toISOString() } })
       return json(req, { status, reference, name: submission.name, partySize: submission.partySize, emailSent,
-        payment: status === 'confirmed' ? paymentDetails(settings, submission.partySize, reference) : null,
+        payment: status === 'confirmed' ? withOnlinePayment(paymentDetails(settings, submission.partySize, reference), Boolean(stripe), checkoutUrl) : null,
         confirmationMessage: settings.confirmationMessage, manageUrl }, 201)
     } catch (error) { return failure(req, error, 'Registration failed') }
   } },
 
   // The private "manage my registration" link (the token stays in the URL fragment).
-  ...(['lookup', 'cancel'] as const).map(action => ({ path: `/community/registrations/${action}`, method: 'post' as const,
+  ...(['lookup', 'cancel', 'pay'] as const).map(action => ({ path: `/community/registrations/${action}`, method: 'post' as const,
     handler: async (req: PayloadRequest) => {
       try {
         const blocked = await limited(req, `manage:${clientAddress(req)}`, 30, HOUR)
@@ -196,12 +202,29 @@ export const eventRegistrationEndpoints: Endpoint[] = [
         const row = await req.payload.findByID({ collection: 'event-registrations', id: Number(matchId), overrideAccess: true, req, depth: 0 }) as any
         const event = await req.payload.findByID({ collection: 'events', id: relationId(row.event), depth: 0, overrideAccess: true, req }) as any
         const settings = storedRegistrationSettings(event.registration)
+        const stripeReady = Boolean(settings?.paymentMethods.some(method => method.kind === 'stripe') && await stripeKeyFor(req))
         const summary = (status: string) => ({ status, reference: registrationReference(row.id), name: row.name, partySize: row.partySize,
           event: { title: event.title, when: when(event, row.language || 'en'), location: event.location || null },
           canCancel: status !== 'cancelled' && Date.now() < Date.parse(event.endsAt || event.startsAt),
-          payment: status === 'confirmed' && settings ? paymentDetails(settings, row.partySize, registrationReference(row.id)) : null,
+          payment: status === 'confirmed' && settings ? withOnlinePayment(paymentDetails(settings, row.partySize, registrationReference(row.id)), stripeReady) : null,
           paid: Boolean(row.paid) })
         if (action === 'lookup') return json(req, summary(row.status))
+        if (action === 'pay') {
+          // A Stripe Checkout page for this sign-up, from the private link: reuses one still open, so nobody pays twice by accident.
+          const stripe = stripeReady ? await stripeKeyFor(req) : null
+          if (!stripe || !settings?.priceCents) throw new RegistrationError('Online payment is not available for this event.', 409)
+          if (row.status !== 'confirmed') throw new RegistrationError('Only confirmed sign-ups can be paid.', 409)
+          if (row.paid) throw new RegistrationError('This sign-up is already paid.', 409)
+          if (!summary(row.status).canCancel) throw new RegistrationError('This event has already taken place.', 409)
+          try {
+            const url = await openCheckoutUrl(stripe, row.stripeCheckoutId)
+              || await registrationCheckout(req, stripe, row, event, settings, registrationReference(row.id))
+            return json(req, { url })
+          } catch (error) {
+            await stripeUnavailable(req, stripe.communityId, error)
+            throw new RegistrationError('Online payment could not start. Please try again later, or use another way to pay.', 503)
+          }
+        }
         if (row.status === 'cancelled') return json(req, summary('cancelled'))
         if (!summary(row.status).canCancel) throw new RegistrationError('This event has already taken place.', 409)
         const promoted = await withSyncTransaction(req, async () => {
@@ -215,7 +238,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
           await sendRegistrationEmail(req.payload, row.email, emailFor('cancelled', church, event, settings, row, null))
           // Promoted people keep their original private link from their first email.
           for (const person of promoted as any[]) {
-            await sendRegistrationEmail(req.payload, person.email, emailFor('promoted', church, event, settings, person, null))
+            await sendRegistrationEmail(req.payload, person.email, emailFor('promoted', church, event, settings, person, null, stripeReady))
           }
         }
         return json(req, summary('cancelled'))

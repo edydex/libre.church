@@ -11,7 +11,7 @@ type EmailText = {
   confirmedSubject: string; waitlistedSubject: string; promotedSubject: string; cancelledSubject: string
   hello: string; confirmed: string; waitlisted: string; promoted: string; cancelled: string
   when: string; where: string; people: string; reference: string
-  pay: string; payNote: string; manage: string; manageLink: string; ignore: string
+  pay: string; payNote: string; manage: string; manageLink: string; ignore: string; payOnlineLink: string; payOnlineFirstLink: string
 }
 
 // Add a language by adding one entry; the form sends the visitor's language.
@@ -27,6 +27,7 @@ const TEXT: Record<string, EmailText> = {
     when: 'When', where: 'Where', people: 'People', reference: 'Reference',
     pay: 'Amount due: {amount}', payNote: 'Please include {reference} in the payment note.',
     manage: 'Need to cancel? Use this private link:', manageLink: 'Manage my registration',
+    payOnlineLink: 'pay on your sign-up page', payOnlineFirstLink: 'use the private link from your first email',
     ignore: 'If you did not sign up, you can ignore this email.',
   },
   ru: {
@@ -40,6 +41,7 @@ const TEXT: Record<string, EmailText> = {
     when: 'Когда', where: 'Где', people: 'Человек', reference: 'Номер',
     pay: 'К оплате: {amount}', payNote: 'Пожалуйста, укажите {reference} в комментарии к платежу.',
     manage: 'Нужно отменить? Воспользуйтесь личной ссылкой:', manageLink: 'Управлять регистрацией',
+    payOnlineLink: 'оплатить на странице регистрации', payOnlineFirstLink: 'воспользуйтесь личной ссылкой из первого письма',
     ignore: 'Если вы не регистрировались, просто проигнорируйте это письмо.',
   },
 }
@@ -76,7 +78,8 @@ export function registrationEmailContent(email: RegistrationEmail) {
   const showPayment = email.payment && (email.kind === 'confirmed' || email.kind === 'promoted')
   const paymentLines = showPayment && email.payment ? [
     fill(text.pay, values),
-    ...email.payment.options.map(option => `${option.label}: ${option.handle}${option.url ? ` (${option.url})` : ''}`),
+    ...email.payment.options.map(option => option.kind === 'stripe' ? `${option.label}: ${email.manageUrl || text.payOnlineFirstLink}`
+      : `${option.label}: ${option.handle}${option.url ? ` (${option.url})` : ''}`),
     ...(email.payment.instructions ? [email.payment.instructions] : []),
     fill(text.payNote, values),
   ] : []
@@ -93,7 +96,8 @@ export function registrationEmailContent(email: RegistrationEmail) {
 <table style="border-collapse:collapse">${details.map(([label, value]) =>
     `<tr><td style="padding:2px 12px 2px 0;color:#65716b">${e(label)}</td><td style="padding:2px 0">${e(value)}</td></tr>`).join('')}</table>
 ${paymentLines.length && email.payment ? `<p><strong>${e(fill(text.pay, values))}</strong></p><ul>${email.payment.options.map(option =>
-    `<li>${e(option.label)}: ${option.url ? `<a href="${e(option.url)}">${e(option.handle)}</a>` : e(option.handle)}</li>`).join('')}</ul>${
+    `<li>${e(option.label)}: ${option.kind === 'stripe' ? (email.manageUrl ? `<a href="${e(email.manageUrl)}">${e(text.payOnlineLink)}</a>` : e(text.payOnlineFirstLink))
+      : option.url ? `<a href="${e(option.url)}">${e(option.handle)}</a>` : e(option.handle)}</li>`).join('')}</ul>${
     email.payment.instructions ? `<p style="white-space:pre-wrap">${e(email.payment.instructions)}</p>` : ''}<p>${e(fill(text.payNote, values))}</p>` : ''}
 ${message ? `<p style="white-space:pre-wrap">${e(message)}</p>` : ''}
 ${email.manageUrl && email.kind !== 'cancelled' ? `<p>${e(text.manage)} <a href="${e(email.manageUrl)}">${e(text.manageLink)}</a></p>` : ''}

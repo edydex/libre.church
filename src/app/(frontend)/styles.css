@@ -258,3 +258,23 @@ button, input, select, textarea { font: inherit; }
 .serving-page__group-note { display: flex; gap: 10px; align-items: center; }
 .serving-page__group-note input { flex: 1; }
 .serving-page__group small { color: var(--muted); }
+
+/* Online giving (/give) and "Pay online" on sign-ups (Stripe). */
+.church-giving { max-width: 520px; }
+.church-giving form { display: grid; gap: 14px; }
+.church-giving label { display: grid; gap: 6px; font-weight: 650; }
+.church-giving input, .church-giving select { min-height: 46px; padding: 0 12px; border: 1px solid var(--line, #d5ddd8); border-radius: 10px; background: var(--surface, white); font-weight: 400; }
+.church-giving__frequency { display: flex; gap: 6px; margin: 0; padding: 4px; border: 0; border-radius: 999px; background: var(--surface-muted, #eef2ef); }
+.church-giving__frequency button, .church-giving__presets button { flex: 1; min-height: 42px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.church-giving__frequency button[aria-pressed='true'] { background: var(--surface, white); color: var(--green-dark); box-shadow: 0 1px 4px #17251f15; font-weight: 700; }
+.church-giving__presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.church-giving__presets button { border-color: var(--line, #d5ddd8); }
+.church-giving__presets button[aria-pressed='true'] { border-color: var(--green); color: var(--green-dark); font-weight: 700; }
+.church-giving__thanks, .church-signup__notice { padding: 12px 14px; border-radius: 10px; background: #e7f4ec; color: var(--green-dark); }
+.church-giving__test { padding: 10px 12px; border-radius: 10px; background: #fff6dc; color: #6b5200; }
+.church-signup__online { display: grid; gap: 6px; margin: 10px 0; }
+.church-signup__pay { min-height: 46px; padding: 0 19px; border: 0; border-radius: 999px; background: var(--green); color: white; font-weight: 750; cursor: pointer; }
+.church-signup__pay:disabled { opacity: .7; cursor: progress; }
+.church-signup__languages { display: inline-flex; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 999px; background: var(--surface-muted, #eef2ef); }
+.church-signup__languages button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.church-signup__languages button[aria-pressed='true'] { background: var(--surface, white); color: var(--green-dark); box-shadow: 0 1px 4px #17251f15; font-weight: 700; }

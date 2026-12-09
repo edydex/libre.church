@@ -3,6 +3,7 @@ import { PersonalPresentationPreference as PersonalPresentationPreference_227344
 import { default as default_0bef48e2ba46070d0450e759ffa990b3 } from '@/components/PeopleListRedirect'
 import { default as default_1179b5096c0d2f1819ea8a4e278c029d } from '@/components/TimeZoneField'
 import { default as default_d43a875325b05db2af51ee870fbea081 } from '@/components/ZeffyConnectionField'
+import { default as default_d6bc2dc7b85567959ec222e3dfb81a23 } from '@/components/StripeConnectionField'
 import { default as default_c9cefe429fe1e75c1a08d195c85500c3 } from '@/components/DateOnlyField'
 import { default as default_c7ccba580778778429853539c077fad6 } from '@/components/PersonAccountNotice'
 import { default as default_9253495b35311fc9723935fd72b9b1da } from '@/components/HouseholdsListRedirect'
@@ -82,6 +83,7 @@ export const importMap = {
   "@/components/PeopleListRedirect#default": default_0bef48e2ba46070d0450e759ffa990b3,
   "@/components/TimeZoneField#default": default_1179b5096c0d2f1819ea8a4e278c029d,
   "@/components/ZeffyConnectionField#default": default_d43a875325b05db2af51ee870fbea081,
+  "@/components/StripeConnectionField#default": default_d6bc2dc7b85567959ec222e3dfb81a23,
   "@/components/DateOnlyField#default": default_c9cefe429fe1e75c1a08d195c85500c3,
   "@/components/PersonAccountNotice#default": default_c7ccba580778778429853539c077fad6,
   "@/components/HouseholdsListRedirect#default": default_9253495b35311fc9723935fd72b9b1da,

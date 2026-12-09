@@ -5,7 +5,7 @@
 import { csvFile } from './csv'
 
 export const QUESTION_TYPES = ['text', 'paragraph', 'choice', 'choices', 'checkbox', 'number'] as const
-export const PAYMENT_KINDS = ['zelle', 'cashapp', 'venmo', 'paypal', 'other'] as const
+export const PAYMENT_KINDS = ['stripe', 'zelle', 'cashapp', 'venmo', 'paypal', 'other'] as const
 export const PHONE_MODES = ['off', 'optional', 'required'] as const
 export const REGISTRATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled'] as const
 
@@ -114,7 +114,8 @@ function normalizePaymentMethod(raw: unknown, index: number): PaymentMethod {
   const method = raw as Record<string, unknown>
   if (!PAYMENT_KINDS.includes(method.kind as PaymentKind)) fail(`${what} has an unknown type.`)
   const kind = method.kind as PaymentKind
-  const handle = cleanText(method.handle, LIMITS.handle, `${what} details`, true)
+  // Paying online through the church's connected Stripe account needs no details here.
+  const handle = kind === 'stripe' ? '' : cleanText(method.handle, LIMITS.handle, `${what} details`, true)
   const label = cleanText(method.label, LIMITS.methodLabel, `${what} name`)
   if (kind === 'cashapp' && !CASHTAG.test(handle)) fail(`${what}: enter a Cash App $cashtag such as $GraceChurch.`)
   if (kind === 'venmo' && !VENMO.test(handle)) fail(`${what}: enter a Venmo username such as @Grace-Church.`)
@@ -303,11 +304,22 @@ export type PaymentDetails = {
   reference: string
   instructions: string
   options: PaymentOption[]
+  /** Paying online through Stripe: the Checkout page, when one was just opened for this sign-up. */
+  online?: boolean
+  checkoutUrl?: string | null
 }
 
-const KIND_LABELS: Record<PaymentKind, string> = { zelle: 'Zelle', cashapp: 'Cash App', venmo: 'Venmo', paypal: 'PayPal', other: 'Other' }
+const KIND_LABELS: Record<PaymentKind, string> = { stripe: 'Pay online (card or bank account)', zelle: 'Zelle', cashapp: 'Cash App', venmo: 'Venmo', paypal: 'PayPal', other: 'Other' }
 
 /** Pay-by-link details. Nothing is charged here: people pay outside the app. */
+/** "Pay online" is offered only while Stripe is connected in Church settings; otherwise that option is left out. */
+export function withOnlinePayment(details: PaymentDetails | null, stripeReady: boolean, checkoutUrl?: string | null): PaymentDetails | null {
+  if (!details) return null
+  const online = Boolean(details.online && stripeReady)
+  return { ...details, online, checkoutUrl: online ? checkoutUrl || null : null,
+    options: online ? details.options : details.options.filter(option => option.kind !== 'stripe') }
+}
+
 export function paymentDetails(settings: RegistrationSettings, partySize: number, reference: string): PaymentDetails | null {
   if (!settings.priceCents) return null
   const amountCents = settings.priceCents * partySize
@@ -322,7 +334,7 @@ export function paymentDetails(settings: RegistrationSettings, partySize: number
     return { kind: method.kind, label, handle: method.handle, url }
   })
   return { amountCents, amount: formatMoney(amountCents, settings.currency), currency: settings.currency, reference,
-    instructions: settings.paymentInstructions, options }
+    instructions: settings.paymentInstructions, options, online: settings.paymentMethods.some(method => method.kind === 'stripe') }
 }
 
 /** What the public page may see: everything except internal limits. */

@@ -63,6 +63,10 @@ export const EventRegistrations: CollectionConfig = {
     // Set for sign-ups that came from a Zeffy order; Zeffy updates find the row again by it.
     { name: 'zeffyPaymentId', label: { en: 'Zeffy order', ru: 'Заказ Zeffy' }, type: 'text', unique: true, index: true,
       admin: { readOnly: true, position: 'sidebar' }, access: { create: () => false, update: () => false } },
+    // Paid online through Stripe Checkout (the session, then the payment it made).
+    { name: 'stripeCheckoutId', type: 'text', index: true, admin: { hidden: true }, access: { create: () => false, update: () => false } },
+    { name: 'stripePaymentIntentId', label: { en: 'Stripe payment', ru: 'Платёж Stripe' }, type: 'text', unique: true, index: true,
+      admin: { readOnly: true, position: 'sidebar', condition: data => Boolean(data?.stripePaymentIntentId) }, access: { create: () => false, update: () => false } },
     { name: 'user', label: { en: 'Signed-in member', ru: 'Участник' }, type: 'relationship', relationTo: 'users', index: true, admin: { readOnly: true } },
     { name: 'language', type: 'text', admin: { readOnly: true } },
     { name: 'manageTokenHash', type: 'text', index: true, unique: true, hidden: true },

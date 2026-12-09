@@ -58,6 +58,7 @@ export const WORKSPACE_PAGES: Record<string, Permission[]> = {
   '/admin/collections/reading-plans': [],
   '/admin/collections/books': [],
   '/admin/church-settings': [],
+  '/admin/collections/gifts': [],
   '/admin/bible-translations': [],
 }
 

@@ -75,6 +75,7 @@ export interface Config {
     'community-auth-rate-limits': CommunityAuthRateLimit;
     communities: Community;
     memberships: Membership;
+    gifts: Gift;
     people: Person;
     'people-photos': PeoplePhoto;
     households: Household;
@@ -132,6 +133,7 @@ export interface Config {
     'community-auth-rate-limits': CommunityAuthRateLimitsSelect<false> | CommunityAuthRateLimitsSelect<true>;
     communities: CommunitiesSelect<false> | CommunitiesSelect<true>;
     memberships: MembershipsSelect<false> | MembershipsSelect<true>;
+    gifts: GiftsSelect<false> | GiftsSelect<true>;
     people: PeopleSelect<false> | PeopleSelect<true>;
     'people-photos': PeoplePhotosSelect<false> | PeoplePhotosSelect<true>;
     households: HouseholdsSelect<false> | HouseholdsSelect<true>;
@@ -278,6 +280,22 @@ export interface Community {
   zeffyWebhookSecret?: string | null;
   zeffyLastEventAt?: string | null;
   zeffyLastError?: string | null;
+  stripeApiKey?: string | null;
+  stripeWebhookSecret?: string | null;
+  stripeMode?: string | null;
+  stripeLastEventAt?: string | null;
+  stripeLastError?: string | null;
+  givingEnabled?: boolean | null;
+  givingFunds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  givingPortalUrl?: string | null;
   allowDirectoryListing?: boolean | null;
   contentServerEnabled?: boolean | null;
   liveService?: {
@@ -476,6 +494,36 @@ export interface Membership {
     | boolean
     | null;
   joinedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Online gifts through Stripe. Refunds and failed bank payments update here automatically. Test-mode gifts can be deleted.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gifts".
+ */
+export interface Gift {
+  id: number;
+  community?: (number | null) | Community;
+  donorName?: string | null;
+  email?: string | null;
+  amount?: string | null;
+  amountCents: number;
+  currency?: string | null;
+  frequency: 'one-time' | 'monthly';
+  fund?: string | null;
+  status: 'pending' | 'paid' | 'failed' | 'refunded';
+  /**
+   * test or live
+   */
+  mode?: string | null;
+  paidAt?: string | null;
+  stripeCheckoutId?: string | null;
+  stripePaymentIntentId?: string | null;
+  stripeInvoiceId?: string | null;
+  stripeSubscriptionId?: string | null;
+  stripeCustomerId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1715,6 +1763,8 @@ export interface EventRegistration {
    */
   paidNote?: string | null;
   zeffyPaymentId?: string | null;
+  stripeCheckoutId?: string | null;
+  stripePaymentIntentId?: string | null;
   user?: (number | null) | User;
   language?: string | null;
   manageTokenHash?: string | null;
@@ -1859,6 +1909,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'memberships';
         value: number | Membership;
+      } | null)
+    | ({
+        relationTo: 'gifts';
+        value: number | Gift;
       } | null)
     | ({
         relationTo: 'people';
@@ -2182,6 +2236,14 @@ export interface CommunitiesSelect<T extends boolean = true> {
   zeffyWebhookSecret?: T;
   zeffyLastEventAt?: T;
   zeffyLastError?: T;
+  stripeApiKey?: T;
+  stripeWebhookSecret?: T;
+  stripeMode?: T;
+  stripeLastEventAt?: T;
+  stripeLastError?: T;
+  givingEnabled?: T;
+  givingFunds?: T;
+  givingPortalUrl?: T;
   allowDirectoryListing?: T;
   contentServerEnabled?: T;
   liveService?:
@@ -2205,6 +2267,30 @@ export interface MembershipsSelect<T extends boolean = true> {
   role?: T;
   permissions?: T;
   joinedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gifts_select".
+ */
+export interface GiftsSelect<T extends boolean = true> {
+  community?: T;
+  donorName?: T;
+  email?: T;
+  amount?: T;
+  amountCents?: T;
+  currency?: T;
+  frequency?: T;
+  fund?: T;
+  status?: T;
+  mode?: T;
+  paidAt?: T;
+  stripeCheckoutId?: T;
+  stripePaymentIntentId?: T;
+  stripeInvoiceId?: T;
+  stripeSubscriptionId?: T;
+  stripeCustomerId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3003,6 +3089,8 @@ export interface EventRegistrationsSelect<T extends boolean = true> {
   paid?: T;
   paidNote?: T;
   zeffyPaymentId?: T;
+  stripeCheckoutId?: T;
+  stripePaymentIntentId?: T;
   user?: T;
   language?: T;
   manageTokenHash?: T;
