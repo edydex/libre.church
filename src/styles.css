@@ -218,3 +218,13 @@ div.order__open { padding-right: 1rem; }
 .card > .invite:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .invite__title { margin: 0; font-size: 1rem; }
 .invite__hint { margin: 0; font-size: .9rem; }
+
+/* A change that didn't go through: a message drops in from the top, and the change is undone. */
+.toast { position: fixed; z-index: 20; top: calc(env(safe-area-inset-top) + .6rem); left: 50%; transform: translateX(-50%);
+  width: min(28rem, calc(100% - 1.5rem)); display: flex; align-items: flex-start; gap: .6rem; padding: .75rem .75rem .75rem 1rem;
+  border-radius: 12px; background: var(--danger); color: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / .22); animation: toast-in .22s ease-out; }
+.toast__text { flex: 1; font-weight: 600; line-height: 1.35; }
+.toast__close { flex: none; width: 2rem; height: 2rem; margin: -.25rem -.1rem -.25rem 0; border: 0; border-radius: 999px; background: rgb(255 255 255 / .16);
+  color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+@keyframes toast-in { from { transform: translate(-50%, -140%); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
