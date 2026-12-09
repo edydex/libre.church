@@ -20,7 +20,7 @@
 <h2>Event details</h2>
 <div class="grid"><label for="attendees">Paying attendees<input id="attendees" type="number" min="0" max="100000" step="1" value="60"></label><label for="price">Registration price ($)<input id="price" type="number" min="0" step="0.01" value="100"></label></div>
 <div class="range"><div class="line"><label for="ach">ACH usage (where modeled)</label><output id="achValue" for="ach">0%</output></div><input id="ach" type="range" min="0" max="100" step="5" value="0"><small>Applies to Stripe, Tithely, Planning Center and Jotform + Stripe in this model.</small></div>
-<div class="range"><label for="subsplash">Subsplash fee on a $100 card payment ($)<input id="subsplash" type="number" min="0" max="20" step="0.01" value="3.39"></label><small>Subsplash doesn’t publish its rates. On your giving page, start a $100 gift and look at “Cover processing fee”. One church’s page showed $3.39 in December 2026; yours may differ.</small></div>
+<div class="range"><div class="grid"><label for="subsplashRate">Subsplash card fee (%)<input id="subsplashRate" type="number" min="0" max="10" step="0.01" value="2.99"></label><label for="subsplashFixed">plus per payment ($)<input id="subsplashFixed" type="number" min="0" max="5" step="0.01" value="0.30"></label></div><small>Subsplash doesn’t publish its rates. One church’s giving page in December 2026 showed fees that match 2.99% + $0.30 exactly ($3.39 to cover a $100 gift, $6.47 for $200). To check yours, start two gifts of different amounts and look at “Cover processing fee”.</small></div>
 <div class="summary"><div class="muted">Total event revenue before fees</div><div class="total" id="revenue">$6,000.00</div><small id="mix"></small></div>
 <div class="actions"><button id="reset" type="button">Back to the example</button><button id="print" type="button">Print / Save as PDF</button></div>
 </section>
@@ -34,7 +34,7 @@
 <li><a href="https://www.zeffy.com/" target="_blank" rel="noopener noreferrer">Zeffy</a>: no platform or card fees for nonprofits, including tickets and registrations; it is funded by optional contributions from attendees, modeled separately below.</li>
 <li><a href="https://stripe.com/pricing" target="_blank" rel="noopener noreferrer">Stripe</a>: domestic cards 2.9% + $0.30; ACH Direct Debit 0.8%, capped at $5 per payment. No separate nonprofit rate is listed.</li>
 <li><a href="https://get.tithe.ly/pricing" target="_blank" rel="noopener noreferrer">Tithely</a>: cards 2.9% + $0.30 (American Express 3.5% + $0.30, not modeled); ACH 1% + $0.30. These are Tithely’s published giving rates; it lists no separate event rate.</li>
-<li><a href="https://www.subsplash.com/" target="_blank" rel="noopener noreferrer">Subsplash</a>: payment rates are not published and may differ by church. The estimate uses the fee your own giving page shows for a $100 card gift (“Cover processing fee”), scaled to the registration price; one church’s page showed $3.39 in December 2026. Subsplash’s subscription (app, website, media) is not included.</li>
+<li><a href="https://www.subsplash.com/" target="_blank" rel="noopener noreferrer">Subsplash</a>: payment rates are not published and may differ by church. One church’s giving page in December 2026 showed card fees matching 2.99% + $0.30 (worked out from “Cover processing fee” on $100 and $200 gifts); enter your own if it differs. ACH is not modeled. Subsplash’s subscription (app, website, media) is not included.</li>
 <li><a href="https://www.planningcenter.com/pricing" target="_blank" rel="noopener noreferrer">Planning Center</a> (US): cards 2.15% + $0.30; ACH $0.30. Registrations is free for events of up to 5 attendees; above that, one month of Registrations is modeled at $15 / $32 / $69 / $115 / $179 for up to 20 / 50 / 150 / 400 / 1,000 attendees at your largest event. Those plan prices come from Planning Center’s pricing calculator; confirm them there. Above 1,000, check the plan price.</li>
 <li><a href="https://www.jotform.com/pricing/" target="_blank" rel="noopener noreferrer">Jotform + Stripe</a>: Stripe fees, plus one month of Jotform’s nonprofit pricing (50% off, billed monthly) at $0 / $19.50 / $24.50 / $64.50 for up to 10 / 100 / 250 / 1,000 payment submissions a month. Above 1,000, check the plan price. ACH assumes Jotform’s Stripe integration accepts it for your form.</li>
 <li>Assumes one payment per attendee and that all registrations fall in one billing month. Not modeled: refunds, disputes, international cards, taxes, bank verification fees, or passing fees on to attendees. Payment counts are rounded to whole payments; amounts are estimates before each provider’s own rounding. A free registration ($0) is treated as no payment, though a registration plan may still apply.</li>
@@ -51,7 +51,7 @@ function update(){
  const n=Math.max(0,Math.min(100000,Math.floor(Number($('attendees').value)||0)));
  const p=Math.max(0,Number($('price').value)||0);
  const ach=Number($('ach').value),tip=Number($('tip').value),tippers=Number($('tippers').value);
- const subsplash=Math.max(0,Math.min(20,Number($('subsplash').value)||0));
+ const subsplashRate=Math.max(0,Math.min(10,Number($('subsplashRate').value)||0)),subsplashFixed=Math.max(0,Math.min(5,Number($('subsplashFixed').value)||0));
  const payments=p>0?n:0,banks=Math.round(payments*ach/100),cards=payments-banks,volume=n*p;
  const stripe=cards*(p*.029+.30)+banks*Math.min(p*.008,5);
  const pcPlan=plan(n,[[5,0],[20,15],[50,32],[150,69],[400,115],[1000,179]]);
@@ -60,7 +60,7 @@ function update(){
  {name:'Zeffy',fee:0,detail:'No processing or subscription fee'},
  {name:'Stripe directly',fee:stripe,detail:'Card and ACH processing'},
  {name:'Tithely',fee:cards*(p*.029+.30)+banks*(p*.01+.30),detail:'Card and ACH processing'},
- {name:'Subsplash',fee:subsplash>0?payments*p*subsplash/100:null,ask:true,detail:subsplash>0?'From the fee your giving page shows for $100 (card); also add your Subsplash subscription':'Rates not published: enter your giving page’s fee, or ask Subsplash'},
+ {name:'Subsplash',fee:subsplashRate>0||subsplashFixed>0?payments*(p*subsplashRate/100+subsplashFixed):null,ask:true,detail:'Card payments, at the rate entered above; your Subsplash subscription is extra'},
  {name:'Planning Center',fee:pcPlan===null?null:cards*(p*.0215+.30)+banks*.30+pcPlan,detail:pcPlan===null?'Over 1,000 attendees: check the Registrations plan price':(pcPlan?'Includes '+money.format(pcPlan)+' for one month of Registrations (confirm in their calculator)':'Registrations is free up to 5 attendees')},
  {name:'Jotform + Stripe',fee:jotPlan===null?null:stripe+jotPlan,detail:jotPlan===null?'Over 1,000 payments a month: check the plan price':'Includes '+money.format(jotPlan)+' for one month of nonprofit Jotform'}
  ].sort((a,b)=>(a.fee??Infinity)-(b.fee??Infinity));
@@ -81,8 +81,8 @@ function update(){
  $('extra').textContent=money.format(volume*tip/100*tippers/100);$('received').textContent=money.format(volume);
  $('tipDetail').textContent='Hypothetical contribution scenario, not a prediction of attendee behavior.';
 }
-for(const id of ['attendees','price','ach','tip','tippers','subsplash'])$(id).addEventListener('input',update);
-$('reset').addEventListener('click',()=>{for(const [id,value] of Object.entries({attendees:60,price:100,ach:0,tip:17,tippers:25,subsplash:3.39}))$(id).value=value;update()});
+for(const id of ['attendees','price','ach','tip','tippers','subsplashRate','subsplashFixed'])$(id).addEventListener('input',update);
+$('reset').addEventListener('click',()=>{for(const [id,value] of Object.entries({attendees:60,price:100,ach:0,tip:17,tippers:25,subsplashRate:2.99,subsplashFixed:0.30}))$(id).value=value;update()});
 $('print').addEventListener('click',()=>window.print());
 update();
 </script>
