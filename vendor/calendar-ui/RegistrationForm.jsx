@@ -4,7 +4,7 @@
 // the member's sign-in), so the form, its wording and its pricing stay the same everywhere.
 import { useEffect, useRef, useState } from 'react'
 import { partyTotalCents } from './registrationPricing.js'
-import { QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
+import { PeopleCount, QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
 import { questionShown } from './registrationLogic.js'
 import { publicText, usePublicLanguage } from './registrationText.js'
 import './calendar.css'
@@ -212,11 +212,8 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
       <label>{text.email}<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />{fieldError('email')}</label>
       {form.phone !== 'off' && <label>{form.phone === 'required' ? text.phone : text.phoneOptional}
         <input type="tel" autoComplete="tel" required={form.phone === 'required'} maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />{fieldError('phone')}</label>}
-      {form.maxPartySize > 1 && <label>{text.partySize}
-        <input type="number" min={1} max={form.maxPartySize} required value={partySize}
-          onChange={event => setPartySize(Math.max(1, Math.min(form.maxPartySize, Number(event.target.value) || 1)))} />
-        {total && <small className="church-signup__total">{text.total(total, partySize)}</small>}
-        {fieldError('partySize')}</label>}
+      {form.maxPartySize > 1 && <PeopleCount value={partySize} max={form.maxPartySize} onChange={setPartySize} label={text.partySize}
+        hint={total ? <small className="church-signup__total">{text.total(total, partySize)}</small> : null} error={fieldError('partySize')} />}
       {signupQuestions.map(question => <QuestionInput key={question.id} question={question} value={answers[question.id]}
         onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)}
       {personQuestions.length > 0 && resizePeople(people, partySize).map((person, index) => <fieldset key={index} className="church-signup__person">

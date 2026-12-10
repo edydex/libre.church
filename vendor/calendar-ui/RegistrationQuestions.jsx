@@ -1,4 +1,5 @@
 'use client'
+import { useEffect, useId, useRef, useState } from 'react'
 // One sign-up question as a form field, shared by the public sign-up form (website and app) and the
 // organizer's "add / edit a sign-up" form. No stylesheet here, so the workspace can use it too.
 
@@ -32,4 +33,54 @@ export function QuestionInput({ question, value, onChange, error, name = questio
 /** Keep one answers object per person as the number of people changes (answers already typed stay). */
 export function resizePeople(people, count) {
   return Array.from({ length: Math.max(1, count) }, (_, index) => people[index] || {})
+}
+
+/**
+ * What a keystroke in the people count means. Up to 10 people, each key is the new number on
+ * its own (so a phone's keypad never has to delete the old one): 1–9 as typed, 0 for 10. Larger
+ * limits take two digits as typed. Never below 1 or above the limit; empty only while typing.
+ */
+export function nextPeopleCount(text, max) {
+  const digits = String(text ?? '').replace(/\D/g, '')
+  if (!digits) return null
+  const clamp = number => Math.max(1, Math.min(max, number))
+  if (max <= 10) {
+    const last = Number(digits.at(-1))
+    return clamp(last === 0 ? 10 : last)
+  }
+  const typed = Number(digits.slice(-2))
+  return typed >= 1 && typed <= max ? typed : clamp(Number(digits.at(-1)) || 10)
+}
+
+/**
+ * The number of people in a sign-up, made for phones: tapping selects the number so the next key
+ * replaces it, and − / + step it. `label` and the hint come from the caller's wording.
+ */
+export function PeopleCount({ value, max, onChange, label, hint, error, className = '' }) {
+  const [draft, setDraft] = useState(String(value))
+  const field = useRef(null)
+  useEffect(() => { setDraft(String(value)) }, [value])
+  const selectAll = () => { const input = field.current; if (input) requestAnimationFrame(() => { try { input.select() } catch { /* not focused */ } }) }
+  const set = number => { onChange(number); setDraft(String(number)) }
+  const id = useId()
+  // The label names the number box itself, so tapping the label never lands on − or +.
+  return <div className={`church-signup__count ${className}`.trim()}>
+    <label htmlFor={id}>{label}</label>
+    <span className="church-signup__stepper">
+      <button type="button" aria-label="−1" disabled={value <= 1} onClick={() => set(Math.max(1, value - 1))}>−</button>
+      <input id={id} ref={field} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" enterKeyHint="next" required value={draft}
+        onFocus={selectAll} onClick={selectAll}
+        onChange={event => {
+          const next = nextPeopleCount(event.target.value, max)
+          if (next === null) { setDraft(''); return }
+          set(next)
+          // Up to 10, keep it selected so the next key replaces it again.
+          if (max <= 10) selectAll()
+        }}
+        onBlur={() => { if (!draft) set(Math.max(1, value || 1)) }} />
+      <button type="button" aria-label="+1" disabled={value >= max} onClick={() => set(Math.min(max, value + 1))}>+</button>
+    </span>
+    {hint}
+    {error}
+  </div>
 }
