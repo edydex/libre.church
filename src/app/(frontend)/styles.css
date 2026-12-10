@@ -20,6 +20,7 @@ button, input, select, textarea { font: inherit; }
 .site-header__inner { display: flex; align-items: center; justify-content: space-between; width: min(1180px, calc(100% - 40px)); min-height: 76px; margin: 0 auto; gap: 32px; }
 .site-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .site-brand__mark { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; color: white; background: var(--green); font: 700 21px/1 Georgia, serif; }
+.site-brand__logo { display: block; width: auto; height: 44px; max-width: 160px; object-fit: contain; }
 .site-brand span:last-child { display: grid; gap: 2px; }
 .site-brand strong { font-family: Georgia, serif; font-size: 17px; }
 .site-brand small { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
@@ -115,8 +116,11 @@ button, input, select, textarea { font: inherit; }
   .site-brand { flex-basis: 100%; }
   .site-brand strong { font-size: 14px; }
   .site-brand small { display: none; }
-  .site-header nav { gap: 4px; flex-wrap: wrap; }
-  .site-header nav a { padding: 9px 8px; font-size: 12px; }
+  /* One row of pages that scrolls sideways on narrow phones, instead of wrapping onto two. */
+  .site-header nav { gap: 4px; flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .site-header nav::-webkit-scrollbar { display: none; }
+  .site-header nav a { padding: 9px 10px; font-size: 13px; white-space: nowrap; flex: none; }
+  .site-brand__logo { height: 36px; }
   .site-main, .live-page, .site-footer { width: min(100% - 28px, 1120px); }
   .home-hero { grid-template-columns: 1fr; min-height: auto; padding-top: 70px; }
   .home-hero__card { min-height: 270px; border-radius: 130px 130px 20px 20px; }

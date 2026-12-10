@@ -155,3 +155,19 @@ test('a place name can carry a street address: copied, opened in maps and given 
   const file = buildIcs(dates.slice(0, 1)).replace(/\r\n /g, '')
   assert.match(file, /LOCATION:Word of Truth Bible Church\\, 22975 24th Ave S #7109\\, Des Moines\\, WA 98198/)
 })
+
+test('event times read naturally: one date for same-day and overnight events, both days for longer ones', async () => {
+  const { formatEventSpan, formatEventShort } = await import('../packages/calendar-core/index.js')
+  const zone = 'America/Los_Angeles'
+  const newYear = { startsAt: '2027-01-01T06:00:00.000Z', endsAt: '2027-01-01T11:00:00.000Z', timeZone: zone }
+  assert.deepEqual(formatEventSpan(newYear, 'en-US'), { date: 'Thursday, December 31, 2026', time: '10:00 PM – 3:00 AM (Fri, Jan 1)' })
+  assert.equal(formatEventShort(newYear, 'en-US'), 'Thu, Dec 31 · 10:00 PM – 3:00 AM')
+  const evening = { startsAt: '2027-01-10T02:00:00.000Z', endsAt: '2027-01-10T04:30:00.000Z', timeZone: zone }
+  assert.deepEqual(formatEventSpan(evening, 'en-US'), { date: 'Saturday, January 9, 2027', time: '6:00 PM – 8:30 PM' })
+  assert.deepEqual(formatEventSpan({ startsAt: evening.startsAt, timeZone: zone }, 'en-US'), { date: 'Saturday, January 9, 2027', time: '6:00 PM' })
+  const camp = { startsAt: '2027-07-06T16:00:00.000Z', endsAt: '2027-07-10T19:00:00.000Z', timeZone: zone }
+  assert.deepEqual(formatEventSpan(camp, 'en-US'), { date: 'Tuesday, July 6, 2027, 9:00 AM', time: '– Saturday, July 10, 2027, 12:00 PM' })
+  assert.equal(formatEventShort(camp, 'en-US'), 'Tue, Jul 6 – Sat, Jul 10')
+  assert.equal(formatEventShort({ startsAt: '2027-07-06T07:00:00.000Z', endsAt: '2027-07-09T07:00:00.000Z', timeZone: zone, allDay: true }, 'en-US'), 'Tue, Jul 6 – Thu, Jul 8')
+  assert.equal(formatEventSpan({ startsAt: 'not a date' }).date, 'Date not set')
+})

@@ -260,6 +260,9 @@ export interface Community {
     | number
     | boolean
     | null;
+  /**
+   * Shown at the top of the church website, as the browser-tab and phone home-screen icon, and in link previews. A square logo (or one with some space around it) works best.
+   */
   logo?: (number | null) | Media;
   timeZone: string;
   /**
@@ -696,6 +699,10 @@ export interface Event {
    */
   address?: string | null;
   description?: string | null;
+  /**
+   * Shown at the top of the event page and in link previews when the event is shared. A wide photo works best.
+   */
+  coverImage?: (number | null) | Media;
   /**
    * For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.
    */
@@ -3006,6 +3013,7 @@ export interface EventsSelect<T extends boolean = true> {
   location?: T;
   address?: T;
   description?: T;
+  coverImage?: T;
   visibility?: T;
   cancelled?: T;
   recurrence?: T;

@@ -33,7 +33,8 @@ export const Communities: CollectionConfig = {
     { name: 'description', label: 'Short public description', type: 'textarea' },
     { name: 'website', label: 'Public server address', type: 'text', admin: { readOnly: true } },
     { name: 'presentationSlides', type: 'json', admin: { hidden: true }, access: { read: () => false, create: () => false, update: () => false } },
-    { name: 'logo', label: 'Church logo', type: 'upload', relationTo: 'media' },
+    { name: 'logo', label: 'Church logo', type: 'upload', relationTo: 'media',
+      admin: { description: 'Shown at the top of the church website, as the browser-tab and phone home-screen icon, and in link previews. A square logo (or one with some space around it) works best.' } },
     { name: 'timeZone', label: 'Default event time zone', validate: (value: unknown) => validTimeZone(value) || 'Choose a valid time zone such as America/Los_Angeles.', type: 'text', defaultValue: 'America/Los_Angeles', required: true, admin: { components: { Field: '@/components/TimeZoneField#default' } } },
     {
       name: 'joinPolicy',

@@ -5,6 +5,7 @@ import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { calendarHost, eventPageUrl, feedLinks, feedTokenMatches } from '@/lib/calendarFeeds'
 import { transactionDatabase } from '@/lib/syncDatabase'
+import { publicUrl } from '@/lib/publicConfig'
 import {
   addDays, buildIcs, canonicalTimeZone, eventIsPublic, eventOccurrences, localDate, validDate, validTimeOfDay, zeffyForm,
 } from '../../packages/calendar-core/index.js'
@@ -118,7 +119,10 @@ export const calendarEndpoints: Endpoint[] = [
       const doc = result.docs[0]
       if (!doc || (!access.authenticated && !eventIsPublic(doc, church.calendarDefaultVisibility || 'members'))
         || (doc.visibility === 'leaders' && !access.manager)) return json(req, { error: 'This event is unavailable or requires church membership.' }, 404)
-      const safe = visibleEvent(doc, access, id)
+      // The cover picture, served small by the website (app/(frontend)/events/[id]/cover) for public events.
+      const coverId = doc.coverImage && typeof doc.coverImage === 'object' ? doc.coverImage.id : doc.coverImage
+      const safe = { ...visibleEvent(doc, access, id), coverImage: coverId && eventIsPublic(doc, church.calendarDefaultVisibility || 'members')
+        ? `${publicUrl}/events/${encodeURIComponent(String(doc.id))}/cover?v=${encodeURIComponent(String(coverId))}` : null }
       const occurrenceDate = date || localDate(safe.startsAt, safe.timeZone)
       const event = eventOccurrences(safe, occurrenceDate, occurrenceDate, { includeCancelled: true }).find(item => item.date === occurrenceDate)
       if (!event) return json(req, { error: 'This event does not occur on that date.' }, 404)
