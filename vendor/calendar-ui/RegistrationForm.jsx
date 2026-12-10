@@ -4,6 +4,7 @@
 // the member's sign-in), so the form, its wording and its pricing stay the same everywhere.
 import { useEffect, useState } from 'react'
 import { partyTotalCents } from './registrationPricing.js'
+import { QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
 import { publicText, usePublicLanguage } from './registrationText.js'
 import './calendar.css'
 
@@ -86,6 +87,8 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   const [phone, setPhone] = useState('')
   const [partySize, setPartySize] = useState(1)
   const [answers, setAnswers] = useState({})
+  // One answers object per person, for the questions asked about each person.
+  const [people, setPeople] = useState([{}])
   const [website, setWebsite] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -122,7 +125,8 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
     event.preventDefault()
     setBusy(true); setError(null)
     try {
-      const response = await api(path, { method: 'POST', body: { name, email, phone, partySize, answers, language, website } })
+      const body = { name, email, phone, partySize, answers, people: resizePeople(people, partySize), language, website }
+      const response = await api(path, { method: 'POST', body })
       if (!response.ok) { setError({ message: response.data.error || text.submitFailed, field: response.data.field }); return }
       setResult(response.data)
     } catch {
@@ -144,8 +148,19 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
     {!result.emailSent && <p><a href={result.manageUrl} target="_blank" rel="noopener">{text.saveLink}</a></p>}
   </section>
 
-  const fieldError = field => error?.field === field ? <span className="church-signup__field-error" role="alert">{error.message}</span> : null
+  const fieldMessage = field => error?.field === field ? error.message : null
+  const fieldError = field => fieldMessage(field) ? <span className="church-signup__field-error" role="alert">{error.message}</span> : null
   const setAnswer = (id, value) => setAnswers(current => ({ ...current, [id]: value }))
+  const setPersonAnswer = (index, id, value) => setPeople(current => resizePeople(current, Math.max(current.length, index + 1))
+    .map((person, at) => at === index ? { ...person, [id]: value } : person))
+  const signupQuestions = form.questions.filter(question => !question.perPerson)
+  const personQuestions = form.questions.filter(question => question.perPerson)
+  // With family pricing, each person's section shows what they pay.
+  const steps = form.price?.people || []
+  const varies = steps.length > 1 && steps.some(step => step.cents !== steps[0].cents)
+  const personPrice = index => varies ? ` · ${steps[Math.min(index, steps.length - 1)].cents === 0 ? text.free : steps[Math.min(index, steps.length - 1)].amount}` : ''
+  const knownFields = ['name', 'email', 'phone', 'partySize', ...signupQuestions.map(question => question.id),
+    ...resizePeople(people, partySize).flatMap((_, index) => personQuestions.map(question => `people.${index}.${question.id}`))]
   const total = form.price && partySize > 1 ? money(partyTotalCents(form.price, partySize), form.price.currency) : ''
 
   const paymentNotice = returned && <p className="church-signup__notice" role="status">{returned === 'done' ? text.paymentDone : text.paymentCancelled}</p>
@@ -170,37 +185,19 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
           onChange={event => setPartySize(Math.max(1, Math.min(form.maxPartySize, Number(event.target.value) || 1)))} />
         {total && <small className="church-signup__total">{text.total(total, partySize)}</small>}
         {fieldError('partySize')}</label>}
-      {form.questions.map(question => {
-        const label = <>{question.label}{question.required && question.type !== 'checkbox' ? ' *' : ''}</>
-        const help = question.help ? <small>{question.help}</small> : null
-        const value = answers[question.id]
-        if (question.type === 'checkbox') return <label key={question.id} className="church-signup__check">
-          <input type="checkbox" required={question.required} checked={value === true} onChange={event => setAnswer(question.id, event.target.checked)} />
-          <span>{question.label}{help}</span>{fieldError(question.id)}</label>
-        if (question.type === 'choice') return <fieldset key={question.id}><legend>{label}</legend>{help}
-          {question.options.map(option => <label key={option} className="church-signup__check">
-            <input type="radio" name={question.id} value={option} required={question.required} checked={value === option} onChange={() => setAnswer(question.id, option)} /><span>{option}</span></label>)}
-          {fieldError(question.id)}</fieldset>
-        if (question.type === 'choices') {
-          const selected = Array.isArray(value) ? value : []
-          return <fieldset key={question.id}><legend>{label}</legend>{help}
-            {question.options.map(option => <label key={option} className="church-signup__check">
-              <input type="checkbox" value={option} checked={selected.includes(option)}
-                onChange={event => setAnswer(question.id, event.target.checked ? [...selected, option] : selected.filter(item => item !== option))} /><span>{option}</span></label>)}
-            {fieldError(question.id)}</fieldset>
-        }
-        if (question.type === 'paragraph') return <label key={question.id}>{label}{help}
-          <textarea rows={4} required={question.required} maxLength={4000} value={typeof value === 'string' ? value : ''} onChange={event => setAnswer(question.id, event.target.value)} />{fieldError(question.id)}</label>
-        return <label key={question.id}>{label}{help}
-          <input type={question.type === 'number' ? 'number' : 'text'} required={question.required} maxLength={500}
-            value={typeof value === 'string' ? value : ''} onChange={event => setAnswer(question.id, event.target.value)} />{fieldError(question.id)}</label>
-      })}
+      {signupQuestions.map(question => <QuestionInput key={question.id} question={question} value={answers[question.id]}
+        onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)}
+      {personQuestions.length > 0 && resizePeople(people, partySize).map((person, index) => <fieldset key={index} className="church-signup__person">
+        {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
+        {personQuestions.map(question => <QuestionInput key={question.id} question={question} name={`person-${index}-${question.id}`}
+          value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)} error={fieldMessage(`people.${index}.${question.id}`)} />)}
+      </fieldset>)}
       {/* Spam trap: hidden from people and screen readers. */}
       <div className="church-signup__trap" aria-hidden="true">
         <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={event => setWebsite(event.target.value)} /></label>
       </div>
       {error && !error.field && <p role="alert" className="church-signup__field-error">{error.message}</p>}
-      {error?.field && !['name', 'email', 'phone', 'partySize', ...form.questions.map(question => question.id)].includes(error.field) &&
+      {error?.field && !knownFields.includes(error.field) &&
         <p role="alert" className="church-signup__field-error">{error.message}</p>}
       <button type="submit" className="church-signup__submit" disabled={busy}>{busy ? text.sending : availability.state === 'waitlist' ? text.joinWaitlist : text.submit}</button>
       {form.price && form.hasPaymentOptions && <p><small>{text.payLater}</small></p>}
