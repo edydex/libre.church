@@ -152,7 +152,7 @@ function FamilyPricing({ settings, update }: { settings: RegistrationSettings; u
     update({ groupPricing: steps.map((step, i) => i === index ? percent : step) })
   }
   return <div className="heritage-registration-settings__family">
-    <label className="heritage-registration-settings__check">
+    <label className="heritage-registration-settings__toggle">
       <input type="checkbox" checked={steps.length > 0} onChange={event => update({ groupPricing: event.target.checked ? [80, 50, 0] : [] })} />
       {t('Lower prices for families (people signed up together)')}
     </label>
