@@ -1447,6 +1447,12 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "Signed up by": "Зарегистрировал(а)",
   "person {number} of {count}": "участник {number} из {count}",
   "This form asks nothing for each person. Add questions asked “for each person” (such as name and age) to see them here.": "Эта форма ничего не спрашивает о каждом участнике. Добавьте вопросы «для каждого участника» (например, имя и возраст), чтобы видеть их здесь.",
+  "Event title": "Название события",
+  "Title placement": "Где название",
+  "Title on the picture": "Название на картинке",
+  "The picture fills the top of the page, with the title in white over it. Best for a photo with calm space at the bottom.": "Картинка занимает верх страницы, название — белым поверх неё. Лучше для фото со спокойным низом.",
+  "Picture above the title": "Картинка над названием",
+  "The picture sits on its own, with the title below it. Best for a banner that already has words or a logo in it.": "Картинка отдельно, название под ней. Лучше для баннера, на котором уже есть текст или логотип.",
 }
 
 export type WorkspaceTextVariables = Record<string, string | number>

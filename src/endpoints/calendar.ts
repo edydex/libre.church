@@ -122,7 +122,8 @@ export const calendarEndpoints: Endpoint[] = [
       // The cover picture, served small by the website (app/(frontend)/events/[id]/cover) for public events.
       const coverId = doc.coverImage && typeof doc.coverImage === 'object' ? doc.coverImage.id : doc.coverImage
       const safe = { ...visibleEvent(doc, access, id), coverImage: coverId && eventIsPublic(doc, church.calendarDefaultVisibility || 'members')
-        ? `${publicUrl}/events/${encodeURIComponent(String(doc.id))}/cover?v=${encodeURIComponent(String(coverId))}` : null }
+        ? `${publicUrl}/events/${encodeURIComponent(String(doc.id))}/cover?v=${encodeURIComponent(String(coverId))}` : null,
+        coverStyle: doc.coverStyle === 'above' ? 'above' : 'overlay' }
       const occurrenceDate = date || localDate(safe.startsAt, safe.timeZone)
       const event = eventOccurrences(safe, occurrenceDate, occurrenceDate, { includeCancelled: true }).find(item => item.date === occurrenceDate)
       if (!event) return json(req, { error: 'This event does not occur on that date.' }, 404)
