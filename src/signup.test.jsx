@@ -102,6 +102,25 @@ describe('event sign-up in the app', () => {
     expect(sent.people).toEqual([{ allergy: true, which: 'Nuts' }])
   })
 
+  it('fills Person 1’s “Name” from “Your name” until it is changed, but never a child’s name', async () => {
+    const questions = [
+      { id: 'n', label: 'Name', type: 'text', required: true, options: [], help: '', perPerson: true },
+      { id: 'kid', label: 'Child’s name', type: 'text', required: false, options: [], help: '', perPerson: true },
+    ]
+    const api = vi.fn(async () => ({ ok: true, status: 200, data: { ...form({ questions, price: null }), prefill: null } }))
+    render(<RegistrationForm eventId={7} api={api} />)
+    const yours = await screen.findByLabelText('Your name')
+    fireEvent.change(yours, { target: { value: 'Anna' } })
+    const personName = screen.getByLabelText(/^Name/)
+    expect(personName).toHaveValue('Anna')
+    expect(screen.getByLabelText(/Child’s name/)).toHaveValue('')
+    fireEvent.change(yours, { target: { value: 'Anna Sample' } })
+    expect(personName).toHaveValue('Anna Sample')
+    fireEvent.change(personName, { target: { value: 'Ann' } })
+    fireEvent.change(yours, { target: { value: 'Anna S.' } })
+    expect(personName).toHaveValue('Ann')
+  })
+
   it('shows the server’s message next to the field it names', async () => {
     const api = vi.fn(async (path, init = {}) => !init.method ? { ok: true, status: 200, data: form({ price: null }) }
       : { ok: false, status: 400, data: { error: 'Enter a valid email address.', field: 'email' } })
