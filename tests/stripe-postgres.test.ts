@@ -108,6 +108,22 @@ test('Stripe: an administrator connects a restricted key, sign-ups pay on Checko
       assert.deepEqual([empty.connected, empty.key, empty.webhookUrl], [false, null, 'http://127.0.0.1:3000/api/community/stripe/webhook'])
       assert.ok(empty.events.includes('checkout.session.async_payment_succeeded'))
 
+      // Before Stripe is connected: an event can already offer "Pay online" with family pricing. People see the
+      // price and their family's total, but no way to pay online yet, and no "you will see how to pay" promise.
+      const dormant = await payload.create({ collection: 'events', overrideAccess: false, user: leader, data: { community: church.id, title: 'New Year',
+        startsAt: new Date(Date.now() + 14 * 86400000).toISOString(), timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'none',
+        registration: { enabled: true, maxPartySize: 4, phone: 'off', priceCents: 2000, groupPricing: [50], currency: 'USD', paymentMethods: [{ kind: 'stripe' }] } } })
+      const dormantForm = await (await endpoint('/community/calendar/events/:id/registration', 'get')(await request('get', undefined, { params: { id: String(dormant.id) } }))).json()
+      assert.deepEqual([dormantForm.form.hasPaymentOptions, dormantForm.form.price.people.map((step: any) => step.amount)], [false, ['$20.00', '$10.00']])
+      const family = await (await endpoint('/community/calendar/events/:id/registration', 'post')(await request('post',
+        { name: 'Family', email: 'family@example.invalid', partySize: 3, answers: {} }, { params: { id: String(dormant.id) } }))).json()
+      assert.deepEqual([family.payment.amount, family.payment.breakdown, family.payment.online, family.payment.options, family.payment.checkoutUrl],
+        ['$40.00', '$20.00 + $10.00 + $10.00', false, [], null])
+      const familyRow = (await payload.find({ collection: 'event-registrations', overrideAccess: true, depth: 0, where: { email: { equals: 'family@example.invalid' } } })).docs[0]
+      assert.equal(familyRow.amountDueCents, 4000)
+      assert.equal((await endpoint('/community/registrations/pay', 'post')(await request('post', { token: new URL(family.manageUrl).hash.slice(1) }))).status, 409)
+      assert.equal(sessions.size, 0, 'nothing reached Stripe')
+
       // Only a restricted key is accepted; a missing permission is named before anyone tries to pay.
       assert.match((await (await connect('put', { apiKey: 'sk_test_disposable0123456789abcdef' })).json()).error, /full secret key/)
       assert.match((await (await connect('put', { apiKey: 'pk_test_disposable0123456789abcdef' })).json()).error, /publishable key/)
@@ -165,6 +181,13 @@ test('Stripe: an administrator connects a restricted key, sign-ups pay on Checko
       assert.notEqual(fresh, checkout.url)
       const latest = [...sessions.values()].at(-1)!
       assert.equal(fresh, latest.url)
+
+      // The family who signed up before Stripe was connected can pay now, as one line for their whole total.
+      const familyPay = await (await pay(await request('post', { token: new URL(family.manageUrl).hash.slice(1) }))).json()
+      const familySession = [...sessions.values()].at(-1)!
+      assert.equal(familyPay.url, familySession.url)
+      assert.deepEqual([familySession.params.get('line_items[0][quantity]'), familySession.params.get('line_items[0][price_data][unit_amount]')], ['1', '4000'])
+      assert.match(String(familySession.params.get('line_items[0][price_data][product_data][description]')), /3 people \(\$20\.00 \+ \$10\.00 \+ \$10\.00\)/)
 
       // Stripe's notifications: signed with the church's secret over the exact bytes, fresh, or refused.
       let now = Date.now()

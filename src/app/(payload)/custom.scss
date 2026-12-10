@@ -2451,3 +2451,9 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 /* A sermon section that follows the preacher's sermon. */
 .heritage-service-planner__linked { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .heritage-service-planner__linked button { padding: .2rem .6rem; border: 1px solid var(--theme-elevation-250); border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit; cursor: pointer; }
+.heritage-registration-settings__warning { margin: 0; color: var(--theme-warning-700, #8a5a00); }
+.heritage-registration-settings__check { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
+.heritage-registration-settings__family { display: grid; gap: .5rem; margin: .4rem 0 .9rem; }
+.heritage-registration-settings__steps { border-collapse: collapse; width: auto; }
+.heritage-registration-settings__steps td { padding: .2rem .8rem .2rem 0; vertical-align: middle; }
+.heritage-registration-settings__steps input { width: 5rem; margin-right: .3rem; }

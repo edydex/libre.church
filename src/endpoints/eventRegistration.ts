@@ -7,7 +7,7 @@ import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { publicUrl } from '@/lib/publicConfig'
 import { transactionDatabase, withSyncTransaction } from '@/lib/syncDatabase'
 import {
-  normalizeSubmission, paymentDetails, publicForm, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
+  normalizeSubmission, paymentDetails, publicForm, registrationAmountCents, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
   RegistrationError, storedRegistrationSettings, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
 } from '@/lib/eventRegistration'
 import { registrationEmailEnabled, sendRegistrationEmail, type RegistrationEmail } from '@/lib/eventRegistrationEmail'
@@ -127,7 +127,11 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       const { access, event, settings } = await openEvent(req)
       const availability = registrationAvailability(settings, event, await confirmedPeople(req, event.id))
       const user = access.user as any
-      return json(req, { form: publicForm(settings), availability, emailEnabled: registrationEmailEnabled(),
+      // "Pay online" waits, hidden, until Stripe is connected; without it there may be no way to pay shown at all.
+      const stripeReady = settings.paymentMethods.some(method => method.kind === 'stripe') && Boolean(await stripeKeyFor(req))
+      const form = publicForm(settings)
+      form.hasPaymentOptions = settings.paymentMethods.some(method => method.kind !== 'stripe' || stripeReady) || Boolean(settings.paymentInstructions)
+      return json(req, { form, availability, emailEnabled: registrationEmailEnabled(),
         prefill: user ? { name: user.displayName && user.displayName !== 'Reader' ? user.displayName : '', email: user.email || '' } : null })
     } catch (error) { return failure(req, error, 'Registration form failed') }
   } },
@@ -162,7 +166,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
         const row = await req.payload.create({ collection: 'event-registrations', overrideAccess: true, req, data: {
           community: communityId, event: event.id, status, name: submission.name, email: submission.email,
           phone: submission.phone || null, partySize: submission.partySize, answers: submission.answers,
-          amountDueCents: settings.priceCents ? settings.priceCents * submission.partySize : null, paid: false,
+          amountDueCents: settings.priceCents ? registrationAmountCents(settings, submission.partySize) : null, paid: false,
           user: access.authenticated && access.user ? access.user.id : null, language: submission.language,
         } as any })
         // Hidden from every API; written directly so only its hash is ever stored.

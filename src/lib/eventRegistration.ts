@@ -34,6 +34,12 @@ export type RegistrationSettings = {
   phone: PhoneMode
   /** Price per person in the smallest currency unit; null means free. */
   priceCents: number | null
+  /**
+   * Family pricing: the percent of the price paid by the 2nd, 3rd, … person signed up together.
+   * The last entry applies to everyone after it; empty means everyone pays the full price.
+   * [80, 50, 0] = first 100%, second 80%, third 50%, fourth and more free.
+   */
+  groupPricing: number[]
   currency: string
   paymentInstructions: string
   paymentMethods: PaymentMethod[]
@@ -55,7 +61,7 @@ export const LIMITS = {
   questions: 30, options: 30, optionLength: 120, label: 200, help: 400,
   paymentMethods: 6, handle: 120, methodLabel: 60, instructions: 2000, confirmation: 2000,
   name: 120, email: 254, phone: 40, text: 500, paragraph: 4000, maxPartySize: 20, capacity: 100000,
-  priceCents: 10_000_000,
+  priceCents: 10_000_000, groupPricing: 10,
 } as const
 
 export class RegistrationError extends Error {
@@ -149,6 +155,31 @@ function normalizeQuestion(raw: unknown, index: number, seen: Set<string>): Regi
   return { id, label, type, required: question.required === true, options, help }
 }
 
+function normalizeGroupPricing(raw: unknown) {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw) || raw.length > LIMITS.groupPricing) fail(`Family pricing can list at most ${LIMITS.groupPricing} people after the first.`)
+  return (raw as unknown[]).map((percent, index) => {
+    const value = typeof percent === 'string' && percent.trim() ? Number(percent) : percent
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) {
+      fail(`Family pricing: person ${index + 2} must pay a whole percent from 0 to 100.`)
+    }
+    return value as number
+  })
+}
+
+/** What each person signed up together pays, in order: the first pays the full price. */
+export function personPrices(settings: Pick<RegistrationSettings, 'priceCents' | 'groupPricing'>, partySize: number) {
+  const price = settings.priceCents || 0
+  const steps = settings.groupPricing ?? []
+  return Array.from({ length: Math.max(1, partySize) }, (_, index) => index === 0 || !steps.length
+    ? price : Math.round(price * steps[Math.min(index - 1, steps.length - 1)] / 100))
+}
+
+/** The amount due for one sign-up of this many people. */
+export function registrationAmountCents(settings: Pick<RegistrationSettings, 'priceCents' | 'groupPricing'>, partySize: number) {
+  return personPrices(settings, partySize).reduce((sum, cents) => sum + cents, 0)
+}
+
 /** Normalize what organizers save on an event. Returns null when registration is off. */
 export function normalizeRegistrationSettings(raw: unknown): RegistrationSettings | null {
   if (raw === undefined || raw === null) return null
@@ -173,6 +204,7 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
     maxPartySize: optionalInteger(value.maxPartySize, 1, LIMITS.maxPartySize, 'People per sign-up') ?? 1,
     phone,
     priceCents: optionalInteger(value.priceCents, 0, LIMITS.priceCents, 'Price'),
+    groupPricing: normalizeGroupPricing(value.groupPricing),
     currency,
     paymentInstructions: cleanText(value.paymentInstructions, LIMITS.instructions, 'Payment instructions'),
     paymentMethods: (methodsRaw as unknown[]).map(normalizePaymentMethod),
@@ -302,6 +334,8 @@ export type PaymentDetails = {
   amount: string
   currency: string
   reference: string
+  /** "$100.00 + $80.00 + $50.00" when family pricing gives people different prices; otherwise empty. */
+  breakdown: string
   instructions: string
   options: PaymentOption[]
   /** Paying online through Stripe: the Checkout page, when one was just opened for this sign-up. */
@@ -322,7 +356,8 @@ export function withOnlinePayment(details: PaymentDetails | null, stripeReady: b
 
 export function paymentDetails(settings: RegistrationSettings, partySize: number, reference: string): PaymentDetails | null {
   if (!settings.priceCents) return null
-  const amountCents = settings.priceCents * partySize
+  const prices = personPrices(settings, partySize)
+  const amountCents = prices.reduce((sum, cents) => sum + cents, 0)
   const plain = (amountCents / 100).toFixed(2)
   const options = settings.paymentMethods.map(method => {
     const label = method.label || KIND_LABELS[method.kind]
@@ -333,7 +368,9 @@ export function paymentDetails(settings: RegistrationSettings, partySize: number
     if (method.kind === 'other' && /^https:\/\/[^\s]+$/i.test(method.handle)) url = method.handle
     return { kind: method.kind, label, handle: method.handle, url }
   })
-  return { amountCents, amount: formatMoney(amountCents, settings.currency), currency: settings.currency, reference,
+  // "$100.00 + $80.00 + $50.00" when family pricing made the people's prices differ.
+  const breakdown = new Set(prices).size > 1 ? prices.map(cents => formatMoney(cents, settings.currency)).join(' + ') : ''
+  return { amountCents, amount: formatMoney(amountCents, settings.currency), currency: settings.currency, reference, breakdown,
     instructions: settings.paymentInstructions, options, online: settings.paymentMethods.some(method => method.kind === 'stripe') }
 }
 
@@ -343,7 +380,9 @@ export function publicForm(settings: RegistrationSettings) {
     questions: settings.questions,
     phone: settings.phone,
     maxPartySize: settings.maxPartySize,
-    price: settings.priceCents ? { cents: settings.priceCents, amount: formatMoney(settings.priceCents, settings.currency), currency: settings.currency } : null,
+    // With family pricing, `people` lists what the 1st, 2nd, … person pays; the last applies to everyone after.
+    price: settings.priceCents ? { cents: settings.priceCents, amount: formatMoney(settings.priceCents, settings.currency), currency: settings.currency,
+      people: personPrices(settings, settings.groupPricing.length + 1).map(cents => ({ cents, amount: formatMoney(cents, settings.currency) })) } : null,
     hasPaymentOptions: settings.paymentMethods.length > 0 || Boolean(settings.paymentInstructions),
     waitlist: settings.waitlist,
   }
@@ -395,5 +434,5 @@ export function registrationsCsv(settings: RegistrationSettings | null, rows: Re
 
 export function emptyRegistrationSettings(): RegistrationSettings {
   return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: 1, phone: 'optional',
-    priceCents: null, currency: 'USD', paymentInstructions: '', paymentMethods: [], questions: [], confirmationMessage: '' }
+    priceCents: null, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods: [], questions: [], confirmationMessage: '' }
 }

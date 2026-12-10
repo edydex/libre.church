@@ -1371,6 +1371,15 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "Open the giving page": "Открыть страницу пожертвований",
   "Giving page:": "Страница пожертвований:",
   "Uses the Stripe account connected in Church settings": "Использует Stripe, подключённый в настройках церкви",
+  "People see how to pay you and a reference to put in the payment note; you mark each sign-up as paid. “Pay online with Stripe” marks it paid by itself, once Stripe is connected.": "Люди видят, как вам заплатить, и номер для комментария к платежу; вы отмечаете каждую регистрацию как оплаченную. «Оплата онлайн через Stripe» отмечает оплату сама, когда Stripe подключён.",
+  "Stripe is not connected yet, so people do not see this option. It turns on by itself once an administrator connects Stripe in Church settings.": "Stripe ещё не подключён, поэтому люди не видят этот способ. Он включится сам, когда администратор подключит Stripe в настройках церкви.",
+  "Lower prices for families (people signed up together)": "Скидка для семей (кто регистрируется вместе)",
+  "The first person pays the full price; each next person pays the percent you set. The last line applies to everyone after it. Families get it by signing up together in one sign-up.": "Первый человек платит полную цену, каждый следующий — указанный процент. Последняя строка действует для всех следующих. Скидку получают те, кто регистрируется вместе, одной регистрацией.",
+  "Person {number}": "Участник {number}",
+  "Person {number} and after": "Участник {number} и далее",
+  "Percent of the price for person {number}": "Процент цены для участника {number}",
+  "Add a person": "Добавить участника",
+  "Set “Most people per sign-up” above 1 so families can sign up together.": "Укажите в поле «Максимум человек в одной регистрации» число больше 1, чтобы семьи могли регистрироваться вместе.",
 }
 
 export type WorkspaceTextVariables = Record<string, string | number>

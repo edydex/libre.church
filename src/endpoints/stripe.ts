@@ -11,8 +11,9 @@ import { publicUrl } from '@/lib/publicConfig'
 import { openSecret, sealSecret, secretHint } from '@/lib/secretBox'
 import {
   STRIPE_API_KEY_PURPOSE, STRIPE_EVENTS, STRIPE_WEBHOOK_PATH, STRIPE_WEBHOOK_SECRET_PURPOSE, StripeApiError, stripeApi, stripeKeyProblem,
-  stripeMode, verifyStripeSignature,
+  stripeMode, verifyStripeSignature, centsText,
 } from '@/lib/stripe'
+import { personPrices } from '@/lib/eventRegistration'
 import { transactionDatabase } from '@/lib/syncDatabase'
 
 type Options = { fetch?: typeof fetch; now?: () => number }
@@ -195,17 +196,25 @@ export async function openCheckoutUrl(stripe: { key: string }, sessionId: unknow
 
 /** A Stripe Checkout page for one sign-up: the price per person times the people signed up. */
 export async function registrationCheckout(req: PayloadRequest, stripe: { key: string }, registration: Doc, event: Doc,
-  settings: { priceCents: number | null; currency: string }, reference: string, options: Options = {}) {
+  settings: { priceCents: number | null; groupPricing: number[]; currency: string }, reference: string, options: Options = {}) {
   if (!settings.priceCents) throw new StripeEndpointError(409, 'This event is free.')
+  const people = Math.max(1, Number(registration.partySize) || 1)
+  const prices = personPrices(settings, people)
+  const total = prices.reduce((sum, cents) => sum + cents, 0)
+  const currency = String(settings.currency || 'USD')
+  // Everyone at one price: "2 × $25". Family pricing: one line with the total and each person's price.
+  const line = new Set(prices).size === 1
+    ? { quantity: people, unit_amount: settings.priceCents, description: `Sign-up ${reference}` }
+    : { quantity: 1, unit_amount: total, description: `Sign-up ${reference}: ${people} people (${prices.map(cents => centsText(cents, currency)).join(' + ')})` }
   const ids = { kind: 'registration', registrationId: String(registration.id), eventId: String(event.id), reference }
   const back = `${publicUrl}/events/${encodeURIComponent(String(event.id))}`
   const session = await stripeApi<{ id: string; url: string }>(stripe.key, 'POST', '/checkout/sessions', {
     mode: 'payment',
     customer_email: registration.email,
     client_reference_id: `registration-${registration.id}`,
-    line_items: [{ quantity: Math.max(1, Number(registration.partySize) || 1),
-      price_data: { currency: String(settings.currency || 'USD').toLowerCase(), unit_amount: settings.priceCents,
-        product_data: { name: String(event.title || 'Event').slice(0, 250), description: `Sign-up ${reference}` } } }],
+    line_items: [{ quantity: line.quantity,
+      price_data: { currency: currency.toLowerCase(), unit_amount: line.unit_amount,
+        product_data: { name: String(event.title || 'Event').slice(0, 250), description: line.description.slice(0, 500) } } }],
     metadata: ids, payment_intent_data: { metadata: ids, description: `Sign-up ${reference}: ${String(event.title || '').slice(0, 200)}` },
     success_url: `${back}?payment=done`, cancel_url: `${back}?payment=cancelled`,
   }, { ...options, idempotencyKey: `registration-${registration.id}-${Math.floor((options.now?.() ?? Date.now()) / 60_000)}` })
@@ -366,7 +375,20 @@ export async function stripeWebhookResponse(req: PayloadRequest, options: Option
   }
 }
 
+/** For the event editor: is "Pay online" live yet? Anyone who manages events may ask. */
+async function stripeStatusResponse(req: PayloadRequest) {
+  try {
+    const { id, doc } = await church(req)
+    const access = await communityRequestAccess(req.payload, req.headers, id)
+    if (!access.user) return json(req, { error: 'Sign in first.' }, 401)
+    if (!access.administrator && !access.can('events')) return json(req, { error: 'Only people who manage events can see this.' }, 403)
+    const { key, secret } = connection(doc)
+    return json(req, { connected: Boolean(key && secret), mode: key && secret ? stripeMode(key) : null })
+  } catch (error) { return failure(req, error, 'Stripe status failed') }
+}
+
 export const stripeEndpoints: Endpoint[] = [
+  { path: '/community/stripe/status', method: 'get', handler: req => stripeStatusResponse(req) },
   ...(['get', 'put', 'delete'] as const).map(method => ({ path: '/community/stripe/connection', method, handler: (req: PayloadRequest) => stripeConnectionResponse(req) })),
   { path: '/community/stripe/webhook', method: 'post', handler: req => stripeWebhookResponse(req) },
   { path: '/community/giving', method: 'get', handler: req => givingResponse(req) },

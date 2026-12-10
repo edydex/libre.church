@@ -67,7 +67,8 @@ export type RegistrationEmail = {
 
 export function registrationEmailContent(email: RegistrationEmail) {
   const text = TEXT[email.language.slice(0, 2)] || TEXT.en
-  const values = { event: email.eventTitle, name: email.name, reference: email.reference, amount: email.payment?.amount || '' }
+  const values = { event: email.eventTitle, name: email.name, reference: email.reference,
+    amount: email.payment ? `${email.payment.amount}${email.payment.breakdown ? ` (${email.payment.breakdown})` : ''}` : '' }
   const subjects: Record<RegistrationEmail['kind'], string> = {
     confirmed: text.confirmedSubject, waitlisted: text.waitlistedSubject, promoted: text.promotedSubject, cancelled: text.cancelledSubject,
   }
