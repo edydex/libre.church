@@ -7,7 +7,7 @@ import { publicText, usePublicLanguage } from './eventRegistrationText'
 
 type Summary = {
   status: 'confirmed' | 'waitlisted' | 'cancelled'; reference: string; name: string; partySize: number
-  event: { title: string; when: string; location: string | null }; canCancel: boolean; payment: PaymentDetails | null; paid: boolean
+  event: { title: string; when: string; location: string | null }; canCancel: boolean; payment: PaymentDetails | null; paid: boolean; people?: string[]
 }
 
 async function call(action: 'lookup' | 'cancel', token: string) {
@@ -55,6 +55,7 @@ export default function ManageRegistration() {
         <div><dt>{text.reference}</dt><dd>{summary.reference}</dd></div>
         <div><dt>{text.name}</dt><dd>{summary.name}</dd></div>
         <div><dt>{text.people}</dt><dd>{summary.partySize}</dd></div>
+        {(summary.people ?? []).map((line, index) => line ? <div key={index}><dt>{text.person(index + 1)}</dt><dd>{line}</dd></div> : null)}
         <div><dt>{text.statusConfirmed === status ? '✓' : '•'}</dt><dd>{status}{summary.paid ? ` · ${text.paid}` : ''}</dd></div>
       </dl>
       {summary.status === 'cancelled' && <p>{text.cancelledDone}</p>}

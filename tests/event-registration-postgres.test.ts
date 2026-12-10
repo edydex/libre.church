@@ -7,6 +7,7 @@ import { createLocalReq, getPayload, type PayloadRequest } from 'payload'
 import config from '../src/payload.config.ts'
 import { migrations } from '../src/migrations/index.ts'
 import { eventRegistrationEndpoints } from '../src/endpoints/eventRegistration.ts'
+import { personSummary } from '../src/lib/eventRegistration.ts'
 import { assertDisposableLiveDatabase } from './lib/disposableLiveDatabase.ts'
 
 const url = process.env.EVENT_REGISTRATION_TEST_DATABASE_URL
@@ -121,6 +122,61 @@ test('event sign-up: migration, capacity under concurrency, waitlist promotion, 
       const text = await exported.text()
       assert.match(text, /"T-shirt size"/)
       assert.equal(text.trim().split('\r\n').length, 6)
+
+      // A kids camp: questions for each child, family pricing, and organizers adding and fixing sign-ups.
+      const camp = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Kids camp', startsAt,
+        timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'none', registration: { enabled: true, maxPartySize: 5, phone: 'off',
+          priceCents: 10000, groupPricing: [80, 50, 0], currency: 'USD', paymentMethods: [], paymentInstructions: 'Pay at the office.', questions: [
+            { id: 'allergies', label: 'Allergies', type: 'text', required: false, options: [], help: '' },
+            { id: 'child', label: 'Child’s name', type: 'text', required: true, options: [], help: '', perPerson: true },
+            { id: 'age', label: 'Age', type: 'number', required: true, options: [], help: '', perPerson: true },
+            { id: 'gender', label: 'Gender', type: 'choice', required: true, options: ['Boy', 'Girl'], help: '', perPerson: true }] } } })
+      const campForm = await (await form(await request(null, {}, camp.id))).json()
+      assert.deepEqual(campForm.form.questions.map((question: any) => [question.id, question.perPerson]), [['allergies', false], ['child', true], ['age', true], ['gender', true]])
+      const missingAge = await signUp(await request({ name: 'Olga', email: 'olga@example.invalid', partySize: 2, answers: {},
+        people: [{ child: 'Mark', age: 9, gender: 'Boy' }, { child: 'Lena', gender: 'Girl' }] }, {}, camp.id))
+      assert.equal(missingAge.status, 400)
+      assert.deepEqual(await missingAge.json(), { error: 'Person 2: Please answer “Age”.', field: 'people.1.age' })
+      const family = await (await signUp(await request({ name: 'Olga', email: 'olga@example.invalid', partySize: 3, answers: { allergies: 'Peanuts' },
+        people: [{ child: 'Mark', age: 9, gender: 'Boy' }, { child: 'Lena', age: '7', gender: 'Girl' }, { child: 'Tim', age: 4, gender: 'Boy' }, { child: 'Extra' }] }, {}, camp.id))).json()
+      assert.deepEqual([family.status, family.payment.amount], ['confirmed', '$230.00'])
+      const familyRow = (await payload.find({ collection: 'event-registrations', overrideAccess: true, depth: 0, where: { email: { equals: 'olga@example.invalid' } } })).docs[0] as any
+      assert.deepEqual(familyRow.people.map(personSummary), ['Mark · 9 · Boy', 'Lena · 7 · Girl', 'Tim · 4 · Boy'], 'one entry per person; extras dropped')
+      assert.equal(familyRow.amountDueCents, 23000)
+      assert.deepEqual((await (await lookup(await request({ token: new URL(family.manageUrl).hash.slice(1) }))).json()).people,
+        ['Mark · 9 · Boy', 'Lena · 7 · Girl', 'Tim · 4 · Boy'])
+
+      // Organizers add someone who signed up in person (no email, answers optional), and fix a sign-up.
+      const add = endpoint('/community/calendar/events/:id/registrations', 'post')
+      const fix = endpoint('/community/registrations/:id', 'patch')
+      const managerAuth = { Authorization: `JWT ${login.token}` }
+      assert.equal((await add(await request({ name: 'Walk-in' }, {}, camp.id))).status, 401)
+      assert.equal((await add(await request({ name: 'Walk-in' }, { Authorization: `JWT ${memberLogin.token}` }, camp.id))).status, 403)
+      const walkIn = await add(await request({ name: 'Walk-in family', partySize: 2, people: [{ child: 'Ivan', age: 10, gender: 'Boy' }, {}],
+        paid: true, paidNote: 'Cash at the door', sendEmail: true }, managerAuth, camp.id))
+      assert.equal(walkIn.status, 201)
+      const added = (await walkIn.json()) as any
+      assert.deepEqual([added.registration.email ?? null, added.registration.status, added.registration.paid, added.registration.paidNote,
+        added.registration.amountDueCents, added.emailSent], [null, 'confirmed', true, 'Cash at the door', 18000, false])
+      const changed = (await (await fix(await request({ name: 'Olga Petrova', email: 'olga@example.invalid', partySize: 4, answers: { allergies: 'Peanuts' },
+        people: [{ child: 'Mark', age: 9, gender: 'Boy' }, { child: 'Lena', age: 7, gender: 'Girl' }, { child: 'Tim', age: 4, gender: 'Boy' }, { child: 'Baby', age: 1, gender: 'Girl' }] },
+        managerAuth, familyRow.id))).json()) as any
+      assert.deepEqual([changed.registration.name, changed.registration.partySize, changed.registration.amountDueCents, changed.registration.people.length],
+        ['Olga Petrova', 4, 23000, 4], 'the fourth child is free')
+      assert.equal((await fix(await request({ name: 'x' }, { Authorization: `JWT ${memberLogin.token}` }, familyRow.id))).status, 403)
+      assert.equal((await fix(await request({ name: 'x', email: 'not-an-email' }, managerAuth, familyRow.id))).status, 400)
+
+      // The roster: one row per child, with their sign-up's details; the sign-ups sheet lists each child too.
+      const rosterRequest = await request(null, managerAuth, camp.id)
+      ;(rosterRequest as any).url = 'http://localhost/api/community/calendar/events/x/registrations.csv?view=people'
+      const roster = await csv(rosterRequest)
+      assert.match(roster.headers.get('content-disposition') || '', /roster\.csv/)
+      const rosterLines = (await roster.text()).trim().split('\r\n')
+      assert.equal(rosterLines.length, 1 + 4 + 2)
+      assert.match(rosterLines[0], /"Reference","Person","Child’s name","Age","Gender","Status","Paid","Signed up by","Email","Phone","Allergies"/)
+      assert.match(rosterLines[4], /"4","Baby","1","Girl","confirmed","No","Olga Petrova","olga@example\.invalid","","Peanuts"/)
+      assert.match(rosterLines[6], /"2","","","","confirmed","Yes","Walk-in family","",""/)
+      assert.match(await (await csv(await request(null, managerAuth, camp.id))).text(), /"Mark; Lena; Tim; Baby"/)
 
       // Members-only events are hidden from anonymous visitors.
       const privateEvent = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Leaders dinner',

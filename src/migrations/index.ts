@@ -16,6 +16,7 @@ import * as peoplePhotos from './20261208_120000_people_photos';
 import * as churchPermissions from './20261209_120000_church_permissions';
 import * as sermonPreachers from './20261210_120000_sermon_preachers';
 import * as stripePayments from './20261211_120000_stripe_payments';
+import * as registrationPeople from './20261212_120000_registration_people';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -189,4 +190,5 @@ export const migrations = [
   { name: '20261209_120000_church_permissions', up: churchPermissions.up, down: churchPermissions.down },
   { name: '20261210_120000_sermon_preachers', up: sermonPreachers.up, down: sermonPreachers.down },
   { name: '20261211_120000_stripe_payments', up: stripePayments.up, down: stripePayments.down },
+  { name: '20261212_120000_registration_people', up: registrationPeople.up, down: registrationPeople.down },
 ];

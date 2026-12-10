@@ -21,6 +21,8 @@ export type RegistrationQuestion = {
   required: boolean
   options: string[]
   help: string
+  /** Asked once for each person in the sign-up (a child's name, age, …) instead of once per sign-up. */
+  perPerson: boolean
 }
 export type PaymentMethod = { kind: PaymentKind; handle: string; label: string }
 export type RegistrationSettings = {
@@ -48,12 +50,17 @@ export type RegistrationSettings = {
 }
 export type AnswerValue = string | string[] | boolean | number
 export type RegistrationAnswer = { id: string; label: string; type: QuestionType; value: AnswerValue }
+/** One person in a sign-up: their answers to the questions asked for each person. */
+export type RegistrationPerson = { answers: RegistrationAnswer[] }
 export type RegistrationSubmission = {
   name: string
+  /** Empty only when an organizer adds someone who gave no email. */
   email: string
   phone: string
   partySize: number
   answers: RegistrationAnswer[]
+  /** One entry per person when the form asks questions for each person; otherwise empty. */
+  people: RegistrationPerson[]
   language: string
 }
 
@@ -79,6 +86,7 @@ const fail = (message: string, field?: string): never => { throw new Registratio
 const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
+const cleanTextOf = (value: unknown, max: number, what: string, required = false) => cleanText(value, max, what, required)
 function cleanText(value: unknown, max: number, what: string, required = false) {
   if (value === undefined || value === null) value = ''
   if (typeof value !== 'string') fail(`${what} must be text.`)
@@ -152,7 +160,7 @@ function normalizeQuestion(raw: unknown, index: number, seen: Set<string>): Regi
     if (options.length > LIMITS.options) fail(`${what} may have at most ${LIMITS.options} choices.`)
     if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) fail(`${what} repeats an answer choice.`)
   }
-  return { id, label, type, required: question.required === true, options, help }
+  return { id, label, type, required: question.required === true, options, help, perPerson: question.perPerson === true }
 }
 
 function normalizeGroupPricing(raw: unknown) {
@@ -233,8 +241,11 @@ export function storedRegistrationSettings(raw: unknown): RegistrationSettings |
   try { return normalizeRegistrationSettings(raw) } catch { return null }
 }
 
-function answerFor(question: RegistrationQuestion, raw: unknown): AnswerValue | null {
-  const field = question.id
+function answerFor(question: RegistrationQuestion, raw: unknown, field = question.id, prefix = ''): AnswerValue | null {
+  const fail = (message: string, at?: string): never => { throw new RegistrationError(`${prefix}${message}`, 400, at) }
+  const cleanText = (value: unknown, max: number, what: string, required = false) => {
+    try { return cleanTextOf(value, max, what, required) } catch (error) { return fail((error as Error).message, field) }
+  }
   const empty = raw === undefined || raw === null || raw === '' || (Array.isArray(raw) && raw.length === 0)
   if (question.type === 'checkbox') {
     if (raw !== undefined && raw !== null && typeof raw !== 'boolean') fail(`“${question.label}” is invalid.`, field)
@@ -269,27 +280,50 @@ function answerFor(question: RegistrationQuestion, raw: unknown): AnswerValue | 
   return null
 }
 
-/** Validate what a visitor submits against the event's current form. */
-export function normalizeSubmission(settings: RegistrationSettings, raw: unknown): RegistrationSubmission {
+/**
+ * Validate a sign-up against the event's current form. Visitors must answer what the form requires;
+ * an organizer adding or fixing a sign-up by hand may leave out the email and unanswered questions.
+ * Per-person questions come in `people` (one object of answers per person, in order), and their
+ * errors name the field `people.<index>.<question id>`.
+ */
+export function normalizeSubmission(settings: RegistrationSettings, raw: unknown, { organizer = false }: { organizer?: boolean } = {}): RegistrationSubmission {
   if (!record(raw)) fail('The sign-up form is invalid.')
   const body = raw as Record<string, unknown>
   const name = cleanText(body.name, LIMITS.name, 'Name', true)
-  const email = cleanText(body.email, LIMITS.email, 'Email', true).toLowerCase()
-  if (!validEmail(email)) fail('Enter a valid email address.', 'email')
+  const email = cleanText(body.email, LIMITS.email, 'Email', !organizer).toLowerCase()
+  if (email && !validEmail(email)) fail('Enter a valid email address.', 'email')
   let phone = ''
-  if (settings.phone !== 'off') {
-    phone = cleanText(body.phone, LIMITS.phone, 'Phone', settings.phone === 'required')
+  if (settings.phone !== 'off' || organizer) {
+    phone = cleanText(body.phone, LIMITS.phone, 'Phone', settings.phone === 'required' && !organizer)
     if (phone && !PHONE.test(phone)) fail('Enter a valid phone number.', 'phone')
   }
-  const partySize = optionalInteger(body.partySize ?? 1, 1, settings.maxPartySize, 'Number of people') ?? 1
+  const partySize = optionalInteger(body.partySize ?? 1, 1, organizer ? LIMITS.maxPartySize : settings.maxPartySize, 'Number of people') ?? 1
+  const asked = (question: RegistrationQuestion) => organizer ? { ...question, required: false } : question
   const answersRaw = record(body.answers) ? body.answers as Record<string, unknown> : {}
   const answers: RegistrationAnswer[] = []
-  for (const question of settings.questions) {
-    const value = answerFor(question, answersRaw[question.id])
+  for (const question of settings.questions.filter(question => !question.perPerson)) {
+    const value = answerFor(asked(question), answersRaw[question.id])
     if (value !== null) answers.push({ id: question.id, label: question.label, type: question.type, value })
   }
+  const perPerson = settings.questions.filter(question => question.perPerson)
+  const peopleRaw = Array.isArray(body.people) ? body.people as unknown[] : []
+  const people: RegistrationPerson[] = perPerson.length ? Array.from({ length: partySize }, (_, index) => {
+    const personRaw = record(peopleRaw[index]) ? peopleRaw[index] as Record<string, unknown> : {}
+    const personAnswers: RegistrationAnswer[] = []
+    for (const question of perPerson) {
+      const value = answerFor(asked(question), personRaw[question.id], `people.${index}.${question.id}`, `Person ${index + 1}: `)
+      if (value !== null) personAnswers.push({ id: question.id, label: question.label, type: question.type, value })
+    }
+    return { answers: personAnswers }
+  }) : []
   const language = typeof body.language === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(body.language) ? body.language : 'en'
-  return { name, email, phone, partySize, answers, language }
+  return { name, email, phone, partySize, answers, people, language }
+}
+
+/** "Anna · 8 · Girl": one person's answers in a line (a ticked checkbox shows its question). */
+export function personSummary(person: RegistrationPerson | null | undefined) {
+  return (person?.answers ?? []).map(answer => answer.type === 'checkbox' ? (answer.value === true ? answer.label : '') : answerText(answer.value))
+    .filter(Boolean).join(' · ')
 }
 
 export type Availability = {
@@ -406,11 +440,18 @@ export type RegistrationRow = {
   paid?: boolean | null
   paidNote?: string | null
   answers?: RegistrationAnswer[] | null
+  people?: RegistrationPerson[] | null
   createdAt: string
 }
 
-export function registrationsCsv(settings: RegistrationSettings | null, rows: RegistrationRow[], currency = 'USD') {
-  const questions = settings?.questions ?? []
+/**
+ * The organizer's spreadsheet. `signups`: one row per sign-up, with each per-person question's answers
+ * joined in one column. `people` (the roster): one row per person, with their sign-up's details repeated.
+ */
+export function registrationsCsv(settings: RegistrationSettings | null, rows: RegistrationRow[], currency = 'USD', view: 'signups' | 'people' = 'signups') {
+  if (view === 'people') return rosterCsv(settings, rows)
+  const perPerson = (settings?.questions ?? []).filter(question => question.perPerson)
+  const questions = (settings?.questions ?? []).filter(question => !question.perPerson)
   // Include answers to questions that were later removed from the form.
   const extra = new Map<string, string>()
   for (const row of rows) for (const answer of row.answers ?? []) {
@@ -419,15 +460,32 @@ export function registrationsCsv(settings: RegistrationSettings | null, rows: Re
   const columns = [...questions.map(question => ({ id: question.id, label: question.label })),
     ...[...extra].map(([id, label]) => ({ id, label }))]
   const header = ['Reference', 'Status', 'Name', 'Email', 'Phone', 'People', 'Amount due', 'Paid', 'Payment note', 'Registered at',
-    ...columns.map(column => column.label)]
+    ...perPerson.map(question => `${question.label} (each person)`), ...columns.map(column => column.label)]
   const lines: unknown[][] = [header]
   for (const row of rows) {
     const answers = new Map((row.answers ?? []).map(answer => [answer.id, answer.value]))
     lines.push([
       registrationReference(row.id), row.status, row.name, row.email, row.phone || '', row.partySize,
       row.amountDueCents ? formatMoney(row.amountDueCents, currency) : '', row.paid ? 'Yes' : 'No', row.paidNote || '', row.createdAt,
+      ...perPerson.map(question => (row.people ?? []).map(person => answerText(person.answers.find(answer => answer.id === question.id)?.value)).join('; ')),
       ...columns.map(column => answerText(answers.get(column.id))),
     ])
+  }
+  return csvFile(lines)
+}
+
+function rosterCsv(settings: RegistrationSettings | null, rows: RegistrationRow[]) {
+  const perPerson = (settings?.questions ?? []).filter(question => question.perPerson)
+  const signup = (settings?.questions ?? []).filter(question => !question.perPerson)
+  const lines: unknown[][] = [['Reference', 'Person', ...perPerson.map(question => question.label), 'Status', 'Paid', 'Signed up by', 'Email', 'Phone',
+    ...signup.map(question => question.label)]]
+  for (const row of rows) {
+    const answers = new Map((row.answers ?? []).map(answer => [answer.id, answer.value]))
+    for (let index = 0; index < Math.max(1, Number(row.partySize) || 1); index++) {
+      const person = new Map((row.people?.[index]?.answers ?? []).map(answer => [answer.id, answer.value]))
+      lines.push([registrationReference(row.id), index + 1, ...perPerson.map(question => answerText(person.get(question.id))),
+        row.status, row.paid ? 'Yes' : 'No', row.name, row.email || '', row.phone || '', ...signup.map(question => answerText(answers.get(question.id)))])
+    }
   }
   return csvFile(lines)
 }

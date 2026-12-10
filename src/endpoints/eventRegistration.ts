@@ -7,7 +7,7 @@ import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { publicUrl } from '@/lib/publicConfig'
 import { transactionDatabase, withSyncTransaction } from '@/lib/syncDatabase'
 import {
-  normalizeSubmission, paymentDetails, publicForm, registrationAmountCents, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
+  normalizeSubmission, paymentDetails, personSummary, publicForm, registrationAmountCents, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
   RegistrationError, storedRegistrationSettings, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
 } from '@/lib/eventRegistration'
 import { registrationEmailEnabled, sendRegistrationEmail, type RegistrationEmail } from '@/lib/eventRegistrationEmail'
@@ -80,12 +80,13 @@ async function confirmedPeople(req: PayloadRequest, eventId: number | string) {
 }
 
 function emailFor(kind: RegistrationEmail['kind'], church: any, event: any, settings: RegistrationSettings,
-  registration: { id: number | string; name: string; partySize: number; language?: string | null }, manageUrl: string | null, stripeReady = false): RegistrationEmail {
+  registration: { id: number | string; name: string; partySize: number; language?: string | null; people?: unknown }, manageUrl: string | null, stripeReady = false): RegistrationEmail {
   const reference = registrationReference(registration.id)
   const language = registration.language || 'en'
   return { kind, language, churchName: church.name || 'Church', eventTitle: event.title, when: when(event, language),
     location: event.location, name: registration.name, partySize: registration.partySize, reference,
-    payment: withOnlinePayment(paymentDetails(settings, registration.partySize, reference), stripeReady), confirmationMessage: settings.confirmationMessage, manageUrl }
+    payment: withOnlinePayment(paymentDetails(settings, registration.partySize, reference), stripeReady), confirmationMessage: settings.confirmationMessage, manageUrl,
+    people: Array.isArray(registration.people) ? registration.people.map(person => personSummary(person)) : [] }
 }
 
 function failure(req: PayloadRequest, error: unknown, what: string) {
@@ -119,6 +120,21 @@ async function promoteWaitlist(req: PayloadRequest, eventId: number, settings: R
   }
   return promoted
 }
+
+/** An event of this church that the signed-in person may manage (the Events checkbox), or the reason not. */
+async function managedEvent(req: PayloadRequest, eventId: string) {
+  const communityId = await getConfiguredCommunityId(req.payload)
+  if (!communityId) throw new Error('Church settings are unavailable.')
+  const access = await communityRequestAccess(req.payload, req.headers, communityId)
+  if (!access.can('events')) return json(req, { error: 'Sign in as someone who manages events to change sign-ups.' }, access.authenticated ? 403 : 401)
+  if (!/^\d+$/.test(eventId)) return json(req, { error: 'Choose a valid event.' }, 404)
+  const event = (await req.payload.find({ collection: 'events', depth: 0, limit: 1, overrideAccess: true, req,
+    where: { and: [{ id: { equals: eventId } }, { community: { equals: communityId } }] } })).docs[0] as any
+  if (!event) return json(req, { error: 'This event was not found.' }, 404)
+  return { communityId, access, event, settings: storedRegistrationSettings(event.registration) }
+}
+
+const organizerNote = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 200) || null : null
 
 export const eventRegistrationEndpoints: Endpoint[] = [
   // The public form for one event.
@@ -165,7 +181,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
         const status: RegistrationStatus = availability.state === 'waitlist' ? 'waitlisted' : 'confirmed'
         const row = await req.payload.create({ collection: 'event-registrations', overrideAccess: true, req, data: {
           community: communityId, event: event.id, status, name: submission.name, email: submission.email,
-          phone: submission.phone || null, partySize: submission.partySize, answers: submission.answers,
+          phone: submission.phone || null, partySize: submission.partySize, answers: submission.answers, people: submission.people.length ? submission.people : null,
           amountDueCents: settings.priceCents ? registrationAmountCents(settings, submission.partySize) : null, paid: false,
           user: access.authenticated && access.user ? access.user.id : null, language: submission.language,
         } as any })
@@ -210,6 +226,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
         const summary = (status: string) => ({ status, reference: registrationReference(row.id), name: row.name, partySize: row.partySize,
           event: { title: event.title, when: when(event, row.language || 'en'), location: event.location || null },
           canCancel: status !== 'cancelled' && Date.now() < Date.parse(event.endsAt || event.startsAt),
+          people: Array.isArray(row.people) ? row.people.map((person: any) => personSummary(person)) : [],
           payment: status === 'confirmed' && settings ? withOnlinePayment(paymentDetails(settings, row.partySize, registrationReference(row.id)), stripeReady) : null,
           paid: Boolean(row.paid) })
         if (action === 'lookup') return json(req, summary(row.status))
@@ -249,7 +266,61 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       } catch (error) { return failure(req, error, `Registration ${action} failed`) }
     } })),
 
-  // Organizer export.
+  // Organizers add someone by hand (signed up in person, by phone, …), or fix a sign-up's details.
+  { path: '/community/calendar/events/:id/registrations', method: 'post', handler: async req => {
+    try {
+      const managed = await managedEvent(req, String(req.routeParams?.id || ''))
+      if (managed instanceof Response) return managed
+      const { communityId, event, settings } = managed
+      if (!settings) throw new RegistrationError('Turn on sign-up for this event first.', 409)
+      const body = await readBody(req)
+      const submission = normalizeSubmission(settings, body, { organizer: true })
+      const status: RegistrationStatus = body?.status === 'waitlisted' ? 'waitlisted' : 'confirmed'
+      const token = randomBytes(32).toString('base64url')
+      const created = await withSyncTransaction(req, async () => {
+        await transactionDatabase(req).execute(sql`SELECT "id" FROM "events" WHERE "id" = ${Number(event.id)} FOR UPDATE`)
+        const row = await req.payload.create({ collection: 'event-registrations', overrideAccess: true, req, data: {
+          community: communityId, event: event.id, status, name: submission.name, email: submission.email || null,
+          phone: submission.phone || null, partySize: submission.partySize, answers: submission.answers, people: submission.people.length ? submission.people : null,
+          amountDueCents: settings.priceCents ? registrationAmountCents(settings, submission.partySize) : null,
+          paid: body?.paid === true, paidNote: organizerNote(body?.paidNote), user: null, language: submission.language,
+        } as any })
+        await transactionDatabase(req).execute(sql`UPDATE "event_registrations" SET "manage_token_hash" = ${tokenHash(token)} WHERE "id" = ${Number(row.id)}`)
+        return row
+      })
+      // Only when the organizer asks, and only to an address they entered.
+      let emailSent = false
+      if (body?.sendEmail === true && submission.email) {
+        const church = await req.payload.findByID({ collection: 'communities', id: communityId, depth: 0, overrideAccess: true, req })
+        const stripeReady = settings.paymentMethods.some(method => method.kind === 'stripe') && Boolean(await stripeKeyFor(req))
+        emailSent = await sendRegistrationEmail(req.payload, submission.email, emailFor(status === 'waitlisted' ? 'waitlisted' : 'confirmed', church, event, settings,
+          created as any, `${publicUrl}/registrations/manage#${token}`, stripeReady))
+        if (emailSent) await req.payload.update({ collection: 'event-registrations', id: created.id, overrideAccess: true, req, data: { confirmationSentAt: new Date().toISOString() } })
+      }
+      return json(req, { registration: created, emailSent }, 201)
+    } catch (error) { return failure(req, error, 'Adding a sign-up failed') }
+  } },
+  { path: '/community/registrations/:id', method: 'patch', handler: async req => {
+    try {
+      const id = String(req.routeParams?.id || '')
+      if (!/^\d+$/.test(id)) throw new RegistrationError('Choose a valid sign-up.', 404)
+      const row = await req.payload.findByID({ collection: 'event-registrations', id: Number(id), depth: 0, overrideAccess: true, req, disableErrors: true }) as any
+      if (!row) throw new RegistrationError('This sign-up was not found.', 404)
+      const managed = await managedEvent(req, String(relationId(row.event)))
+      if (managed instanceof Response) return managed
+      const { settings } = managed
+      if (row.zeffyPaymentId) throw new RegistrationError('This sign-up came from a Zeffy order. Change it in Zeffy; it updates here by itself.', 409)
+      if (!settings) throw new RegistrationError('Turn on sign-up for this event first.', 409)
+      const submission = normalizeSubmission(settings, await readBody(req), { organizer: true })
+      const updated = await req.payload.update({ collection: 'event-registrations', id: row.id, overrideAccess: true, req, data: {
+        name: submission.name, email: submission.email || null, phone: submission.phone || null, partySize: submission.partySize,
+        answers: submission.answers, people: submission.people.length ? submission.people : null,
+        amountDueCents: settings.priceCents ? registrationAmountCents(settings, submission.partySize) : null,
+      } as any })
+      return json(req, { registration: updated })
+    } catch (error) { return failure(req, error, 'Changing a sign-up failed') }
+  } },
+
   { path: '/community/calendar/events/:id/registrations.csv', method: 'get', handler: async req => {
     try {
       const communityId = await getConfiguredCommunityId(req.payload)
@@ -274,7 +345,9 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       const headers = headersWithCors({ req, headers: new Headers({ 'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="sign-ups.csv"; filename*=UTF-8''${encodeURIComponent(name)}`,
         'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }) })
-      return new Response(registrationsCsv(settings, rows, settings?.currency || 'USD'), { status: 200, headers })
+      const view = new URL(req.url || 'http://localhost/', 'http://localhost').searchParams.get('view') === 'people' ? 'people' : 'signups'
+      if (view === 'people') headers.set('Content-Disposition', `attachment; filename="roster.csv"; filename*=UTF-8''${encodeURIComponent(name.replace(/sign-ups\.csv$/, 'roster.csv'))}`)
+      return new Response(registrationsCsv(settings, rows, settings?.currency || 'USD', view), { status: 200, headers })
     } catch (error) { return failure(req, error, 'Registration export failed') }
   } },
 ]

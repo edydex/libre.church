@@ -53,10 +53,13 @@ export const EventRegistrations: CollectionConfig = {
       })),
     },
     { name: 'name', type: 'text', required: true },
-    { name: 'email', type: 'email', required: true, index: true },
+    // Everyone who signs up gives an email; only someone an organizer adds by hand may have none.
+    { name: 'email', type: 'email', index: true },
     { name: 'phone', type: 'text' },
     { name: 'partySize', label: { en: 'People', ru: 'Человек' }, type: 'number', required: true, min: 1, defaultValue: 1 },
     { name: 'answers', type: 'json', admin: { readOnly: true } },
+    // Answers to the questions asked for each person, one entry per person in order.
+    { name: 'people', type: 'json', admin: { readOnly: true } },
     { name: 'amountDueCents', label: { en: 'Amount due (cents)', ru: 'К оплате (центы)' }, type: 'number', min: 0, admin: { readOnly: true } },
     { name: 'paid', type: 'checkbox', defaultValue: false },
     { name: 'paidNote', label: { en: 'Payment note', ru: 'Заметка об оплате' }, type: 'text', admin: { description: 'For example: Zelle on Nov 20, or cash at the door.' } },

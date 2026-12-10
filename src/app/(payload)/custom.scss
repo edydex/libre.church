@@ -2456,3 +2456,11 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-registration-settings__steps { border-collapse: collapse; width: auto; }
 .heritage-registration-settings__steps td { padding: .2rem .8rem .2rem 0; vertical-align: middle; }
 .heritage-registration-settings__steps input { width: 5rem; margin-right: .3rem; }
+.heritage-registrations-panel__editor { display: grid; gap: .7rem; margin: .6rem 0 1rem; padding: .9rem; border: 1px solid var(--theme-elevation-150); border-radius: 8px; }
+.heritage-registrations-panel__editor h4 { margin: 0; }
+.heritage-registrations-panel__person { display: grid; gap: .5rem; padding: .6rem .8rem; border: 1px solid var(--theme-elevation-100); border-radius: 6px; }
+.heritage-registrations-panel__person legend { font-weight: 600; padding: 0 .3rem; }
+.heritage-registrations-panel__people { margin: 0 0 .5rem; padding-left: 1.3rem; }
+.church-signup-fields .church-signup__check { display: flex; gap: .45rem; align-items: flex-start; }
+.church-signup-fields .church-signup__field-error { color: var(--theme-error-500, #b42318); font-weight: 600; }
+.church-signup-fields fieldset:not(.heritage-registrations-panel__person) { border: 0; padding: 0; margin: 0; display: grid; gap: .25rem; }

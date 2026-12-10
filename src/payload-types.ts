@@ -1744,10 +1744,19 @@ export interface EventRegistration {
   event: number | Event;
   status: 'confirmed' | 'waitlisted' | 'cancelled';
   name: string;
-  email: string;
+  email?: string | null;
   phone?: string | null;
   partySize: number;
   answers?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  people?:
     | {
         [k: string]: unknown;
       }
@@ -3085,6 +3094,7 @@ export interface EventRegistrationsSelect<T extends boolean = true> {
   phone?: T;
   partySize?: T;
   answers?: T;
+  people?: T;
   amountDueCents?: T;
   paid?: T;
   paidNote?: T;

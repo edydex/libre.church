@@ -24,6 +24,8 @@ const en = {
     if (last && step.free) return `free from the ${ordinal(index + 1)} on`
     return `${step.amount} for ${who}${last ? ' and each one after' : ''}`
   }).join(', ')}.`,
+  person: number => `Person ${number}`,
+  free: 'free',
   total: (amount, people) => `Total for ${people} ${people === 1 ? 'person' : 'people'}: ${amount}`,
   spotsLeft: count => count === 1 ? '1 place left.' : `${count} places left.`,
   waitlistNotice: 'This event is full. You can join the waitlist and we will email you if a place opens up.',
@@ -70,6 +72,8 @@ const ru = {
     if (last && step.free) return `с ${index + 1}-го — бесплатно`
     return `${step.amount} ${who}${last ? ' и каждого следующего' : ''}`
   }).join(', ')}.`,
+  person: number => `Участник ${number}`,
+  free: 'бесплатно',
   total: (amount, people) => `Итого за ${people} чел.: ${amount}`,
   spotsLeft: count => `Осталось мест: ${count}.`,
   waitlistNotice: 'Мест нет. Вы можете встать в лист ожидания — мы напишем, если место освободится.',

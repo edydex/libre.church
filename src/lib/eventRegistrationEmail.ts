@@ -10,7 +10,7 @@ export function registrationEmailEnabled() {
 type EmailText = {
   confirmedSubject: string; waitlistedSubject: string; promotedSubject: string; cancelledSubject: string
   hello: string; confirmed: string; waitlisted: string; promoted: string; cancelled: string
-  when: string; where: string; people: string; reference: string
+  when: string; where: string; people: string; person: string; reference: string
   pay: string; payNote: string; manage: string; manageLink: string; ignore: string; payOnlineLink: string; payOnlineFirstLink: string
 }
 
@@ -24,7 +24,7 @@ const TEXT: Record<string, EmailText> = {
     waitlisted: '{event} is full right now, so you are on the waitlist. We will email you if a spot opens up.',
     promoted: 'Good news: a spot opened up and you are now registered for {event}.',
     cancelled: 'Your registration for {event} has been cancelled.',
-    when: 'When', where: 'Where', people: 'People', reference: 'Reference',
+    when: 'When', where: 'Where', people: 'People', person: 'Person {number}', reference: 'Reference',
     pay: 'Amount due: {amount}', payNote: 'Please include {reference} in the payment note.',
     manage: 'Need to cancel? Use this private link:', manageLink: 'Manage my registration',
     payOnlineLink: 'pay on your sign-up page', payOnlineFirstLink: 'use the private link from your first email',
@@ -38,7 +38,7 @@ const TEXT: Record<string, EmailText> = {
     waitlisted: 'Сейчас на «{event}» нет мест, поэтому вы в листе ожидания. Мы напишем вам, если место освободится.',
     promoted: 'Хорошая новость: место освободилось, и теперь вы зарегистрированы на «{event}».',
     cancelled: 'Ваша регистрация на «{event}» отменена.',
-    when: 'Когда', where: 'Где', people: 'Человек', reference: 'Номер',
+    when: 'Когда', where: 'Где', people: 'Человек', person: 'Участник {number}', reference: 'Номер',
     pay: 'К оплате: {amount}', payNote: 'Пожалуйста, укажите {reference} в комментарии к платежу.',
     manage: 'Нужно отменить? Воспользуйтесь личной ссылкой:', manageLink: 'Управлять регистрацией',
     payOnlineLink: 'оплатить на странице регистрации', payOnlineFirstLink: 'воспользуйтесь личной ссылкой из первого письма',
@@ -63,6 +63,8 @@ export type RegistrationEmail = {
   payment: PaymentDetails | null
   confirmationMessage?: string
   manageUrl?: string | null
+  /** Each person's answers in a line ("Anna · 8 · Girl"), when the form asks about each person. */
+  people?: string[]
 }
 
 export function registrationEmailContent(email: RegistrationEmail) {
@@ -75,7 +77,9 @@ export function registrationEmailContent(email: RegistrationEmail) {
   const intro = fill(text[email.kind], values)
   const details: Array<[string, string]> = [[text.when, email.when]]
   if (email.location) details.push([text.where, email.location])
-  details.push([text.people, String(email.partySize)], [text.reference, email.reference])
+  details.push([text.people, String(email.partySize)])
+  ;(email.people ?? []).forEach((line, index) => { if (line) details.push([fill(text.person, { number: String(index + 1) }), line]) })
+  details.push([text.reference, email.reference])
   const showPayment = email.payment && (email.kind === 'confirmed' || email.kind === 'promoted')
   const paymentLines = showPayment && email.payment ? [
     fill(text.pay, values),

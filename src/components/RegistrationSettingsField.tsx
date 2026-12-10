@@ -82,13 +82,17 @@ export default function RegistrationSettingsField({ path, readOnly }: JSONFieldC
       </div>
 
       <h4>{t('Questions')}</h4>
-      <p className="heritage-registration-settings__hint">{t('Name and email are always asked. Add anything else you need, such as T-shirt size or allergies.')}</p>
+      <p className="heritage-registration-settings__hint">{t('Name and email are always asked. Add anything else you need, such as T-shirt size or allergies. A question asked “for each person” repeats for everyone in the sign-up, such as each child’s name and age.')}</p>
       {settings.questions.map((question, index) => <div key={question.id} className="heritage-registration-settings__question">
         <div className="heritage-registration-settings__row">
           <input aria-label={t('Question')} placeholder={t('Question')} value={question.label} maxLength={LIMITS.label}
             onChange={event => updateQuestion(index, { label: event.target.value })} />
           <select aria-label={t('Answer type')} value={question.type} onChange={event => updateQuestion(index, { type: event.target.value as QuestionType })}>
             {QUESTION_TYPES.map(type => <option key={type} value={type}>{t(QUESTION_LABELS[type])}</option>)}
+          </select>
+          <select aria-label={t('Asked')} value={question.perPerson ? 'person' : 'signup'} onChange={event => updateQuestion(index, { perPerson: event.target.value === 'person' })}>
+            <option value="signup">{t('Once per sign-up')}</option>
+            <option value="person">{t('For each person')}</option>
           </select>
           <label className="heritage-registration-settings__inline"><input type="checkbox" checked={question.required}
             onChange={event => updateQuestion(index, { required: event.target.checked })} />{' '}{t('Required')}</label>
@@ -101,8 +105,17 @@ export default function RegistrationSettingsField({ path, readOnly }: JSONFieldC
         <input aria-label={t('Help text (optional)')} placeholder={t('Help text (optional)')} value={question.help} maxLength={LIMITS.help}
           onChange={event => updateQuestion(index, { help: event.target.value })} />
       </div>)}
-      {settings.questions.length < LIMITS.questions && <button type="button" onClick={() =>
-        update({ questions: [...settings.questions, { id: newId(), label: '', type: 'text', required: false, options: [], help: '' }] })}>{t('Add question')}</button>}
+      {settings.questions.length < LIMITS.questions && <p className="heritage-registration-settings__row">
+        <button type="button" onClick={() =>
+          update({ questions: [...settings.questions, { id: newId(), label: '', type: 'text', required: false, options: [], help: '', perPerson: false }] })}>{t('Add question')}</button>
+        {settings.questions.length <= LIMITS.questions - 3 && <button type="button" onClick={() => update({
+          questions: [...settings.questions,
+            { id: newId(), label: t('Name'), type: 'text', required: true, options: [], help: '', perPerson: true },
+            { id: newId(), label: t('Age'), type: 'number', required: true, options: [], help: '', perPerson: true },
+            { id: newId(), label: t('Gender'), type: 'choice', required: true, options: [t('Male'), t('Female')], help: '', perPerson: true }],
+          ...(settings.maxPartySize < 2 ? { maxPartySize: 6 } : {}),
+        })}>{t('Add name, age and gender for each person')}</button>}
+      </p>}
 
       <h4>{t('Price and payment')}</h4>
       <p className="heritage-registration-settings__hint">{t('People see how to pay you and a reference to put in the payment note; you mark each sign-up as paid. “Pay online with Stripe” marks it paid by itself, once Stripe is connected.')}</p>
