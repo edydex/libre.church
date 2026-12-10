@@ -121,6 +121,26 @@ describe('event sign-up in the app', () => {
     expect(personName).toHaveValue('Ann')
   })
 
+  it('lets a phone set the number of people with one key, or with − and +', async () => {
+    const api = vi.fn(async () => ({ ok: true, status: 200, data: form({ maxPartySize: 10 }) }))
+    render(<RegistrationForm eventId={7} api={api} />)
+    const count = await screen.findByLabelText('Number of people')
+    expect(count).toHaveValue('1')
+    // The keypad appends to the old number when it isn't selected: the new key still wins.
+    fireEvent.change(count, { target: { value: '13' } })
+    expect(count).toHaveValue('3')
+    expect(screen.getByText('Total for 3 people: $230.00')).toBeInTheDocument()
+    fireEvent.change(count, { target: { value: '0' } })
+    expect(count).toHaveValue('10')
+    fireEvent.click(screen.getByRole('button', { name: '+1' }))
+    expect(count).toHaveValue('10')
+    fireEvent.click(screen.getByRole('button', { name: '−1' }))
+    expect(count).toHaveValue('9')
+    fireEvent.change(count, { target: { value: '' } })
+    fireEvent.blur(count)
+    expect(count).toHaveValue('9')
+  })
+
   it('shows the server’s message next to the field it names', async () => {
     const api = vi.fn(async (path, init = {}) => !init.method ? { ok: true, status: 200, data: form({ price: null }) }
       : { ok: false, status: 400, data: { error: 'Enter a valid email address.', field: 'email' } })
