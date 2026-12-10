@@ -168,3 +168,11 @@
 .church-event__hero-text h1 { margin: 0; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 70%), 0 2px 18px rgb(0 0 0 / 45%); }
 .church-event__hero-text .church-event__eyebrow { color: #fff; opacity: .9; margin: 0 0 .3rem; }
 .church-event article:has(> .church-event__hero:first-child) { overflow: hidden; }
+/* The number of people: − [ n ] + with big targets for phones. */
+.church-signup__stepper { display: inline-flex; align-items: stretch; width: max-content; border: 1px solid #8888; border-radius: .6rem; overflow: hidden; }
+.church-signup .church-signup__stepper input { width: 3.6rem !important; border: 0 !important; border-radius: 0 !important; padding: .55rem .25rem !important; text-align: center; font-size: 1.15rem !important; font-weight: 700 !important; }
+.church-signup__stepper button { min-width: 3rem; border: 0; background: #8881; color: inherit; font: inherit; font-size: 1.4rem; font-weight: 700; cursor: pointer; }
+.church-signup__stepper button { -webkit-tap-highlight-color: transparent; }
+.church-signup__stepper button:disabled { opacity: .35; cursor: default; background: #8881; }
+.church-signup__stepper button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.church-signup__count { display: grid; gap: .35rem; justify-items: start; font-weight: 600; }
