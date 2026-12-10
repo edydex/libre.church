@@ -160,3 +160,11 @@
 .church-signup__summary dt { min-width: 8rem; opacity: .7; }
 .church-signup__summary dd { margin: 0; }
 .church-signup--done { scroll-margin-top: 110px; }
+/* Title on the picture: the cover becomes the top of the card, with the title in white over a shade. */
+.church-event__hero { --pad: clamp(1rem,4vw,2.5rem); position: relative; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 1.4rem; }
+.church-event__hero .church-event__cover { width: 100%; height: clamp(230px, 58vw, 420px); margin: 0; }
+.church-event__hero-text { position: absolute; inset: auto 0 0 0; padding: 4.5rem var(--pad) calc(var(--pad) * .9);
+  background: linear-gradient(180deg, transparent, rgb(0 0 0 / 72%)); color: #fff; }
+.church-event__hero-text h1 { margin: 0; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 70%), 0 2px 18px rgb(0 0 0 / 45%); }
+.church-event__hero-text .church-event__eyebrow { color: #fff; opacity: .9; margin: 0 0 .3rem; }
+.church-event article:has(> .church-event__hero:first-child) { overflow: hidden; }
