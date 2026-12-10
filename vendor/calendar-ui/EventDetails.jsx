@@ -77,9 +77,17 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
     {!event && !error && <p role="status">Loading event…</p>}
     {error && <div role="alert"><h1>Event unavailable</h1><p>{error}</p><p>Church members can open Heritage Community to check their sign-in.</p></div>}
     {event && <article>
-      {event.coverImage && <img className="church-event__cover" src={event.coverImage} alt="" />}
-      {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
-      <h1>{event.title}</h1>
+      {event.coverImage && event.coverStyle !== 'above' ? <header className="church-event__hero">
+        <img className="church-event__cover" src={event.coverImage} alt="" />
+        <div className="church-event__hero-text">
+          {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
+          <h1>{event.title}</h1>
+        </div>
+      </header> : <>
+        {event.coverImage && <img className="church-event__cover" src={event.coverImage} alt="" />}
+        {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
+        <h1>{event.title}</h1>
+      </>}
       {event.cancelled && <p className="church-event__notice" role="status">This date is cancelled.{event.note ? ` ${event.note}` : ''}</p>}
       {!event.cancelled && event.note && <p className="church-event__notice">{event.note}</p>}
       <dl>
