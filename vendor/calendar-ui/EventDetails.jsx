@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { canonicalTimeZone, formatEventDate, formatEventTime, localDate, safeEventUrl, zeffyForm } from '../calendar-core/index.js'
+import { canonicalTimeZone, eventAddress, formatEventDate, formatEventSpan, localDate, mapLinks, safeEventUrl, timeZoneLabel, zeffyForm } from '../calendar-core/index.js'
 import LocationLink from './LocationLink.jsx'
 import ZeffyEmbed from './ZeffyEmbed.jsx'
 import './calendar.css'
@@ -33,6 +33,32 @@ function EventFiles({ files }) {
 }
 
 /** embedForms shows a Zeffy form inside the page; otherwise (e.g. in the app) it opens on zeffy.com. */
+/** The date, then the times; the time zone is named only for someone whose own clock differs. */
+function When({ event }) {
+  const span = formatEventSpan(event)
+  const zone = canonicalTimeZone(event.timeZone) || 'UTC'
+  const [elsewhere, setElsewhere] = useState(false)
+  useEffect(() => {
+    try { setElsewhere(Intl.DateTimeFormat().resolvedOptions().timeZone !== zone) } catch { /* keep it simple */ }
+  }, [zone])
+  return <>{span.date}<br />{span.time}{elsewhere && <small className="church-event__zone"> · {timeZoneLabel(zone)}</small>}</>
+}
+
+/** The place's name (with its address menu), its address written out, and directions in the phone's maps app. */
+function Where({ event }) {
+  const place = eventAddress(event)
+  const address = String(event.address || '').trim()
+  const showAddress = address && address.toLowerCase() !== String(event.location || '').trim().toLowerCase()
+  const [apple, setApple] = useState(false)
+  useEffect(() => { setApple(/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || '')) }, [])
+  const maps = mapLinks(place)
+  return <>
+    {event.location ? <LocationLink location={event.location} address={event.address} /> : <span>{address}</span>}
+    {event.location && showAddress && <span className="church-event__address">{address}</span>}
+    {place && <a className="church-event__directions" href={apple ? maps.apple : maps.google} target="_blank" rel="noopener noreferrer">Get directions ↗</a>}
+  </>
+}
+
 export default function EventDetails({ eventId, date, load = defaultLoad, backHref = '/calendar', renderActions, embedForms = false }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -51,8 +77,17 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
     {!event && !error && <p role="status">Loading event…</p>}
     {error && <div role="alert"><h1>Event unavailable</h1><p>{error}</p><p>Church members can open Heritage Community to check their sign-in.</p></div>}
     {event && <article>
-      <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : event.recurring ? 'Recurring church event' : 'Church event'}</p>
-      <h1>{event.title}</h1>
+      {event.coverImage && event.coverStyle !== 'above' ? <header className="church-event__hero">
+        <img className="church-event__cover" src={event.coverImage} alt="" />
+        <div className="church-event__hero-text">
+          {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
+          <h1>{event.title}</h1>
+        </div>
+      </header> : <>
+        {event.coverImage && <img className="church-event__cover" src={event.coverImage} alt="" />}
+        {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
+        <h1>{event.title}</h1>
+      </>}
       {event.cancelled && <p className="church-event__notice" role="status">This date is cancelled.{event.note ? ` ${event.note}` : ''}</p>}
       {!event.cancelled && event.note && <p className="church-event__notice">{event.note}</p>}
       <dl>
@@ -60,11 +95,9 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
           <div><dt>{lastDay(event) ? 'From' : 'Date'}</dt><dd>{formatEventDate(event.startsAt, event.timeZone)}</dd></div>
           {lastDay(event) && <div><dt>Until</dt><dd>{formatEventDate(lastDay(event), event.timeZone)}</dd></div>}
         </> : <>
-          <div><dt>Starts</dt><dd>{formatEventTime(event.startsAt, event.timeZone)}</dd></div>
-          {event.endsAt && <div><dt>Ends</dt><dd>{formatEventTime(event.endsAt, event.timeZone)}</dd></div>}
-          <div><dt>Time zone</dt><dd>{(canonicalTimeZone(event.timeZone) || 'UTC').replaceAll('_', ' ')}</dd></div>
+          <div><dt>When</dt><dd><When event={event} /></dd></div>
         </>}
-        {(event.location || event.address) && <div><dt>Location</dt><dd><LocationLink location={event.location} address={event.address} /></dd></div>}
+        {(event.location || event.address) && <div><dt>Where</dt><dd className="church-event__where"><Where event={event} /></dd></div>}
       </dl>
       {event.description && <p className="church-event__description">{event.description}</p>}
       {!event.cancelled && <EventFiles files={event.files} />}

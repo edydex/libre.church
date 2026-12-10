@@ -143,3 +143,28 @@
 .church-event__files li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
 .church-event__files a { font-weight: 600; overflow-wrap: anywhere; }
 .church-event__files small { color: var(--cal-muted, #5d6670); }
+/* The event page: a cover picture, the address written out, and directions. */
+.church-event__cover { --pad: clamp(1rem,4vw,2.5rem); display: block; width: calc(100% + 2 * var(--pad)); max-width: none; height: clamp(180px, 42vw, 360px); object-fit: cover; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 1.4rem; }
+.church-event article:has(> .church-event__cover:first-child) { overflow: hidden; }
+.church-event__where { display: grid; gap: .3rem; justify-items: start; }
+.church-event__address { opacity: .8; }
+.church-event__directions { display: inline-block; margin-top: .25rem; padding: .45rem .9rem; border: 1px solid currentColor; border-radius: 999px; font-size: .9rem; font-weight: 600; text-decoration: none; }
+.church-event__zone { opacity: .7; }
+/* After signing up: a clear confirmation, with the reference and who is coming. */
+.church-signup--done { text-align: left; }
+.church-signup__done-mark { display: grid; width: 3.2rem; height: 3.2rem; place-items: center; margin: .2rem 0 .8rem; border-radius: 50%;
+  background: var(--green, #315c49); color: #fff; font-size: 1.7rem; font-weight: 700; }
+.church-signup--done.is-waitlisted .church-signup__done-mark { background: #b88a42; }
+.church-signup__summary { display: grid; gap: .5rem; margin: 1rem 0; padding: .9rem 1.1rem; border-radius: .8rem; background: #8881; }
+.church-signup__summary div { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.church-signup__summary dt { min-width: 8rem; opacity: .7; }
+.church-signup__summary dd { margin: 0; }
+.church-signup--done { scroll-margin-top: 110px; }
+/* Title on the picture: the cover becomes the top of the card, with the title in white over a shade. */
+.church-event__hero { --pad: clamp(1rem,4vw,2.5rem); position: relative; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 1.4rem; }
+.church-event__hero .church-event__cover { width: 100%; height: clamp(230px, 58vw, 420px); margin: 0; }
+.church-event__hero-text { position: absolute; inset: auto 0 0 0; padding: 4.5rem var(--pad) calc(var(--pad) * .9);
+  background: linear-gradient(180deg, transparent, rgb(0 0 0 / 72%)); color: #fff; }
+.church-event__hero-text h1 { margin: 0; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 70%), 0 2px 18px rgb(0 0 0 / 45%); }
+.church-event__hero-text .church-event__eyebrow { color: #fff; opacity: .9; margin: 0 0 .3rem; }
+.church-event article:has(> .church-event__hero:first-child) { overflow: hidden; }
