@@ -16,7 +16,7 @@ const en = {
   languageName: 'English',
   title: 'Sign up',
   name: 'Your name', email: 'Email', phone: 'Phone', phoneOptional: 'Phone (optional)', partySize: 'How many people are you signing up?',
-  aboutYou: 'About you', whoComing: 'Who’s coming', questionsTitle: 'Questions',
+  aboutYou: 'About you', whoComing: 'Who’s coming', questionsTitle: 'Questions', stay: 'Stay', payment: 'Payment',
   submit: 'Sign up', joinWaitlist: 'Join the waitlist', sending: 'Sending…',
   price: amount => `Price: ${amount} per person`,
   priceSteps: people => `Price: ${people.map((step, index) => {
@@ -66,7 +66,7 @@ const ru = {
   languageName: 'Русский',
   title: 'Регистрация',
   name: 'Ваше имя', email: 'Email', phone: 'Телефон', phoneOptional: 'Телефон (необязательно)', partySize: 'Сколько человек вы регистрируете?',
-  aboutYou: 'О вас', whoComing: 'Кто придёт', questionsTitle: 'Вопросы',
+  aboutYou: 'О вас', whoComing: 'Кто придёт', questionsTitle: 'Вопросы', stay: 'Проживание', payment: 'Оплата',
   submit: 'Зарегистрироваться', joinWaitlist: 'Встать в лист ожидания', sending: 'Отправка…',
   price: amount => `Цена: ${amount} с человека`,
   priceSteps: people => `Цена: ${people.map((step, index) => {

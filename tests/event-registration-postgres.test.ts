@@ -133,7 +133,7 @@ test('event sign-up: migration, capacity under concurrency, waitlist promotion, 
             { id: 'age', label: 'Age', type: 'number', required: true, options: [], help: '', perPerson: true },
             { id: 'gender', label: 'Gender', type: 'choice', required: true, options: ['Boy', 'Girl'], help: '', perPerson: true }] } } })
       const campForm = await (await form(await request(null, {}, camp.id))).json()
-      assert.deepEqual(campForm.form.questions.map((question: any) => [question.id, question.perPerson]), [['allergies', false], ['child', true], ['age', true], ['gender', true]])
+      assert.deepEqual(campForm.form.questions.map((question: any) => [question.id, question.perPerson]), [['child', true], ['age', true], ['gender', true], ['allergies', false]], 'saved forms ask section by section: Who’s coming, then Questions')
       const missingAge = await signUp(await request({ name: 'Olga', email: 'olga@example.invalid', partySize: 2, answers: {},
         people: [{ child: 'Mark', age: 9, gender: 'Boy' }, { child: 'Lena', gender: 'Girl' }] }, {}, camp.id))
       assert.equal(missingAge.status, 400)

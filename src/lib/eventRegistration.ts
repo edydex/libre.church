@@ -3,9 +3,9 @@
 // validate with exactly the same rules the server enforces.
 
 import { csvFile } from './csv'
-import { questionShown } from '../../packages/calendar-ui/registrationLogic.js'
+import { formSections, questionSection, questionShown, questionsBySection, SECTION_KINDS } from '../../packages/calendar-ui/registrationLogic.js'
 
-export { questionShown }
+export { formSections, questionShown, questionsBySection, SECTION_KINDS }
 
 export const QUESTION_TYPES = ['text', 'paragraph', 'choice', 'choices', 'checkbox', 'number'] as const
 export const PAYMENT_KINDS = ['stripe', 'zelle', 'cashapp', 'venmo', 'paypal', 'other'] as const
@@ -17,8 +17,16 @@ export type PaymentKind = typeof PAYMENT_KINDS[number]
 export type PhoneMode = typeof PHONE_MODES[number]
 export type RegistrationStatus = typeof REGISTRATION_STATUSES[number]
 
+export type SectionKind = 'about' | 'people' | 'stay' | 'payment' | 'custom'
+/**
+ * A part of the form with a number and a title. An empty title shows the kind's own title in the
+ * visitor's language (About you, Who’s coming, …; Questions for the organizer's own sections).
+ */
+export type RegistrationSection = { id: string; kind: SectionKind; title: string }
 export type RegistrationQuestion = {
   id: string
+  /** The section it is asked in. */
+  section: string
   label: string
   type: QuestionType
   required: boolean
@@ -50,6 +58,8 @@ export type RegistrationSettings = {
   currency: string
   paymentInstructions: string
   paymentMethods: PaymentMethod[]
+  /** About you first; Who’s coming present exactly when one sign-up may include several people. */
+  sections: RegistrationSection[]
   questions: RegistrationQuestion[]
   confirmationMessage: string
 }
@@ -76,7 +86,7 @@ export const LIMITS = {
   questions: 30, options: 30, optionLength: 120, label: 200, help: 400,
   paymentMethods: 6, handle: 120, methodLabel: 60, instructions: 2000, confirmation: 2000,
   name: 120, email: 254, phone: 40, text: 500, paragraph: 4000, maxPartySize: 20, capacity: 100000,
-  priceCents: 10_000_000, groupPricing: 10,
+  priceCents: 10_000_000, groupPricing: 10, sections: 10, sectionTitle: 80,
 } as const
 
 export class RegistrationError extends Error {
@@ -147,7 +157,7 @@ function normalizePaymentMethod(raw: unknown, index: number): PaymentMethod {
   return { kind, handle, label }
 }
 
-function normalizeQuestion(raw: unknown, index: number, seen: Set<string>, earlier: RegistrationQuestion[] = []): RegistrationQuestion {
+function normalizeQuestion(raw: unknown, index: number, seen: Set<string>, earlier: RegistrationQuestion[] = [], section = ''): RegistrationQuestion {
   const what = `Question ${index + 1}`
   if (!record(raw)) fail(`${what} is invalid.`)
   const question = raw as Record<string, unknown>
@@ -169,7 +179,7 @@ function normalizeQuestion(raw: unknown, index: number, seen: Set<string>, earli
     if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) fail(`${what} repeats an answer choice.`)
   }
   const perPerson = question.perPerson === true
-  return { id, label, type, required: question.required === true, options, help, perPerson,
+  return { id, section, label, type, required: question.required === true, options, help, perPerson,
     showIf: normalizeShowIf(question.showIf, what, perPerson, earlier) }
 }
 
@@ -212,6 +222,33 @@ export function registrationAmountCents(settings: Pick<RegistrationSettings, 'pr
   return personPrices(settings, partySize).reduce((sum, cents) => sum + cents, 0)
 }
 
+const ONCE: SectionKind[] = ['about', 'people', 'stay', 'payment']
+const SECTION_NAMES: Record<SectionKind, string> = { about: 'About you', people: 'Who’s coming', stay: 'Stay', payment: 'Payment', custom: 'Questions' }
+
+/** The sections as saved, or (for a form saved before sections) the layout it always had. */
+function normalizeSections(raw: unknown, legacy: { maxPartySize: number; priceCents: number | null; questions: unknown[] }) {
+  if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) {
+    return { given: false, sections: formSections(legacy) as RegistrationSection[] }
+  }
+  if (!Array.isArray(raw) || raw.length > LIMITS.sections) fail(`Use at most ${LIMITS.sections} sections.`)
+  const ids = new Set<string>()
+  const sections = (raw as unknown[]).map((item, index) => {
+    if (!record(item)) fail(`Section ${index + 1} is invalid.`)
+    const section = item as Record<string, unknown>
+    const id = typeof section.id === 'string' ? section.id : ''
+    if (!/^[a-z0-9_-]{1,40}$/.test(id) || ids.has(id)) fail(`Section ${index + 1} has an invalid id.`)
+    ids.add(id)
+    if (!SECTION_KINDS.includes(section.kind as SectionKind)) fail(`Section ${index + 1} has an unknown kind.`)
+    return { id, kind: section.kind as SectionKind, title: cleanText(section.title, LIMITS.sectionTitle, `Section ${index + 1} title`) }
+  })
+  for (const kind of ONCE) {
+    if (sections.filter(section => section.kind === kind).length > 1) fail(`The form can have only one “${SECTION_NAMES[kind]}” section.`)
+  }
+  // About you is always there, and always first.
+  const about = sections.find(section => section.kind === 'about') ?? { id: ids.has('about') ? 'about-you' : 'about', kind: 'about' as const, title: '' }
+  return { given: true, sections: [about, ...sections.filter(section => section !== about)] }
+}
+
 /** Normalize what organizers save on an event. Returns null when registration is off. */
 export function normalizeRegistrationSettings(raw: unknown): RegistrationSettings | null {
   if (raw === undefined || raw === null) return null
@@ -227,23 +264,42 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
   if (opensAt && closesAt && opensAt >= closesAt) fail('Registration must open before it closes.')
   const currency = typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency) ? value.currency : 'USD'
   const phone = PHONE_MODES.includes(value.phone as PhoneMode) ? value.phone as PhoneMode : 'optional'
+  let maxPartySize = optionalInteger(value.maxPartySize, 1, LIMITS.maxPartySize, 'People per sign-up') ?? DEFAULT_PARTY_SIZE
+  let priceCents = optionalInteger(value.priceCents, 0, LIMITS.priceCents, 'Price')
+  if (priceCents === 0) priceCents = null
+  const { given, sections } = normalizeSections(value.sections, { maxPartySize, priceCents, questions: questionsRaw as unknown[] })
+  if (given) {
+    // Without a Who's coming section each person signs up on their own; a price lives in the Payment section.
+    if (!sections.some(section => section.kind === 'people')) maxPartySize = 1
+    if (priceCents && !sections.some(section => section.kind === 'payment')) {
+      if (sections.length >= LIMITS.sections) fail(`Use at most ${LIMITS.sections} sections.`)
+      sections.push({ id: sections.some(section => section.id === 'payment') ? 'payment-section' : 'payment', kind: 'payment', title: '' })
+    }
+  }
+  ;(questionsRaw as unknown[]).forEach((question, index) => { if (!record(question)) fail(`Question ${index + 1} is invalid.`) })
+  // A form saved with sections asks its questions section by section. An older form keeps its own order
+  // (its follow-up rules were checked against it); each question is shown in the section it always was.
+  const ordered = (given ? questionsBySection(questionsRaw as Record<string, unknown>[], sections)
+    : (questionsRaw as Record<string, unknown>[]).map(question => ({ ...question, section: questionSection(question, sections) }))) as Array<Record<string, unknown>>
   const settings: RegistrationSettings = {
     enabled: value.enabled === true,
     opensAt,
     closesAt,
     capacity: optionalInteger(value.capacity, 1, LIMITS.capacity, 'Capacity'),
     waitlist: value.waitlist === true,
-    maxPartySize: optionalInteger(value.maxPartySize, 1, LIMITS.maxPartySize, 'People per sign-up') ?? DEFAULT_PARTY_SIZE,
+    maxPartySize,
     phone,
-    priceCents: optionalInteger(value.priceCents, 0, LIMITS.priceCents, 'Price'),
+    priceCents,
     groupPricing: normalizeGroupPricing(value.groupPricing),
     currency,
     paymentInstructions: cleanText(value.paymentInstructions, LIMITS.instructions, 'Payment instructions'),
     paymentMethods: (methodsRaw as unknown[]).map(normalizePaymentMethod),
-    questions: (questionsRaw as unknown[]).reduce<RegistrationQuestion[]>((list, question, index) => [...list, normalizeQuestion(question, index, seen, list)], []),
+    sections,
+    // In section order, so an "only ask if" rule always points to a question shown above it.
+    questions: ordered.reduce<RegistrationQuestion[]>((list, question, index) =>
+      [...list, normalizeQuestion(question, index, seen, list, String(question.section))], []),
     confirmationMessage: cleanText(value.confirmationMessage, LIMITS.confirmation, 'Confirmation message'),
   }
-  if (settings.priceCents === 0) settings.priceCents = null
   return settings
 }
 
@@ -438,6 +494,7 @@ export function paymentDetails(settings: RegistrationSettings, partySize: number
 /** What the public page may see: everything except internal limits. */
 export function publicForm(settings: RegistrationSettings) {
   return {
+    sections: settings.sections,
     questions: settings.questions,
     phone: settings.phone,
     maxPartySize: settings.maxPartySize,
@@ -519,5 +576,6 @@ function rosterCsv(settings: RegistrationSettings | null, rows: RegistrationRow[
 
 export function emptyRegistrationSettings(): RegistrationSettings {
   return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: DEFAULT_PARTY_SIZE, phone: 'optional',
-    priceCents: null, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods: [], questions: [], confirmationMessage: '' }
+    priceCents: null, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods: [],
+    sections: [{ id: 'about', kind: 'about', title: '' }, { id: 'people', kind: 'people', title: '' }], questions: [], confirmationMessage: '' }
 }

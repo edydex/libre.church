@@ -281,3 +281,54 @@ test('every built-in cover background has its drawing, shapes only', async () =>
   assert.equal(isCoverPreset('autumn'), true)
   assert.equal(isCoverPreset('../secret'), false)
 })
+
+test('sections: forms saved before sections keep their layout; saved sections set who signs up and where questions go', () => {
+  // An older form: About you, Who's coming (several people per sign-up), Questions, Payment (it has a price).
+  assert.deepEqual(settings.sections.map(section => [section.id, section.kind]), [['about', 'about'], ['people', 'people'], ['questions', 'custom'], ['payment', 'payment']])
+  assert.deepEqual(new Set(settings.questions.map(question => question.section)), new Set(['questions']))
+  assert.deepEqual(publicForm(settings).sections, settings.sections)
+  const free = normalizeRegistrationSettings({ enabled: true, maxPartySize: 1, questions: [] }) as RegistrationSettings
+  assert.deepEqual(free.sections.map(section => section.kind), ['about'])
+
+  // Saved sections: questions follow their section's order, so a follow-up stays below its question.
+  const saved = normalizeRegistrationSettings({
+    enabled: true, maxPartySize: 6,
+    sections: [{ id: 'stay', kind: 'stay', title: '' }, { id: 'about', kind: 'about', title: '' }, { id: 'kids', kind: 'people', title: 'Your children' }],
+    questions: [
+      { id: 'name', section: 'kids', label: 'Name', type: 'text', perPerson: true },
+      { id: 'lodging', section: 'stay', label: 'Need lodging?', type: 'choice', options: ['Yes', 'No'] },
+      { id: 'room', section: 'stay', label: 'Stay with', type: 'text', showIf: { question: 'lodging', answer: 'Yes' } },
+      { id: 'lost', section: 'gone', label: 'Notes', type: 'paragraph' },
+    ],
+  }) as RegistrationSettings
+  assert.deepEqual(saved.sections.map(section => section.kind), ['about', 'stay', 'people'], 'About you always comes first')
+  assert.equal(saved.sections[2].title, 'Your children')
+  assert.deepEqual(saved.questions.map(question => [question.id, question.section]),
+    [['lodging', 'stay'], ['room', 'stay'], ['name', 'kids'], ['lost', 'kids']], 'a question whose section is gone goes to the last section before Payment')
+  assert.equal(saved.maxPartySize, 6)
+
+  // No Who's coming section: each person signs up on their own. A price brings its Payment section.
+  const alone = normalizeRegistrationSettings({ enabled: true, maxPartySize: 6, priceCents: 1500, sections: [{ id: 'about', kind: 'about' }], questions: [] }) as RegistrationSettings
+  assert.equal(alone.maxPartySize, 1)
+  assert.deepEqual(alone.sections.map(section => section.kind), ['about', 'payment'])
+
+  // An older form whose question for each person hangs on a question asked once keeps that question above it,
+  // so saving it with sections keeps every follow-up below its question.
+  const older = { enabled: true, maxPartySize: 4, questions: [
+    { id: 'bus', label: 'Taking the bus?', type: 'checkbox' },
+    { id: 'seat', label: 'Seat', type: 'text', perPerson: true, showIf: { question: 'bus', answer: true } }] }
+  const first = normalizeRegistrationSettings(older) as RegistrationSettings
+  assert.deepEqual(first.sections.map(section => section.kind), ['about', 'custom', 'people'])
+  const resaved = normalizeRegistrationSettings(JSON.parse(JSON.stringify(first))) as RegistrationSettings
+  assert.deepEqual(resaved.questions.map(question => [question.id, question.section]), [['bus', 'questions'], ['seat', 'people']])
+
+  // A follow-up cannot sit above its question, even across sections.
+  assert.throws(() => normalizeRegistrationSettings({
+    enabled: true, sections: [{ id: 'about', kind: 'about' }, { id: 'a', kind: 'custom' }, { id: 'b', kind: 'custom' }],
+    questions: [{ id: 'q1', section: 'b', label: 'Bus?', type: 'checkbox' }, { id: 'q2', section: 'a', label: 'Seat', type: 'text', showIf: { question: 'q1', answer: true } }],
+  }), /above it/)
+  assert.throws(() => normalizeRegistrationSettings({ enabled: true, sections: [{ id: 'about', kind: 'about' }, { id: 'p', kind: 'payment' }, { id: 'p2', kind: 'payment' }] }), /only one “Payment”/)
+  assert.throws(() => normalizeRegistrationSettings({ enabled: true, sections: [{ id: 'about', kind: 'about' }, { id: 'x', kind: 'raffle' }] }), /unknown kind/)
+  assert.throws(() => normalizeRegistrationSettings({ enabled: true, sections: [{ id: 'about', kind: 'about' }, { id: 'about', kind: 'custom' }] }), /invalid id/)
+  assert.throws(() => normalizeRegistrationSettings({ enabled: true, sections: Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, kind: i ? 'custom' : 'about' })) }), /at most 10 sections/)
+})
