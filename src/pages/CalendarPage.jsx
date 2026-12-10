@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import CalendarBrowser from '../../vendor/calendar-ui/CalendarBrowser.jsx'
 import EventDetails from '../../vendor/calendar-ui/EventDetails.jsx'
+import RegistrationForm from '../../vendor/calendar-ui/RegistrationForm.jsx'
 import { monthDays } from '../../vendor/calendar-core/index.js'
-import { churchApi } from '../lib/church.js'
+import { churchApi, currentSession } from '../lib/church.js'
 import { cacheKey, cached, onPullRefresh, peek, refresh, subscribe, useOnReturn } from '../lib/cache.js'
 import { useChurchState } from '../ChurchContext.jsx'
 
@@ -79,10 +80,32 @@ export function CalendarPage() {
   return <section className="stack"><CalendarBrowser load={load} showTimes={wide} /></section>
 }
 
+/**
+ * The sign-up form's way to reach the church: as the signed-in member (so the form fills in
+ * their name and email, and the sign-up is theirs), or as a visitor once that session has ended.
+ */
+export async function signUpApi(path, { method = 'GET', body } = {}) {
+  const ask = signedIn => churchApi(path, { method, body, signedIn })
+  try {
+    return { ok: true, status: 200, data: await ask(Boolean(currentSession())) }
+  } catch (error) {
+    if (error.status === 401 && method === 'GET') {
+      try { return { ok: true, status: 200, data: await ask(false) } } catch (retry) { error = retry }
+    }
+    return { ok: false, status: error.status || 0, data: { error: error.message, field: error.field } }
+  }
+}
+
+// Payment pages (Stripe, Cash App, …) open outside the app.
+const openOutside = url => { window.open(url, '_blank', 'noopener') }
+
 export function EventPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const load = useCalendarLoad()
   // Zeffy forms open on zeffy.com from the app; the website shows them inside the page.
-  return <EventDetails eventId={id} date={params.get('date')} load={load} backHref="/calendar" />
+  // Events with the church's own sign-up show the same form as the website.
+  return <EventDetails eventId={id} date={params.get('date')} load={load} backHref="/calendar"
+    renderActions={event => event.cancelled || event.recurring || event.zeffyUrl ? null
+      : <RegistrationForm eventId={event.id} api={signUpApi} openUrl={openOutside} />} />
 }
