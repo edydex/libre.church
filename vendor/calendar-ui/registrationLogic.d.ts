@@ -24,3 +24,5 @@ export declare function sectionShown(section: FormSection | null | undefined, fo
 /** Whether a question is asked: its section is shown and (for a follow-up) its earlier question has the chosen answer. */
 export declare function questionAsked(question: { id?: unknown; section?: unknown; perPerson?: unknown; showIf?: unknown } | null | undefined,
   form: RuleForm | null | undefined, signupAnswers?: Record<string, unknown>, personAnswers?: Record<string, unknown>): boolean
+/** The form in the visitor's language: the organizer's translations where written; answers keep their values (`optionLabels` shows them). */
+export declare function localizedForm<T extends { language?: string; sections?: unknown; questions?: unknown } | null | undefined>(form: T, language: string): T
