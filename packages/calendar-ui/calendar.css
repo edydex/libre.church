@@ -200,10 +200,11 @@
 .church-event__intro .church-event__eyebrow { color: #fff; margin: 0; }
 .church-event__chip { margin: 0; padding: .4rem .85rem; border-radius: 999px; font-weight: 600; font-size: .9rem;
   background: rgb(255 255 255 / 18%); border: 1px solid rgb(255 255 255 / 45%); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); text-shadow: none; }
-.church-event--themed article { color: #17251f; border: 1px solid rgb(255 255 255 / 80%); border-radius: 1.6rem;
+.church-event--themed article { color-scheme: light; color: #17251f; border: 1px solid rgb(255 255 255 / 80%); border-radius: 1.6rem;
   background: linear-gradient(160deg, rgb(255 255 255 / 86%), rgb(255 255 255 / 72%));
   -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
   box-shadow: 0 30px 70px rgb(8 12 30 / 35%), inset 0 1px 0 rgb(255 255 255 / 95%); }
+.church-event--themed article a { color: var(--ink); }
 .church-event--themed .church-signup { border-top-color: rgb(23 37 31 / 14%); }
 .church-event--themed .church-signup__section { border-top-color: rgb(23 37 31 / 12%); }
 .church-event--themed .church-signup input:not([type=checkbox]):not([type=radio]), .church-event--themed .church-signup textarea {
