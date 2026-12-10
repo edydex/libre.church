@@ -33,46 +33,45 @@ const covers = {
     }).join('')
     return svg(linear('sky', [[0, '#f6c177'], [0.55, '#d0643f'], [1, '#6d2e46']]), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 10, ['#ffd27a', '#ff9a5a'], 50, 110, 0.18)}${leaves}`)
   },
-  // Spring: soft sky over fresh green, with blossoms.
+  // Spring: fresh greens, new leaves drifting, soft light.
   spring() {
     const random = seeded(37)
-    const petals = ['#ffffff', '#ffc8dd', '#ffafcc', '#fde4ef']
-    const blossom = (x, y, size, color) => `<g transform="translate(${x} ${y}) scale(${size}) rotate(${n(random() * 72)})">${[0, 72, 144, 216, 288].map(angle =>
-      `<ellipse cx="0" cy="-13" rx="9" ry="13" fill="${color}" transform="rotate(${angle})"/>`).join('')}<circle r="6" fill="#ffd166"/></g>`
-    const flowers = Array.from({ length: 42 }, () => blossom(n(random() * W), n(random() * H), n(0.7 + random() * 1.6), petals[Math.floor(random() * petals.length)])).join('')
-    const leaves = Array.from({ length: 18 }, () => `<ellipse cx="${n(random() * W)}" cy="${n(random() * H)}" rx="${n(7 + random() * 8)}" ry="${n(18 + random() * 12)}" fill="#7bc96f" opacity=".75" transform="rotate(${n(random() * 180)} 0 0)"/>`).join('')
-    return svg(linear('sky', [[0, '#e6f4ff'], [0.5, '#fde2e4'], [1, '#bfe3b0']]), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 10, ['#ffffff', '#ffd6e8'], 50, 100, 0.35)}${leaves}${flowers}`)
+    const greens = ['#b7e4c7', '#95d5b2', '#74c69d', '#d8f3dc', '#c7e9a6']
+    const leaves = Array.from({ length: 44 }, () => {
+      const size = 0.5 + random() * 1.3, color = greens[Math.floor(random() * greens.length)]
+      return `<g transform="translate(${n(random() * W)} ${n(random() * H)}) rotate(${n(random() * 360)}) scale(${n(size)})" opacity="${n(0.65 + random() * 0.3)}"><path d="M0-30C17-18 18 12 0 30C-18 12-17-18 0-30Z" fill="${color}"/><path d="M0-26V34" stroke="#2d6a4f" stroke-opacity=".35" stroke-width="2" fill="none"/></g>`
+    }).join('')
+    const light = Array.from({ length: 50 }, () => `<circle cx="${n(random() * W)}" cy="${n(random() * H)}" r="${n(1.5 + random() * 4)}" fill="#f1fbd9" opacity="${n(0.45 + random() * 0.5)}"/>`).join('')
+    return svg(linear('sky', [[0, '#2d6a4f'], [0.55, '#52b788'], [1, '#a7d7a0']], 1, 1), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 12, ['#e9f5c9', '#b7e4c7'], 45, 100, 0.22)}${leaves}${light}`)
   },
-  // Summer: bright sky, a warm sun and the sea.
+  // Summer: warm teal into gold, with sparkles.
   summer() {
-    const wave = (y, amplitude, color, phase) => {
-      let d = `M0 ${y}`
-      for (let x = 0; x <= W; x += 40) d += ` L${x} ${n(y + Math.sin((x / W) * Math.PI * 4 + phase) * amplitude)}`
-      return `<path d="${d} L${W} ${H} L0 ${H}Z" fill="${color}"/>`
-    }
-    return svg(linear('sky', [[0, '#48cae4'], [0.6, '#bdeefa'], [1, '#fff3c4']]) + radial('sun', [[0, '#fff3b0'], [0.45, '#ffd166'], [1, '#ffd166', 0]]),
-      `<rect width="${W}" height="${H}" fill="url(#sky)"/><circle cx="1240" cy="230" r="260" fill="url(#sun)"/><circle cx="1240" cy="230" r="105" fill="#ffd166"/>`
-      + wave(560, 18, '#90e0ef', 0.3) + wave(620, 22, '#00b4d8', 1.4) + wave(700, 26, '#0096c7', 2.6) + wave(790, 24, '#0077b6', 4.1))
+    const random = seeded(41)
+    const sparkle = (x, y, size, color) => `<path transform="translate(${x} ${y}) scale(${size})" d="M0-16C2-4 4-2 16 0C4 2 2 4 0 16C-2 4-4 2-16 0C-4-2-2-4 0-16Z" fill="${color}"/>`
+    const sparkles = Array.from({ length: 34 }, () => sparkle(n(random() * W), n(random() * H), n(0.5 + random() * 1.5), random() < 0.6 ? '#fff6d5' : '#ffd166')).join('')
+    const dots = Array.from({ length: 60 }, () => `<circle cx="${n(random() * W)}" cy="${n(random() * H)}" r="${n(2 + random() * 5)}" fill="${['#ffffff', '#ffd166', '#ffb4a2'][Math.floor(random() * 3)]}" opacity="${n(0.45 + random() * 0.45)}"/>`).join('')
+    return svg(linear('sky', [[0, '#005f73'], [0.5, '#0a9396'], [1, '#ee9b00']], 1, 1), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 14, ['#ffd166', '#94d2bd', '#ffb4a2'], 45, 110, 0.22)}${dots}${sparkles}`)
   },
-  // Winter: icy blue, snowy hills and falling snow.
+  // Winter: icy blue with falling snowflakes.
   winter() {
     const random = seeded(53)
-    const flakes = Array.from({ length: 140 }, () => `<circle cx="${n(random() * W)}" cy="${n(random() * H)}" r="${n(1.5 + random() * 5)}" fill="#ffffff" opacity="${n(0.5 + random() * 0.5)}"/>`).join('')
-    const star = (x, y, size) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".9">${[0, 60, 120].map(angle =>
+    const flakes = Array.from({ length: 150 }, () => `<circle cx="${n(random() * W)}" cy="${n(random() * H)}" r="${n(1.5 + random() * 5)}" fill="#ffffff" opacity="${n(0.45 + random() * 0.5)}"/>`).join('')
+    const star = (x, y, size) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="${n(0.6 + random() * 0.35)}">${[0, 60, 120].map(angle =>
       `<path d="M0-22V22M-7-15 0-22 7-15M-7 15 0 22 7 15" fill="none" transform="rotate(${angle})"/>`).join('')}</g>`
-    const stars = Array.from({ length: 12 }, () => star(n(random() * W), n(random() * H * 0.75), n(0.8 + random() * 1.4))).join('')
-    return svg(linear('sky', [[0, '#1e3a5f'], [0.65, '#7fa7cf'], [1, '#d6e8f7']]),
-      `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 8, ['#ffffff'], 50, 100, 0.2)}`
-      + `<path d="M0 700 C300 610 520 640 800 690 C1080 740 1300 620 1600 660 V900 H0Z" fill="#eaf4ff"/><path d="M0 780 C260 730 560 760 860 800 C1160 840 1360 760 1600 790 V900 H0Z" fill="#ffffff"/>${stars}${flakes}`)
+    const stars = Array.from({ length: 22 }, () => star(n(random() * W), n(random() * H), n(0.6 + random() * 1.6))).join('')
+    return svg(linear('sky', [[0, '#14304f'], [0.6, '#3f6f9e'], [1, '#9cc3e6']], 1, 1), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 12, ['#ffffff', '#cfe6ff'], 45, 100, 0.18)}${stars}${flakes}`)
   },
-  // Sunny day: blue sky, a bright sun, clouds and green hills.
+  // Sunny day: bright sky-blue into warm gold, with light pouring in from a corner.
   sunny() {
-    const rays = Array.from({ length: 16 }, (_, index) => `<rect x="-7" y="-215" width="14" height="70" rx="7" fill="#ffe082" transform="rotate(${index * 22.5})"/>`).join('')
-    const cloud = (x, y, size) => `<g transform="translate(${x} ${y}) scale(${size})" fill="#ffffff" opacity=".96"><circle cx="0" cy="0" r="52"/><circle cx="58" cy="-22" r="66"/><circle cx="128" cy="0" r="54"/><rect x="-10" y="0" width="150" height="52" rx="26"/></g>`
-    return svg(linear('sky', [[0, '#3fa9f5'], [0.7, '#a8dcfb'], [1, '#e9f7ff']]) + radial('glow', [[0, '#fff8d6'], [1, '#fff8d6', 0]]),
-      `<rect width="${W}" height="${H}" fill="url(#sky)"/><circle cx="300" cy="220" r="300" fill="url(#glow)" opacity=".8"/><g transform="translate(300 220)">${rays}<circle r="120" fill="#ffd54f"/></g>`
-      + cloud(860, 200, 1.1) + cloud(1250, 330, 0.85) + cloud(600, 380, 0.7)
-      + `<path d="M0 690 C300 600 560 640 860 700 C1140 755 1380 650 1600 690 V900 H0Z" fill="#8bc34a"/><path d="M0 780 C320 720 640 760 940 800 C1220 836 1420 770 1600 790 V900 H0Z" fill="#689f38"/>`)
+    const random = seeded(67)
+    const rays = Array.from({ length: 9 }, (_, index) => {
+      const angle = 8 + index * 9, spread = 2.2
+      const point = degrees => `${n(Math.cos(degrees * Math.PI / 180) * 2400)} ${n(Math.sin(degrees * Math.PI / 180) * 2400)}`
+      return `<path d="M0 0L${point(angle - spread)}L${point(angle + spread)}Z" fill="#ffffff" opacity="${n(0.08 + random() * 0.1)}"/>`
+    }).join('')
+    const sparkles = Array.from({ length: 70 }, () => `<circle cx="${n(random() * W)}" cy="${n(random() * H)}" r="${n(1.5 + random() * 4.5)}" fill="${random() < 0.6 ? '#ffffff' : '#ffe08a'}" opacity="${n(0.5 + random() * 0.45)}"/>`).join('')
+    return svg(linear('sky', [[0, '#2f9be8'], [0.55, '#7cc6f2'], [1, '#ffd97a']], 1, 1) + radial('glow', [[0, '#fffbe6'], [0.5, '#fff1b8', 0.55], [1, '#fff1b8', 0]]),
+      `<rect width="${W}" height="${H}" fill="url(#sky)"/><g transform="translate(-60 -60)">${rays}</g><circle cx="0" cy="0" r="620" fill="url(#glow)"/>${bokeh(random, 12, ['#ffffff', '#ffe08a'], 45, 100, 0.22)}${sparkles}`)
   },
 }
 
