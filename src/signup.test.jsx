@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import RegistrationForm from '../vendor/calendar-ui/RegistrationForm.jsx'
+
+vi.mock('./lib/church.js', () => ({ churchApi: vi.fn(), currentSession: vi.fn() }))
+const church = await import('./lib/church.js')
+const { signUpApi } = await import('./pages/CalendarPage.jsx')
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear() })
+
+const form = (patch = {}) => ({
+  form: { questions: [], phone: 'off', maxPartySize: 6, hasPaymentOptions: false, waitlist: false,
+    price: { cents: 10000, amount: '$100.00', currency: 'USD', people: [
+      { cents: 10000, amount: '$100.00' }, { cents: 8000, amount: '$80.00' }, { cents: 5000, amount: '$50.00' }, { cents: 0, amount: '$0.00' }] },
+    ...patch },
+  availability: { state: 'open', spotsLeft: null }, emailEnabled: true, prefill: { name: 'Anna Member', email: 'anna@example.invalid' },
+})
+
+describe('event sign-up in the app', () => {
+  it('shows family prices, fills in the member, and totals the family before sending', async () => {
+    const calls = []
+    const api = vi.fn(async (path, init = {}) => {
+      calls.push([path, init.method || 'GET', init.body])
+      if (!init.method) return { ok: true, status: 200, data: form() }
+      return { ok: true, status: 201, data: { status: 'confirmed', reference: 'R-12', name: 'Anna Member', partySize: 3, emailSent: true,
+        payment: { amountCents: 23000, amount: '$230.00', currency: 'USD', reference: 'R-12', breakdown: '$100.00 + $80.00 + $50.00',
+          instructions: 'Pay at the church office.', options: [], online: false, checkoutUrl: null },
+        confirmationMessage: '', manageUrl: 'https://church.example/registrations/manage#token' } }
+    })
+    render(<RegistrationForm eventId={7} api={api} />)
+    expect(await screen.findByText('Price: $100.00 for the first person, $80.00 for the 2nd, $50.00 for the 3rd, free from the 4th on.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Your name')).toHaveValue('Anna Member')
+    expect(screen.getByLabelText('Email')).toHaveValue('anna@example.invalid')
+    fireEvent.change(screen.getByLabelText(/Number of people/), { target: { value: '3' } })
+    expect(screen.getByText('Total for 3 people: $230.00')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Number of people/), { target: { value: '5' } })
+    expect(screen.getByText('Total for 5 people: $230.00')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Number of people/), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
+    expect(await screen.findByText('You are signed up!')).toBeInTheDocument()
+    expect(screen.getByText('($100.00 + $80.00 + $50.00)')).toBeInTheDocument()
+    expect(screen.getByText('Pay at the church office.')).toBeInTheDocument()
+    expect(screen.queryByText(/payment note/)).not.toBeInTheDocument()
+    expect(calls).toEqual([
+      ['community/calendar/events/7/registration', 'GET', undefined],
+      ['community/calendar/events/7/registration', 'POST', expect.objectContaining({ name: 'Anna Member', email: 'anna@example.invalid', partySize: 3 })],
+    ])
+  })
+
+  it('shows the server’s message next to the field it names', async () => {
+    const api = vi.fn(async (path, init = {}) => !init.method ? { ok: true, status: 200, data: form({ price: null }) }
+      : { ok: false, status: 400, data: { error: 'Enter a valid email address.', field: 'email' } })
+    render(<RegistrationForm eventId={7} api={api} />)
+    await screen.findByLabelText('Your name')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
+    expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument()
+  })
+
+  it('stays out of the way when the event takes no sign-ups', async () => {
+    const api = vi.fn(async () => ({ ok: false, status: 404, data: { error: 'This event does not take sign-ups.' } }))
+    const { container } = render(<RegistrationForm eventId={7} api={api} />)
+    await waitFor(() => expect(api).toHaveBeenCalled())
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('reaching the church for sign-ups', () => {
+  it('asks as the signed-in member, and as a visitor once that session has ended', async () => {
+    church.currentSession.mockReturnValue({ token: 'session' })
+    church.churchApi.mockResolvedValueOnce({ form: 'member' })
+    expect(await signUpApi('community/calendar/events/7/registration')).toEqual({ ok: true, status: 200, data: { form: 'member' } })
+    expect(church.churchApi).toHaveBeenLastCalledWith('community/calendar/events/7/registration', { method: 'GET', body: undefined, signedIn: true })
+
+    church.churchApi.mockRejectedValueOnce(Object.assign(new Error('Sign in again.'), { status: 401 })).mockResolvedValueOnce({ form: 'public' })
+    expect((await signUpApi('community/calendar/events/7/registration')).data).toEqual({ form: 'public' })
+    expect(church.churchApi).toHaveBeenLastCalledWith('community/calendar/events/7/registration', { method: 'GET', body: undefined, signedIn: false })
+  })
+
+  it('passes the server’s refusals to the form with their field, and never resends a sign-up', async () => {
+    church.currentSession.mockReturnValue(null)
+    church.churchApi.mockRejectedValueOnce(Object.assign(new Error('Only 1 place is left.'), { status: 409, field: 'partySize' }))
+    expect(await signUpApi('community/calendar/events/7/registration', { method: 'POST', body: { partySize: 3 } }))
+      .toEqual({ ok: false, status: 409, data: { error: 'Only 1 place is left.', field: 'partySize' } })
+    church.churchApi.mockRejectedValueOnce(Object.assign(new Error('Sign in again.'), { status: 401 }))
+    expect((await signUpApi('community/calendar/events/7/registration', { method: 'POST', body: {} })).ok).toBe(false)
+    expect(church.churchApi).toHaveBeenCalledTimes(2)
+    church.churchApi.mockRejectedValueOnce(new Error('Failed to fetch'))
+    expect((await signUpApi('community/calendar/events/7/registration')).status).toBe(0)
+  })
+})

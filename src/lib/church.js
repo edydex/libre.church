@@ -93,6 +93,8 @@ export async function churchApi(path, { method = 'GET', body, signedIn = true } 
   if (!response.ok) {
     const error = new Error(result.error || result.message || 'Something went wrong. Please try again.')
     error.status = response.status
+    // Forms point at the field the server names (for example the sign-up form's "email").
+    if (typeof result.field === 'string') error.field = result.field
     throw error
   }
   return result
