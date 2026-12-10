@@ -106,14 +106,14 @@ export const Events: CollectionConfig = {
           { name: 'coverImage', label: { en: 'Cover picture (optional)', ru: 'Обложка (необязательно)' }, type: 'upload', relationTo: 'media',
             admin: { description: { en: 'Shown at the top of the event page and in link previews when the event is shared. A wide photo works best.',
               ru: 'Показывается вверху страницы события и в превью ссылки, когда событием делятся. Лучше всего подходит широкое фото.' } } },
-          // A built-in background, used when no picture is uploaded.
-          { name: 'coverPreset', label: { en: 'Built-in background', ru: 'Готовый фон' }, type: 'select',
+          // The page theme: the whole event page sits on it (a built-in background).
+          { name: 'coverPreset', label: { en: 'Page theme', ru: 'Тема страницы' }, type: 'select',
             options: COVER_PRESETS.map(value => ({ value, label: COVER_PRESET_LABELS[value] })),
             admin: { components: { Field: '@/components/CoverPresetField#default' } } },
           // How the event page shows its title with the cover picture.
           { name: 'coverStyle', label: { en: 'Title placement', ru: 'Где название' }, type: 'select', defaultValue: 'overlay',
             options: [{ label: { en: 'On the picture', ru: 'На картинке' }, value: 'overlay' }, { label: { en: 'Below the picture', ru: 'Под картинкой' }, value: 'above' }],
-            admin: { condition: data => Boolean(data?.coverImage || data?.coverPreset), components: { Field: '@/components/CoverStyleField#default' } } },
+            admin: { condition: data => Boolean(data?.coverImage), components: { Field: '@/components/CoverStyleField#default' } } },
           {
             name: 'visibility', label: { en: 'Who can see it?', ru: 'Кто видит?' }, type: 'select', required: true, defaultValue: 'inherit',
             options: [

@@ -279,3 +279,6 @@ button, input, select, textarea { font: inherit; }
 .church-giving .church-signup__languages { display: inline-flex; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 999px; background: var(--surface-muted, #eef2ef); }
 .church-giving .church-signup__languages button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .church-giving .church-signup__languages button[aria-pressed='true'] { background: var(--surface, white); color: var(--green-dark); box-shadow: 0 1px 4px #17251f15; font-weight: 700; }
+
+/* An event page on a theme: the footer gets the header's frosted backing so it stays readable. */
+body:has(.church-event--themed) .site-footer { padding-inline: 20px; border-radius: 14px; background: rgb(251 250 246 / 90%); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }

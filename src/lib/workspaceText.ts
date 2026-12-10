@@ -1457,6 +1457,9 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "The uploaded picture above is used. Remove it to use one of these instead.": "Используется загруженная картинка выше. Удалите её, чтобы выбрать один из этих фонов.",
   "Built-in background": "Готовый фон",
   "No background": "Без фона",
+  "Page theme": "Тема страницы",
+  "The whole event page sits on the theme, with the event in a glass card on top. Without a cover picture, the title stands on the theme.": "Вся страница события лежит на теме, а событие — в стеклянной карточке поверх. Без обложки название стоит прямо на теме.",
+  "Plain page": "Обычная страница",
 }
 
 export type WorkspaceTextVariables = Record<string, string | number>

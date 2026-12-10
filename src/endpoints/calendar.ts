@@ -122,10 +122,13 @@ export const calendarEndpoints: Endpoint[] = [
         || (doc.visibility === 'leaders' && !access.manager)) return json(req, { error: 'This event is unavailable or requires church membership.' }, 404)
       // The cover picture, served small by the website (app/(frontend)/events/[id]/cover) for public events.
       const coverId = doc.coverImage && typeof doc.coverImage === 'object' ? doc.coverImage.id : doc.coverImage
-      // An uploaded picture wins (public events only); otherwise a built-in background, which shows nothing private.
+      // An uploaded cover picture (public events only), and the page theme the whole event page sits on
+      // (a built-in background, which shows nothing private).
       const uploaded = coverId && eventIsPublic(doc, church.calendarDefaultVisibility || 'members')
         ? `${publicUrl}/events/${encodeURIComponent(String(doc.id))}/cover?v=${encodeURIComponent(String(coverId))}` : null
-      const safe = { ...visibleEvent(doc, access, id), coverImage: uploaded ?? (isCoverPreset(doc.coverPreset) ? `${publicUrl}${coverPresetPath(doc.coverPreset)}` : null),
+      const theme = isCoverPreset(doc.coverPreset) ? doc.coverPreset : null
+      const safe = { ...visibleEvent(doc, access, id), coverImage: uploaded,
+        theme, themeImage: theme ? `${publicUrl}${coverPresetPath(theme)}` : null,
         coverStyle: doc.coverStyle === 'above' ? 'above' : 'overlay' }
       const occurrenceDate = date || localDate(safe.startsAt, safe.timeZone)
       const event = eventOccurrences(safe, occurrenceDate, occurrenceDate, { includeCancelled: true }).find(item => item.date === occurrenceDate)
