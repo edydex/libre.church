@@ -53,21 +53,45 @@ const covers = {
     const light = Array.from({ length: 40 }, () => `<circle cx="${n(random() * W)}" cy="${n(random() * H)}" r="${n(1.5 + random() * 3.5)}" fill="#fffbe0" opacity="${n(0.5 + random() * 0.45)}"/>`).join('')
     return svg(linear('sky', [[0, '#4e8f3a'], [0.5, '#8cc56a'], [1, '#e9f2b8']], 1, 1), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 10, ['#fffbe0', '#c9e8a8'], 45, 100, 0.25)}${sprigs}${daisies}${light}`)
   },
-  // Summer: warm teal into orange, with citrus slices and sparkles.
+  // Summer: a warm golden-to-coral glow with big tropical palm leaves.
   summer() {
     const random = seeded(41)
-    const fruits = [['#f77f00', '#ffb347'], ['#f4c430', '#ffe680'], ['#6aa84f', '#b6e07a']]
-    const slice = (x, y, radius, [rind, flesh]) => {
-      const wedges = Array.from({ length: 10 }, (_, index) => {
-        const a = (index * 36) * Math.PI / 180, b = ((index + 1) * 36) * Math.PI / 180, r = radius * 0.78
-        return `<path d="M0 0L${n(Math.cos(a + 0.06) * r)} ${n(Math.sin(a + 0.06) * r)}A${n(r)} ${n(r)} 0 0 1 ${n(Math.cos(b - 0.06) * r)} ${n(Math.sin(b - 0.06) * r)}Z" fill="${flesh}"/>`
-      }).join('')
-      return `<g transform="translate(${x} ${y}) rotate(${n(random() * 360)})"><circle r="${radius}" fill="${rind}"/><circle r="${n(radius * 0.88)}" fill="#fff8e7"/>${wedges}<circle r="${n(radius * 0.08)}" fill="#fff8e7"/></g>`
+    const greens = ['#1b5e3b', '#22744a', '#2d8a57', '#3a9e63']
+    // One palm frond: a curved stem with leaflets that shorten toward the tip.
+    const frond = (x, y, angle, length, color) => {
+      const bend = (random() - 0.5) * 0.9
+      const at = t => {
+        const along = t * length, side = Math.sin(t * Math.PI) * bend * length * 0.35
+        return [along, side]
+      }
+      let stem = 'M0 0', leaflets = ''
+      const steps = 22
+      for (let index = 1; index <= steps; index++) {
+        const t = index / steps
+        const [px, py] = at(t)
+        // The stem stops where the leaflets do, so no bare stick points into the middle.
+        if (t <= 0.9) stem += ` L${n(px)} ${n(py)}`
+        const [qx, qy] = at(Math.max(0, t - 0.02))
+        const tangent = Math.atan2(py - qy, px - qx)
+        const reach = length * 0.42 * Math.sin(Math.PI * Math.min(1, 0.15 + t)) * (1 - t * 0.55)
+        for (const sideSign of [-1, 1]) {
+          const a = tangent + sideSign * 1.0
+          const tipX = px + Math.cos(a) * reach, tipY = py + Math.sin(a) * reach
+          const width = reach * 0.13
+          const nx = Math.cos(a + Math.PI / 2) * width, ny = Math.sin(a + Math.PI / 2) * width
+          const mx = (px + tipX) / 2, my = (py + tipY) / 2
+          leaflets += `<path d="M${n(px)} ${n(py)}Q${n(mx + nx)} ${n(my + ny)} ${n(tipX)} ${n(tipY)}Q${n(mx - nx)} ${n(my - ny)} ${n(px)} ${n(py)}Z"/>`
+        }
+      }
+      return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(angle)})" fill="${color}"><path d="${stem}" stroke="${color}" stroke-width="${n(length * 0.009)}" stroke-linecap="round" fill="none"/>${leaflets}</g>`
     }
-    const slices = spaced(random, 20, 150).map(point => slice(n(point.x), n(point.y), n(28 + point.size * 46), fruits[Math.floor(random() * fruits.length)])).join('')
-    const sparkle = (x, y, size) => `<path transform="translate(${x} ${y}) scale(${size})" d="M0-16C2-4 4-2 16 0C4 2 2 4 0 16C-2 4-4 2-16 0C-4-2-2-4 0-16Z" fill="#fffbe6"/>`
-    const sparkles = Array.from({ length: 26 }, () => sparkle(n(random() * W), n(random() * H), n(0.5 + random() * 1.2))).join('')
-    return svg(linear('sky', [[0, '#0f9ea8'], [0.5, '#ffb35c'], [1, '#ff6f3c']], 1, 1), `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 12, ['#fff3c4', '#7fe0d8'], 45, 100, 0.22)}${slices}${sparkles}`)
+    // Framing fronds reach in from the edges; the middle stays open for the title.
+    const fronds = [
+      frond(-60, -40, 28, 620, greens[0]), frond(1660, -30, 152, 640, greens[1]), frond(-80, 760, -24, 560, greens[2]),
+      frond(1690, 820, 200, 600, greens[0]), frond(520, -90, 70, 420, greens[3]), frond(1180, 980, -95, 430, greens[2]),
+    ].join('')
+    return svg(linear('sky', [[0, '#ffd166'], [0.5, '#ff9e5e'], [1, '#ef5b5b']], 1, 1),
+      `<rect width="${W}" height="${H}" fill="url(#sky)"/>${bokeh(random, 14, ['#fff3c4', '#ffd6a5'], 50, 120, 0.28)}<g opacity=".92">${fronds}</g>`)
   },
   // Winter: icy blue with big, detailed snowflakes and falling snow.
   winter() {
