@@ -6,6 +6,7 @@ import {
   RegistrationError, validateRegistrationField, type RegistrationSettings,
 } from '../src/lib/eventRegistration'
 import { registrationEmailContent } from '../src/lib/eventRegistrationEmail'
+import { editLiveField, followLiveField, startLiveField } from '../src/lib/liveField'
 import { migrations } from '../src/migrations'
 
 const base = {
@@ -408,4 +409,20 @@ test('section rules and prices by answer: Stay for guests, Payment for the churc
   assert.ok(late)
   assert.throws(() => normalizeRegistrationSettings({ ...raw, sections: [...raw.sections, { id: 'extra', kind: 'custom', title: 'Later' }],
     questions: [...raw.questions, { id: 'late', section: 'extra', label: 'Late', type: 'choice', options: ['A'] }], priceBy: { question: 'late', prices: [] } }), /before the Payment section/)
+})
+
+test('the builder keeps what was just typed while Payload catches up, and takes a value it did not send', () => {
+  let live = startLiveField('Thank you')
+  live = editLiveField(live, 'Thank you!')
+  live = editLiveField(live, 'Thank you!!')
+  assert.equal(followLiveField(live, 'Thank you'), live, 'nothing new from Payload')
+  const caughtUp = followLiveField(live, 'Thank you!')
+  assert.equal(caughtUp.value, 'Thank you!!', 'an older value it sent does not undo the newer typing')
+  assert.deepEqual(caughtUp.sent, ['Thank you!!'])
+  assert.deepEqual(followLiveField(caughtUp, 'Thank you!!'), { value: 'Thank you!!', seen: 'Thank you!!', sent: [] })
+  assert.deepEqual(followLiveField(caughtUp, 'Saved elsewhere'), { value: 'Saved elsewhere', seen: 'Saved elsewhere', sent: [] })
+  const form = { questions: [] }
+  const echo = followLiveField(editLiveField(startLiveField<object | null>(null), form), form)
+  assert.equal(echo.value, form)
+  assert.notEqual(followLiveField(echo, { questions: [] }).value, form, 'an equal-looking copy from the server is still taken')
 })

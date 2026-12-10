@@ -15,6 +15,7 @@ import RegistrationForm from '../../packages/calendar-ui/RegistrationForm.jsx'
 import { formSections, questionSection } from '../../packages/calendar-ui/registrationLogic.js'
 import { publicText } from '../../packages/calendar-ui/registrationText.js'
 import { COVER_PRESET_LABELS, COVER_PRESETS, coverPresetPath, isCoverPreset } from '../lib/coverPresets'
+import { editLiveField, followLiveField, startLiveField } from '../lib/liveField'
 import {
   DEFAULT_PARTY_SIZE, emptyRegistrationSettings, hasPrice, LIMITS, normalizeRegistrationSettings, normalizeSubmission, PAYMENT_KINDS, paymentDetails, publicForm,
   QUESTION_TYPES, RegistrationError, settingsFor, validateRegistrationField,
@@ -146,11 +147,21 @@ function PresetButtons({ presets, add, t, alone }: { presets: Preset[]; add: (pr
   </div>
 }
 
+/** An event field the builder edits, kept here as well as in Payload's form, so text boxes keep the caret where you type. */
+function useLiveField<T>(path: string): [T, (next: T) => void] {
+  const { value, setValue } = useField<T>({ path })
+  const [live, setLive] = useState(() => startLiveField(value))
+  const current = followLiveField(live, value)
+  if (current !== live) setLive(current)
+  const set = (next: T) => { setLive(state => editLiveField(state, next)); setValue(next) }
+  return [current.value, set]
+}
+
 export default function SignupFormBuilder({ path, onClose }: { path: string; onClose: () => void }) {
   const t = useWorkspaceText()
   const visitor = publicText(t.language === 'ru' ? 'ru' : 'en')
-  const { value, setValue } = useField<RegistrationSettings | null>({ path })
-  const { value: title, setValue: setTitle } = useField<string>({ path: 'title' })
+  const [value, setValue] = useLiveField<RegistrationSettings | null>(path)
+  const [title, setTitle] = useLiveField<string>('title')
   const { value: preset, setValue: setPreset } = useField<string | null>({ path: 'coverPreset' })
   const startsAt = useFormFields(([fields]) => fields.startsAt?.value) as string | undefined
   const endsAt = useFormFields(([fields]) => fields.endsAt?.value) as string | undefined
