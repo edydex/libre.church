@@ -2509,3 +2509,8 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-cover-style__mock--above strong { padding: .45rem .6rem; color: var(--theme-text); }
 .heritage-cover-style__text { display: grid; gap: .2rem; }
 .heritage-cover-style__text small { opacity: .75; }
+.heritage-signup-editor__count { display: grid; gap: .3rem; }
+.heritage-signup-editor__count .church-signup__stepper { display: inline-flex; width: max-content; border: 1px solid var(--theme-elevation-200); border-radius: 6px; overflow: hidden; }
+.heritage-signup-editor__count .church-signup__stepper input { width: 3.6rem; border: 0; text-align: center; font-weight: 700; }
+.heritage-signup-editor__count .church-signup__stepper button { min-width: 2.6rem; border: 0; background: var(--theme-elevation-100); color: inherit; font-size: 1.2rem; cursor: pointer; }
+.heritage-signup-editor__count .church-signup__stepper button:disabled { opacity: .35; cursor: default; }

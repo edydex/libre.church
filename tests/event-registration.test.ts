@@ -258,3 +258,13 @@ test('follow-up questions: asked only after the chosen answer, and only pointing
   assert.equal(normalizeRegistrationSettings({ enabled: true })!.maxPartySize, 10)
   assert.equal(normalizeRegistrationSettings({ enabled: true, maxPartySize: 1 })!.maxPartySize, 1)
 })
+
+test('the people count on phones: each key is the new number (0 means 10), larger limits take two digits', async () => {
+  const { nextPeopleCount } = await import('../packages/calendar-ui/RegistrationQuestions.jsx')
+  // A keypad replaces the selected number, or appends when it isn't selected: the last key wins either way.
+  assert.deepEqual(['2', '12', '19', '0', '10', '1', '6'].map(text => nextPeopleCount(text, 10)), [2, 2, 9, 10, 10, 1, 6])
+  assert.deepEqual(['8', '0', '3'].map(text => nextPeopleCount(text, 6)), [6, 6, 3], 'never above the event’s limit')
+  assert.equal(nextPeopleCount('', 10), null, 'empty only while typing')
+  assert.equal(nextPeopleCount('abc', 10), null)
+  assert.deepEqual(['12', '20', '25', '3'].map(text => nextPeopleCount(text, 20)), [12, 20, 5, 3])
+})

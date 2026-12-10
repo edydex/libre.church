@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { QuestionInput, resizePeople } from '../../packages/calendar-ui/RegistrationQuestions.jsx'
+import { PeopleCount, QuestionInput, resizePeople } from '../../packages/calendar-ui/RegistrationQuestions.jsx'
 import {
   formatMoney, questionShown, registrationAmountCents, registrationReference,
   type RegistrationAnswer, type RegistrationPerson, type RegistrationSettings, type RegistrationStatus,
@@ -61,9 +61,8 @@ export default function SignupEditor({ eventId, settings, row, onDone }: { event
       <label>{t('Email (optional)')}<input type="email" value={email} maxLength={254} onChange={event => setEmail(event.target.value)} />
         {fieldMessage('email') && <span className="heritage-registration-settings__error">{fieldMessage('email')}</span>}</label>
       <label>{t('Phone (optional)')}<input type="tel" value={phone} maxLength={40} onChange={event => setPhone(event.target.value)} /></label>
-      <label>{t('People')}<input type="number" min={1} max={20} value={partySize}
-        onChange={event => setPartySize(Math.max(1, Math.min(20, Number(event.target.value) || 1)))} />
-        {due && <small>{t('Amount due: {amount}', { amount: due })}</small>}</label>
+      <PeopleCount value={partySize} max={20} onChange={setPartySize} label={t('People')} className="heritage-signup-editor__count"
+        hint={due ? <small>{t('Amount due: {amount}', { amount: due })}</small> : null} />
     </div>
     {signupQuestions.map(question => <QuestionInput key={question.id} question={{ ...question, required: false }} value={answers[question.id]}
       onChange={value => setAnswers(current => ({ ...current, [question.id]: value }))} error={fieldMessage(question.id)} />)}
