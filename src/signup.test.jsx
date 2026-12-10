@@ -73,6 +73,35 @@ describe('event sign-up in the app', () => {
     expect(sent.people).toEqual([{ child: 'Mark', gender: 'Boy' }, { child: 'Lena' }])
   })
 
+  it('shows a follow-up question only after its answer, for the sign-up and for each person', async () => {
+    let sent = null
+    const questions = [
+      { id: 'lodging', label: 'Need lodging?', type: 'choice', required: true, options: ['Yes', 'No'], help: '' },
+      { id: 'roommate', label: 'Who would you like to share a room with?', type: 'text', required: false, options: [], help: '', showIf: { question: 'lodging', answer: 'Yes' } },
+      { id: 'allergy', label: 'Any allergies?', type: 'checkbox', required: false, options: [], help: '', perPerson: true },
+      { id: 'which', label: 'Which ones?', type: 'text', required: false, options: [], help: '', perPerson: true, showIf: { question: 'allergy', answer: true } },
+    ]
+    const api = vi.fn(async (path, init = {}) => {
+      if (!init.method) return { ok: true, status: 200, data: form({ questions, price: null }) }
+      sent = init.body
+      return { ok: false, status: 400, data: { error: 'stop' } }
+    })
+    render(<RegistrationForm eventId={7} api={api} />)
+    await screen.findByText(/Need lodging\?/)
+    expect(screen.queryByLabelText(/share a room/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Yes'))
+    expect(screen.getByLabelText(/share a room/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('No'))
+    expect(screen.queryByLabelText(/share a room/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Which ones?')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Any allergies?'))
+    fireEvent.change(screen.getByLabelText('Which ones?'), { target: { value: 'Nuts' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Sign up' }).closest('form'))
+    await screen.findByText('stop')
+    expect(sent.answers).toEqual({ lodging: 'No' })
+    expect(sent.people).toEqual([{ allergy: true, which: 'Nuts' }])
+  })
+
   it('shows the server’s message next to the field it names', async () => {
     const api = vi.fn(async (path, init = {}) => !init.method ? { ok: true, status: 200, data: form({ price: null }) }
       : { ok: false, status: 400, data: { error: 'Enter a valid email address.', field: 'email' } })
