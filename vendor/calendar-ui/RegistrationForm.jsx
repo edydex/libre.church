@@ -208,19 +208,31 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
     {availability.state === 'cancelled' && <p className="church-signup__notice">{text.cancelled}</p>}
     {availability.state === 'not-open-yet' && availability.opensAt && <p className="church-signup__notice">{text.opensAt(new Date(availability.opensAt).toLocaleString(language))}</p>}
     {accepting && <form onSubmit={submit}>
-      <label>{text.name}<input required autoComplete="name" maxLength={120} value={name} onChange={event => setName(event.target.value)} />{fieldError('name')}</label>
-      <label>{text.email}<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />{fieldError('email')}</label>
-      {form.phone !== 'off' && <label>{form.phone === 'required' ? text.phone : text.phoneOptional}
-        <input type="tel" autoComplete="tel" required={form.phone === 'required'} maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />{fieldError('phone')}</label>}
-      {form.maxPartySize > 1 && <PeopleCount value={partySize} max={form.maxPartySize} onChange={setPartySize} label={text.partySize}
-        hint={total ? <small className="church-signup__total">{text.total(total, partySize)}</small> : null} error={fieldError('partySize')} />}
-      {signupQuestions.map(question => <QuestionInput key={question.id} question={question} value={answers[question.id]}
-        onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)}
-      {personQuestions.length > 0 && resizePeople(people, partySize).map((person, index) => <fieldset key={index} className="church-signup__person">
-        {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
-        {askedOf(person).map(question => <QuestionInput key={question.id} question={question} name={`person-${index}-${question.id}`}
-          value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)} error={fieldMessage(`people.${index}.${question.id}`)} />)}
-      </fieldset>)}
+      {/* Numbered sections, divided by thin lines: about you, who is coming, the organizer's questions. */}
+      <section className="church-signup__section">
+        <h3><span className="church-signup__num" aria-hidden="true">1</span>{text.aboutYou}</h3>
+        <label>{text.name}<input required autoComplete="name" maxLength={120} value={name} onChange={event => setName(event.target.value)} />{fieldError('name')}</label>
+        <div className="church-signup__pair">
+          <label>{text.email}<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />{fieldError('email')}</label>
+          {form.phone !== 'off' && <label><span>{form.phone === 'required' ? text.phone : text.phoneOptional}</span>
+            <input type="tel" autoComplete="tel" required={form.phone === 'required'} maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />{fieldError('phone')}</label>}
+        </div>
+      </section>
+      {(form.maxPartySize > 1 || personQuestions.length > 0) && <section className="church-signup__section">
+        <h3><span className="church-signup__num" aria-hidden="true">2</span>{text.whoComing}</h3>
+        {form.maxPartySize > 1 && <PeopleCount value={partySize} max={form.maxPartySize} onChange={setPartySize} label={text.partySize}
+          hint={total ? <small className="church-signup__total">{text.total(total, partySize)}</small> : null} error={fieldError('partySize')} />}
+        {personQuestions.length > 0 && resizePeople(people, partySize).map((person, index) => <fieldset key={index} className="church-signup__person">
+          {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
+          {askedOf(person).map(question => <QuestionInput key={question.id} question={question} name={`person-${index}-${question.id}`}
+            value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)} error={fieldMessage(`people.${index}.${question.id}`)} />)}
+        </fieldset>)}
+      </section>}
+      {signupQuestions.length > 0 && <section className="church-signup__section">
+        <h3><span className="church-signup__num" aria-hidden="true">{form.maxPartySize > 1 || personQuestions.length > 0 ? 3 : 2}</span>{text.questionsTitle}</h3>
+        {signupQuestions.map(question => <QuestionInput key={question.id} question={question} value={answers[question.id]}
+          onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)}
+      </section>}
       {/* Spam trap: hidden from people and screen readers. */}
       <div className="church-signup__trap" aria-hidden="true">
         <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={event => setWebsite(event.target.value)} /></label>

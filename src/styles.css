@@ -228,3 +228,6 @@ div.order__open { padding-right: 1rem; }
   color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
 @keyframes toast-in { from { transform: translate(-50%, -140%); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* An event on a page theme: the page itself is see-through so the theme shows behind it. */
+body:has(.church-event--themed) { background: transparent; }
