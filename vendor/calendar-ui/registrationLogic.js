@@ -107,3 +107,25 @@ export function questionsBySection(questions, sections) {
     .sort((a, b) => order.get(a.question.section) - order.get(b.question.section) || a.index - b.index)
     .map(item => item.question)
 }
+
+const written = (text, fallback) => typeof text === 'string' && text.trim() ? text : fallback
+
+/**
+ * The form as a visitor reading `language` sees it: the organizer's text in that language where they wrote it,
+ * the text as written elsewhere. Answers keep the values as written (`optionLabels` holds what to show for each),
+ * so rules, prices and sign-ups don't depend on the language.
+ */
+export function localizedForm(form, language) {
+  if (!form || !language || language === (form.language || 'en')) return form
+  return { ...form,
+    sections: Array.isArray(form.sections) ? form.sections.map(section => {
+      const title = written(section?.translations?.[language]?.title, '')
+      return title ? { ...section, title } : section
+    }) : form.sections,
+    questions: Array.isArray(form.questions) ? form.questions.map(question => {
+      const text = question?.translations?.[language]
+      if (!text) return question
+      return { ...question, label: written(text.label, question.label), help: written(text.help, question.help),
+        optionLabels: Object.fromEntries((question.options || []).map(option => [option, written(text.options?.[option], option)])) }
+    }) : form.questions }
+}
