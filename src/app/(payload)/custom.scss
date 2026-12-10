@@ -2514,3 +2514,13 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .heritage-signup-editor__count .church-signup__stepper input { width: 3.6rem; border: 0; text-align: center; font-weight: 700; }
 .heritage-signup-editor__count .church-signup__stepper button { min-width: 2.6rem; border: 0; background: var(--theme-elevation-100); color: inherit; font-size: 1.2rem; cursor: pointer; }
 .heritage-signup-editor__count .church-signup__stepper button:disabled { opacity: .35; cursor: default; }
+.heritage-cover-presets { margin: .2rem 0 1.2rem; }
+.heritage-cover-presets__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .7rem; }
+.heritage-cover-presets__grid.is-muted { opacity: .55; }
+.heritage-cover-presets__option { display: grid; gap: .35rem; padding: .35rem; border: 2px solid var(--theme-elevation-150); border-radius: 10px; cursor: pointer; }
+.heritage-cover-presets__option.is-chosen { border-color: var(--theme-success-500, #2f7d5b); background: var(--theme-elevation-50); }
+.heritage-cover-presets__option input { position: absolute; opacity: 0; pointer-events: none; }
+.heritage-cover-presets__option:has(input:focus-visible) { outline: 2px solid var(--theme-success-500, #2f7d5b); outline-offset: 2px; }
+.heritage-cover-presets__option img, .heritage-cover-presets__none { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; }
+.heritage-cover-presets__none { background: repeating-linear-gradient(45deg, var(--theme-elevation-50), var(--theme-elevation-50) 8px, var(--theme-elevation-100) 8px, var(--theme-elevation-100) 16px); font-weight: 600; opacity: .8; }
+.heritage-cover-presets__option small { text-align: center; font-weight: 600; }

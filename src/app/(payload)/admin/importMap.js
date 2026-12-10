@@ -48,6 +48,7 @@ import { UnderlineFeatureClient as UnderlineFeatureClient_e70f5e05f09f93e00b997e
 import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { default as default_de37bb9e52771921313c67c491e1bc18 } from '@/components/EventTimeField'
+import { default as default_21b6017dede4b39537a067400ea3c604 } from '@/components/CoverPresetField'
 import { default as default_4b12ef200865dd975e8f1a9e6847f427 } from '@/components/CoverStyleField'
 import { default as default_1bcbdc0555a04e709da9cc8c3249de90 } from '@/components/MonthlyPatternField'
 import { default as default_5c194e53a52d5bed01e3f07b82e4a65d } from '@/components/RepeatIntervalField'
@@ -129,6 +130,7 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#BoldFeatureClient": BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@/components/EventTimeField#default": default_de37bb9e52771921313c67c491e1bc18,
+  "@/components/CoverPresetField#default": default_21b6017dede4b39537a067400ea3c604,
   "@/components/CoverStyleField#default": default_4b12ef200865dd975e8f1a9e6847f427,
   "@/components/MonthlyPatternField#default": default_1bcbdc0555a04e709da9cc8c3249de90,
   "@/components/RepeatIntervalField#default": default_5c194e53a52d5bed01e3f07b82e4a65d,

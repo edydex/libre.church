@@ -1453,6 +1453,10 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "The picture fills the top of the page, with the title in white over it. Best for a photo with calm space at the bottom.": "Картинка занимает верх страницы, название — белым поверх неё. Лучше для фото со спокойным низом.",
   "Picture above the title": "Картинка над названием",
   "The picture sits on its own, with the title below it. Best for a banner that already has words or a logo in it.": "Картинка отдельно, название под ней. Лучше для баннера, на котором уже есть текст или логотип.",
+  "…or pick a built-in background": "…или выберите готовый фон",
+  "The uploaded picture above is used. Remove it to use one of these instead.": "Используется загруженная картинка выше. Удалите её, чтобы выбрать один из этих фонов.",
+  "Built-in background": "Готовый фон",
+  "No background": "Без фона",
 }
 
 export type WorkspaceTextVariables = Record<string, string | number>

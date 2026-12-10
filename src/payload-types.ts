@@ -703,6 +703,7 @@ export interface Event {
    * Shown at the top of the event page and in link previews when the event is shared. A wide photo works best.
    */
   coverImage?: (number | null) | Media;
+  coverPreset?: ('night' | 'autumn' | 'spring' | 'summer' | 'winter' | 'sunny') | null;
   coverStyle?: ('overlay' | 'above') | null;
   /**
    * For a recurring event, this applies to the entire series. Leaders only means church owners, administrators and leaders, for example a pastoral council.
@@ -3015,6 +3016,7 @@ export interface EventsSelect<T extends boolean = true> {
   address?: T;
   description?: T;
   coverImage?: T;
+  coverPreset?: T;
   coverStyle?: T;
   visibility?: T;
   cancelled?: T;

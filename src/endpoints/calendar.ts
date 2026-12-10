@@ -6,6 +6,7 @@ import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { calendarHost, eventPageUrl, feedLinks, feedTokenMatches } from '@/lib/calendarFeeds'
 import { transactionDatabase } from '@/lib/syncDatabase'
 import { publicUrl } from '@/lib/publicConfig'
+import { coverPresetPath, isCoverPreset } from '@/lib/coverPresets'
 import {
   addDays, buildIcs, canonicalTimeZone, eventIsPublic, eventOccurrences, localDate, validDate, validTimeOfDay, zeffyForm,
 } from '../../packages/calendar-core/index.js'
@@ -121,8 +122,10 @@ export const calendarEndpoints: Endpoint[] = [
         || (doc.visibility === 'leaders' && !access.manager)) return json(req, { error: 'This event is unavailable or requires church membership.' }, 404)
       // The cover picture, served small by the website (app/(frontend)/events/[id]/cover) for public events.
       const coverId = doc.coverImage && typeof doc.coverImage === 'object' ? doc.coverImage.id : doc.coverImage
-      const safe = { ...visibleEvent(doc, access, id), coverImage: coverId && eventIsPublic(doc, church.calendarDefaultVisibility || 'members')
-        ? `${publicUrl}/events/${encodeURIComponent(String(doc.id))}/cover?v=${encodeURIComponent(String(coverId))}` : null,
+      // An uploaded picture wins (public events only); otherwise a built-in background, which shows nothing private.
+      const uploaded = coverId && eventIsPublic(doc, church.calendarDefaultVisibility || 'members')
+        ? `${publicUrl}/events/${encodeURIComponent(String(doc.id))}/cover?v=${encodeURIComponent(String(coverId))}` : null
+      const safe = { ...visibleEvent(doc, access, id), coverImage: uploaded ?? (isCoverPreset(doc.coverPreset) ? `${publicUrl}${coverPresetPath(doc.coverPreset)}` : null),
         coverStyle: doc.coverStyle === 'above' ? 'above' : 'overlay' }
       const occurrenceDate = date || localDate(safe.startsAt, safe.timeZone)
       const event = eventOccurrences(safe, occurrenceDate, occurrenceDate, { includeCancelled: true }).find(item => item.date === occurrenceDate)

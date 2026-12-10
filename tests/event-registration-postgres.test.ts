@@ -193,6 +193,13 @@ test('event sign-up: migration, capacity under concurrency, waitlist promotion, 
       const renamed = await payload.update({ collection: 'events', id: both.id, overrideAccess: true, data: { registration: { enabled: true } } })
       assert.equal(renamed.zeffyUrl ?? null, null, 'switching to the church form clears the stored link')
 
+      // A built-in background: shown for the event (nothing private in it) with its title placement.
+      const wintry = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Winter retreat', startsAt,
+        timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'none', coverPreset: 'winter', coverStyle: 'above' } })
+      const wintryPage = (await (await eventPage(await request(null, {}, wintry.id))).json()).event
+      assert.deepEqual([wintryPage.coverImage, wintryPage.coverStyle], ['http://127.0.0.1:3000/covers/winter.svg', 'above'])
+      await assert.rejects(payload.update({ collection: 'events', id: wintry.id, overrideAccess: true, data: { coverPreset: '../secret' } }))
+
       // Organizers delete a sign-up for good; members cannot.
       await assert.rejects(payload.delete({ collection: 'event-registrations', id: added.registration.id, overrideAccess: false, user: member }))
       await payload.delete({ collection: 'event-registrations', id: added.registration.id, overrideAccess: false, user: manager })

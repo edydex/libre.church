@@ -268,3 +268,16 @@ test('the people count on phones: each key is the new number (0 means 10), large
   assert.equal(nextPeopleCount('abc', 10), null)
   assert.deepEqual(['12', '20', '25', '3'].map(text => nextPeopleCount(text, 20)), [12, 20, 5, 3])
 })
+
+test('every built-in cover background has its drawing, shapes only', async () => {
+  const { COVER_PRESETS, COVER_PRESET_LABELS, coverPresetPath, isCoverPreset } = await import('../src/lib/coverPresets')
+  assert.deepEqual([...COVER_PRESETS], ['night', 'autumn', 'spring', 'summer', 'winter', 'sunny'])
+  for (const preset of COVER_PRESETS) {
+    const drawing = readFileSync(new URL(`../public${coverPresetPath(preset)}`, import.meta.url), 'utf8')
+    assert.match(drawing, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1600" height="900"/, preset)
+    assert.doesNotMatch(drawing, /<script|<text|href=/i, `${preset} has no scripts, text or links`)
+    assert.ok(COVER_PRESET_LABELS[preset].en && COVER_PRESET_LABELS[preset].ru)
+  }
+  assert.equal(isCoverPreset('autumn'), true)
+  assert.equal(isCoverPreset('../secret'), false)
+})

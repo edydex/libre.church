@@ -3,6 +3,7 @@
 import { useField, useFormFields } from '@payloadcms/ui'
 import type { SelectFieldClientProps } from 'payload'
 import { useEffect, useState } from 'react'
+import { coverPresetPath, isCoverPreset } from '../lib/coverPresets'
 import { useWorkspaceText } from './useWorkspaceText'
 
 type Style = 'overlay' | 'above'
@@ -13,6 +14,7 @@ export default function CoverStyleField({ path, readOnly }: SelectFieldClientPro
   const { value, setValue } = useField<Style | null>({ path })
   const cover = useFormFields(([fields]) => fields.coverImage?.value) as number | { id: number } | null | undefined
   const title = (useFormFields(([fields]) => fields.title?.value) as string | undefined) || t('Event title')
+  const preset = useFormFields(([fields]) => fields.coverPreset?.value) as string | null | undefined
   const coverId = cover && typeof cover === 'object' ? cover.id : cover
   const [image, setImage] = useState<string | null>(null)
   useEffect(() => {
@@ -23,9 +25,11 @@ export default function CoverStyleField({ path, readOnly }: SelectFieldClientPro
       .then(doc => { if (active) setImage(doc?.url || null) }).catch(() => {})
     return () => { active = false }
   }, [coverId])
-  if (!coverId) return null
+  const presetImage = isCoverPreset(preset) ? coverPresetPath(preset) : null
+  if (!coverId && !presetImage) return null
   const chosen: Style = value === 'above' ? 'above' : 'overlay'
-  const picture = image ? { backgroundImage: `url("${image}")` } : undefined
+  const shown = coverId ? image : presetImage
+  const picture = shown ? { backgroundImage: `url("${shown}")` } : undefined
   const options: Array<[Style, string, string]> = [
     ['overlay', t('Title on the picture'), t('The picture fills the top of the page, with the title in white over it. Best for a photo with calm space at the bottom.')],
     ['above', t('Picture above the title'), t('The picture sits on its own, with the title below it. Best for a banner that already has words or a logo in it.')],
