@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { canonicalTimeZone, eventAddress, formatEventDate, formatEventSpan, localDate, mapLinks, safeEventUrl, timeZoneLabel, zeffyForm } from '../calendar-core/index.js'
+import { canonicalTimeZone, eventAddress, formatEventDate, formatEventShort, formatEventSpan, localDate, mapLinks, safeEventUrl, timeZoneLabel, zeffyForm } from '../calendar-core/index.js'
 import LocationLink from './LocationLink.jsx'
 import ZeffyEmbed from './ZeffyEmbed.jsx'
 import './calendar.css'
@@ -72,10 +72,20 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
     return () => { active = false }
   }, [eventId, date, load])
   const event = result?.event
-  return <section className="church-event" aria-label="Event details">
+  // A page theme: the whole page sits on it, the event in a glass card; without a cover picture
+  // the title stands on the theme above the card.
+  const themed = Boolean(event?.theme && event?.themeImage)
+  const titleOnTheme = themed && !event.coverImage
+  return <section className={`church-event${themed ? ` church-event--themed church-event--${event.theme}` : ''}`} aria-label="Event details">
+    {themed && <div className="church-event__theme" style={{ backgroundImage: `url("${event.themeImage}")` }} aria-hidden="true" />}
     <a className="church-event__back" href={backHref}>← Back to calendar</a>
     {!event && !error && <p role="status">Loading event…</p>}
     {error && <div role="alert"><h1>Event unavailable</h1><p>{error}</p><p>Church members can open Heritage Community to check their sign-in.</p></div>}
+    {event && titleOnTheme && <header className="church-event__intro">
+      {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
+      {!event.cancelled && !event.recurring && formatEventShort(event) && <p className="church-event__chip">{formatEventShort(event)}</p>}
+      <h1>{event.title}</h1>
+    </header>}
     {event && <article>
       {event.coverImage && event.coverStyle !== 'above' ? <header className="church-event__hero">
         <img className="church-event__cover" src={event.coverImage} alt="" />
@@ -85,8 +95,8 @@ export default function EventDetails({ eventId, date, load = defaultLoad, backHr
         </div>
       </header> : <>
         {event.coverImage && <img className="church-event__cover" src={event.coverImage} alt="" />}
-        {(event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
-        <h1>{event.title}</h1>
+        {!titleOnTheme && (event.cancelled || event.recurring) && <p className="church-event__eyebrow">{event.cancelled ? 'Cancelled' : 'Repeats'}</p>}
+        {!titleOnTheme && <h1>{event.title}</h1>}
       </>}
       {event.cancelled && <p className="church-event__notice" role="status">This date is cancelled.{event.note ? ` ${event.note}` : ''}</p>}
       {!event.cancelled && event.note && <p className="church-event__notice">{event.note}</p>}
