@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { partyTotalCents } from './registrationPricing.js'
 import { PeopleCount, QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
-import { questionShown } from './registrationLogic.js'
+import { formSections, questionShown, questionsBySection } from './registrationLogic.js'
 import { publicText, usePublicLanguage } from './registrationText.js'
 import './calendar.css'
 
@@ -20,6 +20,14 @@ export async function websiteApi(path, { method = 'GET', body } = {}) {
 
 const openInPlace = url => { window.location.href = url }
 const form0 = loaded => loaded?.form ?? { questions: [] }
+
+/** Consecutive questions grouped by whether they are asked once or for each person. */
+const runsOf = questions => questions.reduce((runs, question) => {
+  const last = runs[runs.length - 1]
+  if (last && last.perPerson === question.perPerson) last.questions.push(question)
+  else runs.push({ perPerson: question.perPerson, questions: [question] })
+  return runs
+}, [])
 
 /** A per-person question that simply asks the person's name ("Name", "Имя"), not someone else's ("Child’s name"). */
 const isOwnNameQuestion = question => question.perPerson && question.type === 'text'
@@ -186,14 +194,19 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   // Follow-up questions appear once their earlier question has the right answer.
   const signupQuestions = form.questions.filter(question => !question.perPerson && questionShown(question, form.questions, answers))
   const personQuestions = form.questions.filter(question => question.perPerson)
-  const askedOf = person => personQuestions.filter(question => questionShown(question, form.questions, answers, person))
   // With family pricing, each person's section shows what they pay.
   const steps = form.price?.people || []
   const varies = steps.length > 1 && steps.some(step => step.cents !== steps[0].cents)
   const personPrice = index => varies ? ` · ${steps[Math.min(index, steps.length - 1)].cents === 0 ? text.free : steps[Math.min(index, steps.length - 1)].amount}` : ''
   const knownFields = ['name', 'email', 'phone', 'partySize', ...signupQuestions.map(question => question.id),
     ...resizePeople(people, partySize).flatMap((_, index) => personQuestions.map(question => `people.${index}.${question.id}`))]
-  const total = form.price && partySize > 1 ? money(partyTotalCents(form.price, partySize), form.price.currency) : ''
+  // The organizer's sections; forms saved before sections get the layout they always had.
+  const sections = formSections(form)
+  const placed = questionsBySection(form.questions, sections)
+  const sectionName = kind => ({ about: text.aboutYou, people: text.whoComing, stay: text.stay, payment: text.payment })[kind] || text.questionsTitle
+  const shownSections = sections.map(section => ({ section, questions: placed.filter(question => question.section === section.id) }))
+    .filter(({ section, questions }) => section.kind === 'about' || questions.length > 0
+      || (section.kind === 'people' && form.maxPartySize > 1) || (section.kind === 'payment' && form.price))
 
   const paymentNotice = returned && <p className="church-signup__notice" role="status">{returned === 'done' ? text.paymentDone : text.paymentCancelled}</p>
   if (paymentNotice) return <section className="church-signup" aria-live="polite">{languageSwitch}{paymentNotice}</section>
@@ -208,31 +221,33 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
     {availability.state === 'cancelled' && <p className="church-signup__notice">{text.cancelled}</p>}
     {availability.state === 'not-open-yet' && availability.opensAt && <p className="church-signup__notice">{text.opensAt(new Date(availability.opensAt).toLocaleString(language))}</p>}
     {accepting && <form onSubmit={submit}>
-      {/* Numbered sections, divided by thin lines: about you, who is coming, the organizer's questions. */}
-      <section className="church-signup__section">
-        <h3><span className="church-signup__num" aria-hidden="true">1</span>{text.aboutYou}</h3>
-        <label>{text.name}<input required autoComplete="name" maxLength={120} value={name} onChange={event => setName(event.target.value)} />{fieldError('name')}</label>
-        <div className="church-signup__pair">
-          <label>{text.email}<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />{fieldError('email')}</label>
-          {form.phone !== 'off' && <label><span>{form.phone === 'required' ? text.phone : text.phoneOptional}</span>
-            <input type="tel" autoComplete="tel" required={form.phone === 'required'} maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />{fieldError('phone')}</label>}
-        </div>
-      </section>
-      {(form.maxPartySize > 1 || personQuestions.length > 0) && <section className="church-signup__section">
-        <h3><span className="church-signup__num" aria-hidden="true">2</span>{text.whoComing}</h3>
-        {form.maxPartySize > 1 && <PeopleCount value={partySize} max={form.maxPartySize} onChange={setPartySize} label={text.partySize}
-          hint={total ? <small className="church-signup__total">{text.total(total, partySize)}</small> : null} error={fieldError('partySize')} />}
-        {personQuestions.length > 0 && resizePeople(people, partySize).map((person, index) => <fieldset key={index} className="church-signup__person">
-          {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
-          {askedOf(person).map(question => <QuestionInput key={question.id} question={question} name={`person-${index}-${question.id}`}
-            value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)} error={fieldMessage(`people.${index}.${question.id}`)} />)}
-        </fieldset>)}
-      </section>}
-      {signupQuestions.length > 0 && <section className="church-signup__section">
-        <h3><span className="church-signup__num" aria-hidden="true">{form.maxPartySize > 1 || personQuestions.length > 0 ? 3 : 2}</span>{text.questionsTitle}</h3>
-        {signupQuestions.map(question => <QuestionInput key={question.id} question={question} value={answers[question.id]}
-          onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)}
-      </section>}
+      {/* The organizer's sections, numbered and divided by thin lines. A section with nothing to show is left out. */}
+      {shownSections.map(({ section, questions }, number) => <section key={section.id} className="church-signup__section">
+        <h3><span className="church-signup__num" aria-hidden="true">{number + 1}</span>{section.title || sectionName(section.kind)}</h3>
+        {section.kind === 'about' && <>
+          <label>{text.name}<input required autoComplete="name" maxLength={120} value={name} onChange={event => setName(event.target.value)} />{fieldError('name')}</label>
+          <div className="church-signup__pair">
+            <label>{text.email}<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />{fieldError('email')}</label>
+            {form.phone !== 'off' && <label><span>{form.phone === 'required' ? text.phone : text.phoneOptional}</span>
+              <input type="tel" autoComplete="tel" required={form.phone === 'required'} maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />{fieldError('phone')}</label>}
+          </div>
+        </>}
+        {section.kind === 'people' && form.maxPartySize > 1 && <PeopleCount value={partySize} max={form.maxPartySize} onChange={setPartySize} label={text.partySize}
+          error={fieldError('partySize')} />}
+        {section.kind === 'payment' && form.price && <div className="church-signup__due">
+          <p className="church-signup__amount">{text.total(money(partyTotalCents(form.price, partySize), form.price.currency), partySize)}</p>
+          {form.hasPaymentOptions && <small>{text.payLater}</small>}
+        </div>}
+        {runsOf(questions).map((run, runIndex) => !run.perPerson
+          ? run.questions.filter(question => questionShown(question, form.questions, answers)).map(question => <QuestionInput key={question.id} question={question}
+            value={answers[question.id]} onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)
+          : resizePeople(people, partySize).map((person, index) => <fieldset key={`${runIndex}-${index}`} className="church-signup__person">
+            {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
+            {run.questions.filter(question => questionShown(question, form.questions, answers, person)).map(question => <QuestionInput key={question.id} question={question}
+              name={`person-${index}-${question.id}`} value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)}
+              error={fieldMessage(`people.${index}.${question.id}`)} />)}
+          </fieldset>))}
+      </section>)}
       {/* Spam trap: hidden from people and screen readers. */}
       <div className="church-signup__trap" aria-hidden="true">
         <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={event => setWebsite(event.target.value)} /></label>
@@ -241,7 +256,7 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
       {error?.field && !knownFields.includes(error.field) &&
         <p role="alert" className="church-signup__field-error">{error.message}</p>}
       <button type="submit" className="church-signup__submit" disabled={busy}>{busy ? text.sending : availability.state === 'waitlist' ? text.joinWaitlist : text.submit}</button>
-      {form.price && form.hasPaymentOptions && <p><small>{text.payLater}</small></p>}
+      {form.price && form.hasPaymentOptions && !sections.some(section => section.kind === 'payment') && <p><small>{text.payLater}</small></p>}
     </form>}
   </section>
 }
