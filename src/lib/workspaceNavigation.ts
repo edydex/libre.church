@@ -1,5 +1,5 @@
 export type WorkspacePath = '/admin' | '/admin/church-settings' | '/admin/live-translation' | '/admin/plan-service' | '/admin/prepare-sermon' | '/admin/sermon-publications'
-  | '/admin/people' | '/admin/serving' | '/admin/bible-translations'
+  | '/admin/people' | '/admin/serving' | '/admin/bible-translations' | '/admin/sign-ups'
 type SearchParams = Readonly<Record<string, string | readonly string[] | undefined>>
 
 /** Return only to a known workspace page, retaining its selected service/sermon. */

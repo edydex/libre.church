@@ -48,8 +48,11 @@ export const Events: CollectionConfig = {
       await req.payload.delete({ collection: 'event-files', where: { event: { equals: id } }, overrideAccess: true, req })
     }],
     beforeValidate: [prepareCalendarEvent],
-    // Without a Zeffy form there is nothing to match orders to or to pay in cash.
-    beforeChange: [({ data }) => {
+    beforeChange: [({ data, originalDoc }) => {
+      // An event takes sign-ups one way: with the church's own form on, a Zeffy link is left behind.
+      const registration = data && 'registration' in data ? data.registration : originalDoc?.registration
+      if (data && (registration as { enabled?: boolean } | null)?.enabled === true && (data.zeffyUrl || (!('zeffyUrl' in data) && originalDoc?.zeffyUrl))) data.zeffyUrl = null
+      // Without a Zeffy form there is nothing to match orders to or to pay in cash.
       if (data && 'zeffyUrl' in data && !data.zeffyUrl) Object.assign(data, { zeffyCampaignId: null, zeffyCashRateIds: null })
       return data
     }],
@@ -277,7 +280,8 @@ export const Events: CollectionConfig = {
             validate: (value: unknown) => !value || Boolean(zeffyForm(value)) || 'Paste a link to a Zeffy form (https://www.zeffy.com/…) or its embed code.',
             // Payload runs this before validate: tidy a good link, but leave a bad one for validate to refuse.
             hooks: { beforeChange: [({ value }) => zeffyForm(value)?.url ?? (value ? value : null)] },
-            admin: { components: { Field: '@/components/ZeffyFormField#default' } },
+            // Shown inside the sign-up settings when "A Zeffy form" is chosen.
+            admin: { hidden: true },
           },
           // Which Zeffy campaign the form belongs to, so its orders land on this event.
           { name: 'zeffyCampaignId', type: 'text', index: true, maxLength: 100, admin: { hidden: true } },

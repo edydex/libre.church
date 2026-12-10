@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { partyTotalCents } from './registrationPricing.js'
 import { QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
+import { questionShown } from './registrationLogic.js'
 import { publicText, usePublicLanguage } from './registrationText.js'
 import './calendar.css'
 
@@ -153,8 +154,10 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   const setAnswer = (id, value) => setAnswers(current => ({ ...current, [id]: value }))
   const setPersonAnswer = (index, id, value) => setPeople(current => resizePeople(current, Math.max(current.length, index + 1))
     .map((person, at) => at === index ? { ...person, [id]: value } : person))
-  const signupQuestions = form.questions.filter(question => !question.perPerson)
+  // Follow-up questions appear once their earlier question has the right answer.
+  const signupQuestions = form.questions.filter(question => !question.perPerson && questionShown(question, form.questions, answers))
   const personQuestions = form.questions.filter(question => question.perPerson)
+  const askedOf = person => personQuestions.filter(question => questionShown(question, form.questions, answers, person))
   // With family pricing, each person's section shows what they pay.
   const steps = form.price?.people || []
   const varies = steps.length > 1 && steps.some(step => step.cents !== steps[0].cents)
@@ -189,7 +192,7 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
         onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)}
       {personQuestions.length > 0 && resizePeople(people, partySize).map((person, index) => <fieldset key={index} className="church-signup__person">
         {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
-        {personQuestions.map(question => <QuestionInput key={question.id} question={question} name={`person-${index}-${question.id}`}
+        {askedOf(person).map(question => <QuestionInput key={question.id} question={question} name={`person-${index}-${question.id}`}
           value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)} error={fieldMessage(`people.${index}.${question.id}`)} />)}
       </fieldset>)}
       {/* Spam trap: hidden from people and screen readers. */}

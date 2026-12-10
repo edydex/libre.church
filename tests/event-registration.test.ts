@@ -219,3 +219,42 @@ test('the roster spreadsheet has one row per person; the sign-ups sheet lists ea
   assert.match(sheet[0], /"Name \(each person\)","Age \(each person\)","T-shirt size"$/)
   assert.match(sheet[1], /"Mark; Lena","9; 7","M"$/)
 })
+
+test('follow-up questions: asked only after the chosen answer, and only pointing at an earlier choice or checkbox', async () => {
+  const { questionShown, DEFAULT_PARTY_SIZE, emptyRegistrationSettings } = await import('../src/lib/eventRegistration')
+  const form = normalizeRegistrationSettings({ ...base, questions: [
+    { id: 'lodging', label: 'Need lodging?', type: 'choice', required: true, options: ['Yes', 'No'] },
+    { id: 'roommate', label: 'Who would you like to share a room with?', type: 'text', required: true, showIf: { question: 'lodging', answer: 'Yes' } },
+    { id: 'child', label: 'Name', type: 'text', required: true, perPerson: true },
+    { id: 'allergy', label: 'Any allergies?', type: 'checkbox', perPerson: true },
+    { id: 'which', label: 'Which ones?', type: 'text', required: true, perPerson: true, showIf: { question: 'allergy', answer: 'anything' } },
+  ] })!
+  assert.deepEqual(form.questions.map(question => question.showIf), [null, { question: 'lodging', answer: 'Yes' }, null, null, { question: 'allergy', answer: true }])
+  // "No" lodging: the roommate question is not asked (though required) and its answer is dropped; per person likewise.
+  const no = normalizeSubmission(form, { name: 'A', email: 'a@example.invalid', partySize: 2, answers: { lodging: 'No', roommate: 'Bob' },
+    people: [{ child: 'Mark', allergy: true, which: 'Nuts' }, { child: 'Lena', which: 'dropped' }] })
+  assert.deepEqual(no.answers.map(answer => answer.id), ['lodging'])
+  assert.deepEqual(no.people.map(person => person.answers.map(answer => answer.id)), [['child', 'allergy', 'which'], ['child', 'allergy']])
+  // Once the answer is chosen, a required follow-up must be answered.
+  assert.throws(() => normalizeSubmission(form, { name: 'A', email: 'a@example.invalid', partySize: 1, answers: { lodging: 'Yes' }, people: [{ child: 'Mark' }] }),
+    (error: unknown) => error instanceof RegistrationError && error.field === 'roommate')
+  assert.throws(() => normalizeSubmission(form, { name: 'A', email: 'a@example.invalid', partySize: 1, answers: { lodging: 'No' }, people: [{ child: 'Mark', allergy: true }] }),
+    (error: unknown) => error instanceof RegistrationError && error.field === 'people.0.which')
+  // A follow-up of a hidden follow-up stays hidden.
+  const chain = [{ id: 'a', type: 'checkbox' }, { id: 'b', type: 'choice', showIf: { question: 'a', answer: true as const } }, { id: 'c', type: 'text', showIf: { question: 'b', answer: 'x' } }]
+  assert.equal(questionShown(chain[2], chain, { a: false, b: 'x' }), false)
+  assert.equal(questionShown(chain[2], chain, { a: true, b: 'x' }), true)
+
+  // Rules organizers cannot save.
+  const questions = (...list: unknown[]) => () => normalizeRegistrationSettings({ ...base, questions: list })
+  assert.throws(questions({ id: 'a', label: 'A', type: 'text', showIf: { question: 'b', answer: 'x' } }, { id: 'b', label: 'B', type: 'choice', options: ['x'] }), /must point to a question above it/)
+  assert.throws(questions({ id: 'b', label: 'B', type: 'text' }, { id: 'a', label: 'A', type: 'text', showIf: { question: 'b', answer: 'x' } }), /works with choice and checkbox/)
+  assert.throws(questions({ id: 'b', label: 'B', type: 'choice', options: ['x'] }, { id: 'a', label: 'A', type: 'text', showIf: { question: 'b', answer: 'y' } }), /one of “B”’s answers/)
+  assert.throws(questions({ id: 'b', label: 'B', type: 'checkbox', perPerson: true }, { id: 'a', label: 'A', type: 'text', showIf: { question: 'b' } }), /cannot depend on a question asked for each person/)
+
+  // New forms take a family of up to ten in one sign-up.
+  assert.equal(DEFAULT_PARTY_SIZE, 10)
+  assert.equal(emptyRegistrationSettings().maxPartySize, 10)
+  assert.equal(normalizeRegistrationSettings({ enabled: true })!.maxPartySize, 10)
+  assert.equal(normalizeRegistrationSettings({ enabled: true, maxPartySize: 1 })!.maxPartySize, 1)
+})

@@ -56,7 +56,6 @@ import { default as default_182e239a319c74795f85367a837bbe36 } from '@/component
 import { default as default_26228953f214da610410318a27d4a6e3 } from '@/components/ServingTeamsPreviewField'
 import { default as default_c7295520b98a92860201eb6e333a5dad } from '@/components/EventRegistrationsPanel'
 import { default as default_d390e27bb755b7e554e36db7be804442 } from '@/components/RegistrationSettingsField'
-import { default as default_c70bb9ef8b577a7a4a1364b61dab1f81 } from '@/components/ZeffyFormField'
 import { default as default_11a11c277f6e59acc2a19ea09ad8fdad } from '@/components/EventFilesPanel'
 import { default as default_c03da918e88e4a667a6b0a5791aa38fd } from '@/components/ReminderField'
 import { default as default_11da70e19fc4e82f9e441f9ef3707d09 } from '@/components/EventsCalendar'
@@ -67,6 +66,7 @@ import { default as default_e0b48401a02b5ae04fb61f404a26aaaf } from '@/component
 import { default as default_628fe6ba015feadf63f9f21be796721b } from '@/components/People'
 import { default as default_a22daffdc8d96210f84ef5d8145a6894 } from '@/components/WorkspaceUnauthorized'
 import { default as default_87008e549ebe4179e05b74889afad30c } from '@/components/Serving'
+import { default as default_45cffcdd6f4a45a2ae03022bce4607cb } from '@/components/Signups'
 import { default as default_da4b43bb0c416255d26b791177244c87 } from '@/components/ChurchSettings'
 import { default as default_d2e5e8cdcf265e3c61c4d683161d9698 } from '@/components/AdminDashboard'
 import { default as default_e0426a678041ec284c3119b11a0f7516 } from '@/components/BibleTranslations'
@@ -136,7 +136,6 @@ export const importMap = {
   "@/components/ServingTeamsPreviewField#default": default_26228953f214da610410318a27d4a6e3,
   "@/components/EventRegistrationsPanel#default": default_c7295520b98a92860201eb6e333a5dad,
   "@/components/RegistrationSettingsField#default": default_d390e27bb755b7e554e36db7be804442,
-  "@/components/ZeffyFormField#default": default_c70bb9ef8b577a7a4a1364b61dab1f81,
   "@/components/EventFilesPanel#default": default_11a11c277f6e59acc2a19ea09ad8fdad,
   "@/components/ReminderField#default": default_c03da918e88e4a667a6b0a5791aa38fd,
   "@/components/EventsCalendar#default": default_11da70e19fc4e82f9e441f9ef3707d09,
@@ -147,6 +146,7 @@ export const importMap = {
   "@/components/People#default": default_628fe6ba015feadf63f9f21be796721b,
   "@/components/WorkspaceUnauthorized#default": default_a22daffdc8d96210f84ef5d8145a6894,
   "@/components/Serving#default": default_87008e549ebe4179e05b74889afad30c,
+  "@/components/Signups#default": default_45cffcdd6f4a45a2ae03022bce4607cb,
   "@/components/ChurchSettings#default": default_da4b43bb0c416255d26b791177244c87,
   "@/components/AdminDashboard#default": default_d2e5e8cdcf265e3c61c4d683161d9698,
   "@/components/BibleTranslations#default": default_e0426a678041ec284c3119b11a0f7516,

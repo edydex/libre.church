@@ -3,6 +3,9 @@
 // validate with exactly the same rules the server enforces.
 
 import { csvFile } from './csv'
+import { questionShown } from '../../packages/calendar-ui/registrationLogic.js'
+
+export { questionShown }
 
 export const QUESTION_TYPES = ['text', 'paragraph', 'choice', 'choices', 'checkbox', 'number'] as const
 export const PAYMENT_KINDS = ['stripe', 'zelle', 'cashapp', 'venmo', 'paypal', 'other'] as const
@@ -23,6 +26,8 @@ export type RegistrationQuestion = {
   help: string
   /** Asked once for each person in the sign-up (a child's name, age, …) instead of once per sign-up. */
   perPerson: boolean
+  /** A follow-up: asked only when an earlier question has this answer (`true`: a checkbox is checked). */
+  showIf: { question: string; answer: string | true } | null
 }
 export type PaymentMethod = { kind: PaymentKind; handle: string; label: string }
 export type RegistrationSettings = {
@@ -63,6 +68,9 @@ export type RegistrationSubmission = {
   people: RegistrationPerson[]
   language: string
 }
+
+/** Families sign up together, so a new form takes up to this many people in one sign-up. */
+export const DEFAULT_PARTY_SIZE = 10
 
 export const LIMITS = {
   questions: 30, options: 30, optionLength: 120, label: 200, help: 400,
@@ -139,7 +147,7 @@ function normalizePaymentMethod(raw: unknown, index: number): PaymentMethod {
   return { kind, handle, label }
 }
 
-function normalizeQuestion(raw: unknown, index: number, seen: Set<string>): RegistrationQuestion {
+function normalizeQuestion(raw: unknown, index: number, seen: Set<string>, earlier: RegistrationQuestion[] = []): RegistrationQuestion {
   const what = `Question ${index + 1}`
   if (!record(raw)) fail(`${what} is invalid.`)
   const question = raw as Record<string, unknown>
@@ -160,7 +168,23 @@ function normalizeQuestion(raw: unknown, index: number, seen: Set<string>): Regi
     if (options.length > LIMITS.options) fail(`${what} may have at most ${LIMITS.options} choices.`)
     if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) fail(`${what} repeats an answer choice.`)
   }
-  return { id, label, type, required: question.required === true, options, help, perPerson: question.perPerson === true }
+  const perPerson = question.perPerson === true
+  return { id, label, type, required: question.required === true, options, help, perPerson,
+    showIf: normalizeShowIf(question.showIf, what, perPerson, earlier) }
+}
+
+/** A follow-up must hang on an earlier choice or checkbox question, and an answer that question can have. */
+function normalizeShowIf(raw: unknown, what: string, perPerson: boolean, earlier: RegistrationQuestion[]) {
+  if (raw === undefined || raw === null || raw === '') return null
+  if (!record(raw)) fail(`${what}: the “only ask if” rule is invalid.`)
+  const rule = raw as Record<string, unknown>
+  const source = earlier.find(question => question.id === rule.question)
+  if (!source) fail(`${what}: “only ask if” must point to a question above it.`)
+  if (!['choice', 'choices', 'checkbox'].includes(source!.type)) fail(`${what}: “only ask if” works with choice and checkbox questions.`)
+  if (source!.perPerson && !perPerson) fail(`${what}: a question asked once per sign-up cannot depend on a question asked for each person.`)
+  if (source!.type === 'checkbox') return { question: source!.id, answer: true as const }
+  if (typeof rule.answer !== 'string' || !source!.options.includes(rule.answer)) fail(`${what}: choose one of “${source!.label}”’s answers for “only ask if”.`)
+  return { question: source!.id, answer: rule.answer as string }
 }
 
 function normalizeGroupPricing(raw: unknown) {
@@ -209,14 +233,14 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
     closesAt,
     capacity: optionalInteger(value.capacity, 1, LIMITS.capacity, 'Capacity'),
     waitlist: value.waitlist === true,
-    maxPartySize: optionalInteger(value.maxPartySize, 1, LIMITS.maxPartySize, 'People per sign-up') ?? 1,
+    maxPartySize: optionalInteger(value.maxPartySize, 1, LIMITS.maxPartySize, 'People per sign-up') ?? DEFAULT_PARTY_SIZE,
     phone,
     priceCents: optionalInteger(value.priceCents, 0, LIMITS.priceCents, 'Price'),
     groupPricing: normalizeGroupPricing(value.groupPricing),
     currency,
     paymentInstructions: cleanText(value.paymentInstructions, LIMITS.instructions, 'Payment instructions'),
     paymentMethods: (methodsRaw as unknown[]).map(normalizePaymentMethod),
-    questions: (questionsRaw as unknown[]).map((question, index) => normalizeQuestion(question, index, seen)),
+    questions: (questionsRaw as unknown[]).reduce<RegistrationQuestion[]>((list, question, index) => [...list, normalizeQuestion(question, index, seen, list)], []),
     confirmationMessage: cleanText(value.confirmationMessage, LIMITS.confirmation, 'Confirmation message'),
   }
   if (settings.priceCents === 0) settings.priceCents = null
@@ -302,6 +326,8 @@ export function normalizeSubmission(settings: RegistrationSettings, raw: unknown
   const answersRaw = record(body.answers) ? body.answers as Record<string, unknown> : {}
   const answers: RegistrationAnswer[] = []
   for (const question of settings.questions.filter(question => !question.perPerson)) {
+    // A follow-up that is not asked keeps no answer, required or not.
+    if (!questionShown(question, settings.questions, answersRaw)) continue
     const value = answerFor(asked(question), answersRaw[question.id])
     if (value !== null) answers.push({ id: question.id, label: question.label, type: question.type, value })
   }
@@ -311,6 +337,7 @@ export function normalizeSubmission(settings: RegistrationSettings, raw: unknown
     const personRaw = record(peopleRaw[index]) ? peopleRaw[index] as Record<string, unknown> : {}
     const personAnswers: RegistrationAnswer[] = []
     for (const question of perPerson) {
+      if (!questionShown(question, settings.questions, answersRaw, personRaw)) continue
       const value = answerFor(asked(question), personRaw[question.id], `people.${index}.${question.id}`, `Person ${index + 1}: `)
       if (value !== null) personAnswers.push({ id: question.id, label: question.label, type: question.type, value })
     }
@@ -491,6 +518,6 @@ function rosterCsv(settings: RegistrationSettings | null, rows: RegistrationRow[
 }
 
 export function emptyRegistrationSettings(): RegistrationSettings {
-  return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: 1, phone: 'optional',
+  return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: DEFAULT_PARTY_SIZE, phone: 'optional',
     priceCents: null, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods: [], questions: [], confirmationMessage: '' }
 }

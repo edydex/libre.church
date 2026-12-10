@@ -53,6 +53,7 @@ export const WORKSPACE_PAGES: Record<string, Permission[]> = {
   '/admin/collections/sermons': ['sermons'],
   '/admin/collections/media': ['media'],
   '/admin/collections/events': ['events'],
+  '/admin/sign-ups': ['events'],
   '/admin/serving': ['schedule'],
   '/admin/people': [],
   '/admin/collections/reading-plans': [],

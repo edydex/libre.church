@@ -176,6 +176,7 @@ export default buildConfig({
         // Signed in, but the workspace is not for them (Basic members): point them to the church app.
         unauthorized: { Component: '@/components/WorkspaceUnauthorized' },
         serving: { Component: '@/components/Serving', exact: true, meta: { title: 'Serving' }, path: '/serving' },
+        signups: { Component: '@/components/Signups', exact: true, meta: { title: 'Sign-ups' }, path: '/sign-ups' },
         churchSettings: { Component: '@/components/ChurchSettings', exact: true, meta: { title: 'Church settings' }, path: '/church-settings' },
         dashboard: {
           Component: '@/components/AdminDashboard',

@@ -8,7 +8,7 @@ import { churchWorkspaceLinks, isWorkspaceLinkActive } from '@/lib/churchWorkspa
 // Pages the menu may hide (the same list as lib/workspaceAccess WORKSPACE_PAGES).
 const KNOWN_PAGES = new Set(['/admin/plan-service', '/admin/live-translation', '/admin/prepare-sermon', '/admin/sermon-publications', '/admin/collections/songs',
   '/admin/collections/sermons', '/admin/collections/media', '/admin/collections/events', '/admin/serving', '/admin/people', '/admin/collections/reading-plans',
-  '/admin/collections/books', '/admin/church-settings', '/admin/bible-translations', '/admin/collections/gifts'])
+  '/admin/collections/books', '/admin/church-settings', '/admin/bible-translations', '/admin/collections/gifts', '/admin/sign-ups'])
 
 export default function AdminNav({ pages, appURL = 'https://libre.church' }: { pages?: string[]; appURL?: string }) {
   // Pages missing from the list are hidden; without a list (older callers) everything shows.
@@ -51,6 +51,7 @@ export default function AdminNav({ pages, appURL = 'https://libre.church' }: { p
         <div className="heritage-admin-nav__secondary">
           <p>{ru ? 'Управление церковью' : 'Church administration'}</p>
           {may('/admin/collections/events') && link('/admin/collections/events', ru ? 'События' : 'Events')}
+          {may('/admin/sign-ups') && link('/admin/sign-ups', ru ? 'Регистрации' : 'Sign-ups')}
           {may('/admin/people') && link('/admin/people', ru ? 'Люди' : 'People')}
           {may('/admin/serving') && link('/admin/serving', ru ? 'Служение' : 'Serving')}
           {may('/admin/collections/reading-plans') && link('/admin/collections/reading-plans', ru ? 'Планы чтения' : 'Reading plans')}

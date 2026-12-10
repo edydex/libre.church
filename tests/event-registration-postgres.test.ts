@@ -7,6 +7,7 @@ import { createLocalReq, getPayload, type PayloadRequest } from 'payload'
 import config from '../src/payload.config.ts'
 import { migrations } from '../src/migrations/index.ts'
 import { eventRegistrationEndpoints } from '../src/endpoints/eventRegistration.ts'
+import { calendarEndpoints } from '../src/endpoints/calendar.ts'
 import { personSummary } from '../src/lib/eventRegistration.ts'
 import { assertDisposableLiveDatabase } from './lib/disposableLiveDatabase.ts'
 
@@ -177,6 +178,25 @@ test('event sign-up: migration, capacity under concurrency, waitlist promotion, 
       assert.match(rosterLines[4], /"4","Baby","1","Girl","confirmed","No","Olga Petrova","olga@example\.invalid","","Peanuts"/)
       assert.match(rosterLines[6], /"2","","","","confirmed","Yes","Walk-in family","",""/)
       assert.match(await (await csv(await request(null, managerAuth, camp.id))).text(), /"Mark; Lena; Tim; Baby"/)
+
+      // One way to sign up: turning on the church's form drops a Zeffy link, and an event saved with both
+      // (before this rule) shows the church's form, not Zeffy.
+      const both = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'New Year', startsAt,
+        timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'none', zeffyUrl: 'https://www.zeffy.com/en-US/ticketing/new-year',
+        registration: { enabled: true } } })
+      assert.equal(both.zeffyUrl ?? null, null)
+      await pool.query("UPDATE events SET zeffy_url = 'https://www.zeffy.com/en-US/ticketing/new-year' WHERE id = $1", [both.id])
+      const eventPage = calendarEndpoints.find(item => item.path === '/community/calendar/events/:id')!.handler
+      assert.equal((await (await eventPage(await request(null, {}, both.id))).json()).event.zeffyUrl, null)
+      await pool.query("UPDATE events SET registration = jsonb_set(registration, '{enabled}', 'false') WHERE id = $1", [both.id])
+      assert.match((await (await eventPage(await request(null, {}, both.id))).json()).event.zeffyUrl, /^https:\/\/www\.zeffy\.com\/.*ticketing\/new-year$/, 'without the church form, the Zeffy form shows')
+      const renamed = await payload.update({ collection: 'events', id: both.id, overrideAccess: true, data: { registration: { enabled: true } } })
+      assert.equal(renamed.zeffyUrl ?? null, null, 'switching to the church form clears the stored link')
+
+      // Organizers delete a sign-up for good; members cannot.
+      await assert.rejects(payload.delete({ collection: 'event-registrations', id: added.registration.id, overrideAccess: false, user: member }))
+      await payload.delete({ collection: 'event-registrations', id: added.registration.id, overrideAccess: false, user: manager })
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_registrations WHERE id = $1', [added.registration.id])).rows[0].n, 0)
 
       // Members-only events are hidden from anonymous visitors.
       const privateEvent = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Leaders dinner',
