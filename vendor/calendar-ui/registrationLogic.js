@@ -18,6 +18,49 @@ export function questionShown(question, questions, signupAnswers = {}, personAns
   return value === rule.answer
 }
 
+/** Whether an answer meets a rule: one of the chosen answers picked or ticked, or a checkbox checked. */
+function answerMeets(source, value, answers) {
+  if (source.type === 'checkbox') return value === true
+  const list = Array.isArray(answers) ? answers : []
+  if (source.type === 'choices') return Array.isArray(value) && value.some(item => list.includes(item))
+  return list.includes(value)
+}
+
+const listOf = form => Array.isArray(form?.questions) ? form.questions : []
+
+/**
+ * Whether a section is shown, given the answers so far. A section with an "only if" rule shows while
+ * a question asked once, in an earlier section, has one of the chosen answers. About you always shows.
+ */
+export function sectionShown(section, form, signupAnswers = {}, seen = new Set()) {
+  const rule = section?.showIf
+  if (!rule || section.kind === 'about' || seen.has(`s:${section.id}`)) return true
+  const source = listOf(form).find(item => item?.id === rule.question)
+  if (!source || source.perPerson) return true
+  if (!questionAsked(source, form, signupAnswers, {}, new Set([...seen, `s:${section.id}`]))) return false
+  return answerMeets(source, signupAnswers?.[source.id], rule.answers)
+}
+
+/**
+ * Whether a question is asked, given the answers so far: its section is shown, and (for a follow-up)
+ * its earlier question is asked and has the chosen answer. `form` is the organizer's settings or the
+ * form the public page receives.
+ */
+export function questionAsked(question, form, signupAnswers = {}, personAnswers = {}, seen = new Set()) {
+  if (!question || seen.has(`q:${question.id}`)) return true
+  const inner = new Set([...seen, `q:${question.id}`])
+  const sections = formSections(form)
+  const section = sections.find(item => item.id === questionSection(question, sections))
+  if (section && !sectionShown(section, form, signupAnswers, inner)) return false
+  const rule = question.showIf
+  if (!rule) return true
+  const source = listOf(form).find(item => item?.id === rule.question)
+  if (!source || source === question) return true
+  if (!questionAsked(source, form, signupAnswers, personAnswers, inner)) return false
+  const value = (source.perPerson ? personAnswers : signupAnswers)?.[source.id]
+  return answerMeets(source, value, source.type === 'checkbox' ? [] : [rule.answer])
+}
+
 /** The kinds of form sections: About you (always first), Who's coming, Stay, Payment, and the organizer's own. */
 export const SECTION_KINDS = ['about', 'people', 'stay', 'payment', 'custom']
 
