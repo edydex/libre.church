@@ -25,6 +25,7 @@ const en = {
     return `${step.amount} for ${who}${last ? ' and each one after' : ''}`
   }).join(', ')}.`,
   person: number => `Person ${number}`,
+  coming: 'Who’s coming',
   free: 'free',
   total: (amount, people) => `Total for ${people} ${people === 1 ? 'person' : 'people'}: ${amount}`,
   spotsLeft: count => count === 1 ? '1 place left.' : `${count} places left.`,
@@ -73,6 +74,7 @@ const ru = {
     return `${step.amount} ${who}${last ? ' и каждого следующего' : ''}`
   }).join(', ')}.`,
   person: number => `Участник ${number}`,
+  coming: 'Кто придёт',
   free: 'бесплатно',
   total: (amount, people) => `Итого за ${people} чел.: ${amount}`,
   spotsLeft: count => `Осталось мест: ${count}.`,

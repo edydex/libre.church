@@ -2,7 +2,7 @@
 // The event sign-up form, shared by the church website and the libre.church app. Both pass
 // their own `api` (the website calls its own server; the app calls the church's server with
 // the member's sign-in), so the form, its wording and its pricing stay the same everywhere.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { partyTotalCents } from './registrationPricing.js'
 import { QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
 import { questionShown } from './registrationLogic.js'
@@ -19,6 +19,11 @@ export async function websiteApi(path, { method = 'GET', body } = {}) {
 }
 
 const openInPlace = url => { window.location.href = url }
+const form0 = loaded => loaded?.form ?? { questions: [] }
+
+/** A per-person question that simply asks the person's name ("Name", "Имя"), not someone else's ("Child’s name"). */
+const isOwnNameQuestion = question => question.perPerson && question.type === 'text'
+  && /^\s*((your|full|first)\s+)?name\s*$|^\s*(ваше\s+)?имя\s*$|^\s*(ваше\s+)?ім['’ʼ]?я\s*$/i.test(question.label)
 
 const money = (cents, currency) => {
   try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD' }).format(cents / 100) }
@@ -94,6 +99,21 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [result, setResult] = useState(null)
+  const done = useRef(null)
+  // Person 1's "Name" follows "Your name" until someone types a different one there.
+  const followed = useRef('')
+  const ownName = loaded?.form.questions.find(isOwnNameQuestion) ?? null
+  useEffect(() => {
+    if (!ownName) return
+    const current = people[0]?.[ownName.id] ?? ''
+    if (current !== followed.current) return
+    followed.current = name
+    if (current !== name) setPeople(list => [{ ...(list[0] || {}), [ownName.id]: name }, ...list.slice(1)])
+    // Only "Your name" changing should copy it over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, ownName])
+  // On a phone the form is long: show the confirmation from its top.
+  useEffect(() => { if (result) done.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) }, [result])
   // Back from Stripe's payment page (?payment=done or ?payment=cancelled).
   const [returned, setReturned] = useState(null)
   useEffect(() => {
@@ -138,16 +158,25 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   const languageSwitch = languages.length > 1 && <p className="church-signup__languages">{languages.map(code =>
     <button key={code} type="button" aria-pressed={code === language} onClick={() => setLanguage(code)}>{publicText(code).languageName}</button>)}</p>
 
-  if (result) return <section className="church-signup" aria-live="polite">
+  if (result) {
+    const firstText = form0(loaded).questions.find(question => question.perPerson && question.type === 'text')
+    const coming = firstText ? resizePeople(people, result.partySize).map(person => String(person[firstText.id] || '').trim()).filter(Boolean) : []
+    const waitlisted = result.status === 'waitlisted'
+    return <section className={`church-signup church-signup--done${waitlisted ? ' is-waitlisted' : ''}`} aria-live="polite" ref={done}>
     {languageSwitch}
-    <h2>{result.status === 'waitlisted' ? text.waitlistedTitle : text.confirmedTitle}</h2>
-    <p>{result.status === 'waitlisted' ? text.waitlistedBody : text.confirmedBody(result.name, result.partySize)}</p>
-    <p>{text.reference}: <strong>{result.reference}</strong></p>
+    <div className="church-signup__done-mark" aria-hidden="true">{waitlisted ? '…' : '✓'}</div>
+    <h2>{waitlisted ? text.waitlistedTitle : text.confirmedTitle}</h2>
+    <p>{waitlisted ? text.waitlistedBody : text.confirmedBody(result.name, result.partySize)}</p>
+    <dl className="church-signup__summary">
+      <div><dt>{text.reference}</dt><dd><strong>{result.reference}</strong></dd></div>
+      {coming.length > 0 && <div><dt>{text.coming}</dt><dd>{coming.join(', ')}</dd></div>}
+    </dl>
     {result.payment && <PaymentBox payment={result.payment} text={text} token={result.manageUrl.split('#')[1]} api={api} openUrl={openUrl} />}
     {result.confirmationMessage && <p className="church-signup__instructions">{result.confirmationMessage}</p>}
     <p>{result.emailSent ? text.emailSent : text.noEmail}</p>
     {!result.emailSent && <p><a href={result.manageUrl} target="_blank" rel="noopener">{text.saveLink}</a></p>}
   </section>
+  }
 
   const fieldMessage = field => error?.field === field ? error.message : null
   const fieldError = field => fieldMessage(field) ? <span className="church-signup__field-error" role="alert">{error.message}</span> : null

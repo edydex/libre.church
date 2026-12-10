@@ -10,6 +10,37 @@ export function formatEventTime(value, zone) {
   if (!Number.isFinite(Date.parse(value))) return 'Time not set'
   return new Date(value).toLocaleString(undefined, { timeZone: canonicalTimeZone(zone) || 'UTC', dateStyle: 'full', timeStyle: 'short' })
 }
+/**
+ * When a timed event happens, in its own time zone, as two short lines:
+ * { date: 'Thursday, December 31, 2026', time: '10:00 PM – 3:00 AM (Fri, Jan 1)' }.
+ * Same-day and overnight events keep one date; longer ones name both days.
+ */
+export function formatEventSpan(event, locale) {
+  const zone = canonicalTimeZone(event?.timeZone) || 'UTC'
+  const start = event?.startsAt
+  if (!Number.isFinite(Date.parse(start))) return { date: 'Date not set', time: '' }
+  const day = value => new Date(value).toLocaleDateString(locale, { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+  const time = value => new Date(value).toLocaleTimeString(locale, { timeZone: zone, hour: 'numeric', minute: '2-digit' })
+  const end = Number.isFinite(Date.parse(event.endsAt)) && Date.parse(event.endsAt) > Date.parse(start) ? event.endsAt : null
+  if (!end) return { date: day(start), time: time(start) }
+  if (localDate(start, zone) === localDate(end, zone)) return { date: day(start), time: `${time(start)} – ${time(end)}` }
+  if (Date.parse(end) - Date.parse(start) < 86400000) return { date: day(start), time: `${time(start)} – ${time(end)} (${shortDay(end, zone, locale)})` }
+  return { date: `${day(start)}, ${time(start)}`, time: `– ${day(end)}, ${time(end)}` }
+}
+const shortDay = (value, zone, locale) => new Date(value).toLocaleDateString(locale, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric' })
+/** One short line for link previews: "Thu, Dec 31 · 10:00 PM – 3:00 AM", or "Jul 6 – Jul 10" for longer events. */
+export function formatEventShort(event, locale) {
+  const zone = canonicalTimeZone(event?.timeZone) || 'UTC'
+  if (!Number.isFinite(Date.parse(event?.startsAt))) return ''
+  const end = Number.isFinite(Date.parse(event.endsAt)) && Date.parse(event.endsAt) > Date.parse(event.startsAt) ? event.endsAt : null
+  if (event.allDay) {
+    const last = end ? new Date(Date.parse(end) - 1).toISOString() : null
+    return last && localDate(last, zone) !== localDate(event.startsAt, zone) ? `${shortDay(event.startsAt, zone, locale)} – ${shortDay(last, zone, locale)}` : shortDay(event.startsAt, zone, locale)
+  }
+  if (end && Date.parse(end) - Date.parse(event.startsAt) >= 86400000) return `${shortDay(event.startsAt, zone, locale)} – ${shortDay(end, zone, locale)}`
+  const span = formatEventSpan(event, locale)
+  return `${shortDay(event.startsAt, zone, locale)} · ${span.time.replace(/ \(.*\)$/, '')}`
+}
 export function eventPagePath(event) {
   const date = event.date || localDate(event.startsAt, event.timeZone)
   return `/events/${encodeURIComponent(event.id)}?date=${encodeURIComponent(date)}`
