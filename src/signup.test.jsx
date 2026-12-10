@@ -47,6 +47,32 @@ describe('event sign-up in the app', () => {
     ])
   })
 
+  it('asks the per-person questions once for each person, with each person’s price, and sends them in order', async () => {
+    let sent = null
+    const questions = [
+      { id: 'child', label: 'Child’s name', type: 'text', required: true, options: [], help: '', perPerson: true },
+      { id: 'gender', label: 'Gender', type: 'choice', required: true, options: ['Boy', 'Girl'], help: '', perPerson: true },
+    ]
+    const api = vi.fn(async (path, init = {}) => {
+      if (!init.method) return { ok: true, status: 200, data: form({ questions }) }
+      sent = init.body
+      return { ok: false, status: 400, data: { error: 'Person 2: Please answer “Gender”.', field: 'people.1.gender' } }
+    })
+    render(<RegistrationForm eventId={7} api={api} />)
+    await screen.findByText(/Price: \$100\.00 for the first person/)
+    expect(screen.getByText('Person 1 · $100.00')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Number of people/), { target: { value: '2' } })
+    expect(screen.getByText('Person 2 · $80.00')).toBeInTheDocument()
+    const names = screen.getAllByLabelText(/Child’s name/)
+    fireEvent.change(names[0], { target: { value: 'Mark' } })
+    fireEvent.change(names[1], { target: { value: 'Lena' } })
+    fireEvent.click(screen.getAllByLabelText('Boy')[0])
+    // The browser would stop at the empty required choice; send anyway to see the server's answer placed.
+    fireEvent.submit(screen.getByRole('button', { name: 'Sign up' }).closest('form'))
+    expect(await screen.findByText('Person 2: Please answer “Gender”.')).toBeInTheDocument()
+    expect(sent.people).toEqual([{ child: 'Mark', gender: 'Boy' }, { child: 'Lena' }])
+  })
+
   it('shows the server’s message next to the field it names', async () => {
     const api = vi.fn(async (path, init = {}) => !init.method ? { ok: true, status: 200, data: form({ price: null }) }
       : { ok: false, status: 400, data: { error: 'Enter a valid email address.', field: 'email' } })
