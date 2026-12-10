@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { partyTotalCents, priceFor } from './registrationPricing.js'
 import { PeopleCount, QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
-import { formSections, questionAsked, questionsBySection, sectionShown } from './registrationLogic.js'
+import { formSections, localizedForm, questionAsked, questionsBySection, sectionShown } from './registrationLogic.js'
 import { publicText, usePublicLanguage } from './registrationText.js'
 import './calendar.css'
 
@@ -147,7 +147,9 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
 
   if (missing) return null
   if (!loaded) return error ? <p role="alert">{error.message}</p> : null
-  const { form, availability } = loaded
+  const { availability } = loaded
+  // The organizer's questions in the visitor's language, where they wrote it.
+  const form = localizedForm(loaded.form, language)
   const accepting = availability.state === 'open' || availability.state === 'waitlist'
 
   const submit = async event => {
@@ -248,8 +250,10 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
         {runsOf(questions).map((run, runIndex) => !run.perPerson
           ? run.questions.filter(question => questionAsked(question, form, answers)).map(question => <QuestionInput key={question.id} question={question}
             value={answers[question.id]} onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)
-          : resizePeople(people, partySize).map((person, index) => <fieldset key={`${runIndex}-${index}`} className="church-signup__person">
-            {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
+          // "Person 1" is a plain title, not a legend: Safari draws a legend on the box's border.
+          : resizePeople(people, partySize).map((person, index) => <fieldset key={`${runIndex}-${index}`} className="church-signup__person"
+            aria-labelledby={form.maxPartySize > 1 ? `church-signup-person-${runIndex}-${index}` : undefined}>
+            {form.maxPartySize > 1 && <p className="church-signup__person-title" id={`church-signup-person-${runIndex}-${index}`}>{text.person(index + 1)}{personPrice(index)}</p>}
             {run.questions.filter(question => questionAsked(question, form, answers, person)).map(question => <QuestionInput key={question.id} question={question}
               name={`person-${index}-${question.id}`} value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)}
               error={fieldMessage(`people.${index}.${question.id}`)} />)}

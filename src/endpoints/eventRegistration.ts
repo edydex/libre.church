@@ -7,7 +7,7 @@ import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { publicUrl } from '@/lib/publicConfig'
 import { transactionDatabase, withSyncTransaction } from '@/lib/syncDatabase'
 import {
-  normalizeSubmission, paymentDetails, personSummary, publicForm, amountDueCents, settingsFor, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
+  normalizeSubmission, paymentDetails, personSummary, publicForm, amountDueCents, settingsFor, settingsInLanguage, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
   RegistrationError, storedRegistrationSettings, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
 } from '@/lib/eventRegistration'
 import { registrationEmailEnabled, sendRegistrationEmail, type RegistrationEmail } from '@/lib/eventRegistrationEmail'
@@ -83,6 +83,8 @@ function emailFor(kind: RegistrationEmail['kind'], church: any, event: any, sett
   registration: { id: number | string; name: string; partySize: number; language?: string | null; people?: unknown; answers?: unknown }, manageUrl: string | null, stripeReady = false): RegistrationEmail {
   const reference = registrationReference(registration.id)
   const language = registration.language || 'en'
+  // The organizer's message and payment instructions in the language the person signed up in, where written.
+  settings = settingsInLanguage(settings, language)
   return { kind, language, churchName: church.name || 'Church', eventTitle: event.title, when: when(event, language),
     location: event.location, name: registration.name, partySize: registration.partySize, reference,
     payment: withOnlinePayment(paymentDetails(settingsFor(settings, registration.answers as any), registration.partySize, reference), stripeReady), confirmationMessage: settings.confirmationMessage, manageUrl,
@@ -204,8 +206,8 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       if (emailSent) await req.payload.update({ collection: 'event-registrations', id: created.id, overrideAccess: true, req,
         data: { confirmationSentAt: new Date().toISOString() } })
       return json(req, { status, reference, name: submission.name, partySize: submission.partySize, emailSent,
-        payment: status === 'confirmed' ? withOnlinePayment(paymentDetails(priced, submission.partySize, reference), Boolean(stripe), checkoutUrl) : null,
-        confirmationMessage: settings.confirmationMessage, manageUrl }, 201)
+        payment: status === 'confirmed' ? withOnlinePayment(paymentDetails(settingsInLanguage(priced, submission.language), submission.partySize, reference), Boolean(stripe), checkoutUrl) : null,
+        confirmationMessage: settingsInLanguage(settings, submission.language).confirmationMessage, manageUrl }, 201)
     } catch (error) { return failure(req, error, 'Registration failed') }
   } },
 
@@ -229,7 +231,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
           event: { title: event.title, when: when(event, row.language || 'en'), location: event.location || null },
           canCancel: status !== 'cancelled' && Date.now() < Date.parse(event.endsAt || event.startsAt),
           people: Array.isArray(row.people) ? row.people.map((person: any) => personSummary(person)) : [],
-          payment: status === 'confirmed' && settings ? withOnlinePayment(paymentDetails(settingsFor(settings, row.answers), row.partySize, registrationReference(row.id)), stripeReady) : null,
+          payment: status === 'confirmed' && settings ? withOnlinePayment(paymentDetails(settingsInLanguage(settingsFor(settings, row.answers), row.language), row.partySize, registrationReference(row.id)), stripeReady) : null,
           paid: Boolean(row.paid) })
         if (action === 'lookup') return json(req, summary(row.status))
         if (action === 'pay') {

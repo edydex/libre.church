@@ -8,19 +8,21 @@ export function QuestionInput({ question, value, onChange, error, name = questio
   const label = <>{question.label}{question.required && question.type !== 'checkbox' ? ' *' : ''}</>
   const help = question.help ? <small>{question.help}</small> : null
   const problem = error ? <span className="church-signup__field-error" role="alert">{error}</span> : null
+  // An answer in the visitor's language (localizedForm); its value stays as the organizer wrote it.
+  const shown = option => question.optionLabels?.[option] || option
   if (question.type === 'checkbox') return <label className="church-signup__check">
     <input type="checkbox" required={question.required} checked={value === true} onChange={event => onChange(event.target.checked)} />
     <span>{question.label}{help}</span>{problem}</label>
   if (question.type === 'choice') return <fieldset><legend>{label}</legend>{help}
     {question.options.map(option => <label key={option} className="church-signup__check">
-      <input type="radio" name={name} value={option} required={question.required} checked={value === option} onChange={() => onChange(option)} /><span>{option}</span></label>)}
+      <input type="radio" name={name} value={option} required={question.required} checked={value === option} onChange={() => onChange(option)} /><span>{shown(option)}</span></label>)}
     {problem}</fieldset>
   if (question.type === 'choices') {
     const selected = Array.isArray(value) ? value : []
     return <fieldset><legend>{label}</legend>{help}
       {question.options.map(option => <label key={option} className="church-signup__check">
         <input type="checkbox" value={option} checked={selected.includes(option)}
-          onChange={event => onChange(event.target.checked ? [...selected, option] : selected.filter(item => item !== option))} /><span>{option}</span></label>)}
+          onChange={event => onChange(event.target.checked ? [...selected, option] : selected.filter(item => item !== option))} /><span>{shown(option)}</span></label>)}
       {problem}</fieldset>
   }
   if (question.type === 'paragraph') return <label>{label}{help}

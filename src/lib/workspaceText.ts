@@ -1542,6 +1542,15 @@ export const russianWorkspaceText: Readonly<Record<string, string>> = {
   "Add “{question}”": "Добавить «{question}»",
   "Add a ready-made question to About you:": "Добавьте готовый вопрос в «О вас»:",
   "Or add a ready-made question to About you:": "Или добавьте готовый вопрос в «О вас»:",
+  "Language of the form’s text": "Язык текста формы",
+  "The form is written in this language": "Форма написана на этом языке",
+  "Text for people who switch the form to this language": "Текст для тех, кто переключит форму на этот язык",
+  "Translation: people who choose “{language}” on the form see this text. Where a box is empty, they see the {original} text.": "Перевод: этот текст увидят те, кто выберет в форме «{language}». Где поле пустое, будет показан текст на языке «{original}».",
+  "The event title is the same in every language.": "Название события одно для всех языков.",
+  "Choices — one per line, in the same order": "Варианты — по одному в строке, в том же порядке",
+  "Answer type, rules and prices are the same in every language.": "Тип ответа, условия и цены одни для всех языков.",
+  "The form is written in": "Язык формы",
+  "The other language is a translation for people who switch the form to it.": "Другой язык — перевод для тех, кто переключит на него форму.",
 }
 
 export type WorkspaceTextVariables = Record<string, string | number>

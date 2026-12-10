@@ -18,6 +18,17 @@ export type PhoneMode = typeof PHONE_MODES[number]
 export type RegistrationStatus = typeof REGISTRATION_STATUSES[number]
 
 export type SectionKind = 'about' | 'people' | 'stay' | 'payment' | 'custom'
+/** Languages a visitor can switch the form to (the public form's language switch). */
+export const FORM_LANGUAGES = ['en', 'ru'] as const
+export type FormLanguage = typeof FORM_LANGUAGES[number]
+/**
+ * The organizer's own text in another language, for visitors who switch the form to it. Answers are
+ * keyed by the answer as written (rules, prices and sign-ups keep using that one); a blank shows the
+ * text as written.
+ */
+export type QuestionTranslation = { label?: string; help?: string; options?: Record<string, string> }
+export type SectionTranslation = { title?: string }
+export type FormTranslation = { confirmationMessage?: string; paymentInstructions?: string }
 /**
  * A part of the form with a number and a title. An empty title shows the kind's own title in the
  * visitor's language (About you, Who’s coming, …; Questions for the organizer's own sections).
@@ -32,6 +43,7 @@ export type RegistrationSection = {
    * the Payment section, nothing is due. About you and Who’s coming are always shown.
    */
   showIf?: SectionRule | null
+  translations?: Partial<Record<FormLanguage, SectionTranslation>>
 }
 export type SectionRule = { question: string; answers: string[] }
 /** A price per person for some answers of a one-choice question asked once; other answers pay the main price. */
@@ -49,6 +61,7 @@ export type RegistrationQuestion = {
   perPerson: boolean
   /** A follow-up: asked only when an earlier question has this answer (`true`: a checkbox is checked). */
   showIf: { question: string; answer: string | true } | null
+  translations?: Partial<Record<FormLanguage, QuestionTranslation>>
 }
 export type PaymentMethod = { kind: PaymentKind; handle: string; label: string }
 export type RegistrationSettings = {
@@ -77,6 +90,9 @@ export type RegistrationSettings = {
   sections: RegistrationSection[]
   questions: RegistrationQuestion[]
   confirmationMessage: string
+  /** The language the form is written in; `translations` (and each question's and section's) hold the others. */
+  language: FormLanguage
+  translations: Partial<Record<FormLanguage, FormTranslation>>
 }
 export type AnswerValue = string | string[] | boolean | number
 export type RegistrationAnswer = { id: string; label: string; type: QuestionType; value: AnswerValue }
@@ -194,8 +210,28 @@ function normalizeQuestion(raw: unknown, index: number, seen: Set<string>, earli
     if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) fail(`${what} repeats an answer choice.`)
   }
   const perPerson = question.perPerson === true
+  const translations = normalizeTranslations(question.translations, (item, language) => {
+    const names = record(item.options) ? item.options as Record<string, unknown> : {}
+    const answers = Object.fromEntries(options.map(option => [option, cleanText(names[option], LIMITS.optionLength, `${what} answer “${option}” (${language})`)])
+      .filter(([, text]) => text))
+    return { label: cleanText(item.label, LIMITS.label, `${what} text (${language})`), help: cleanText(item.help, LIMITS.help, `${what} help text (${language})`),
+      options: Object.keys(answers).length ? answers : undefined }
+  })
   return { id, section, label, type, required: question.required === true, options, help, perPerson,
-    showIf: normalizeShowIf(question.showIf, what, perPerson, earlier) }
+    showIf: normalizeShowIf(question.showIf, what, perPerson, earlier), ...(translations ? { translations } : {}) }
+}
+
+/** Text in the other languages: each language's non-blank fields, or nothing at all. */
+function normalizeTranslations<T extends Record<string, unknown>>(raw: unknown, read: (item: Record<string, unknown>, language: FormLanguage) => T) {
+  if (!record(raw)) return undefined
+  const out: Partial<Record<FormLanguage, T>> = {}
+  for (const language of FORM_LANGUAGES) {
+    const item = (raw as Record<string, unknown>)[language]
+    if (!record(item)) continue
+    const fields = Object.fromEntries(Object.entries(read(item as Record<string, unknown>, language)).filter(([, value]) => value !== undefined && value !== '')) as T
+    if (Object.keys(fields).length) out[language] = fields
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 /** A follow-up must hang on an earlier choice or checkbox question, and an answer that question can have. */
@@ -255,7 +291,9 @@ function normalizeSections(raw: unknown, legacy: { maxPartySize: number; priceCe
     ids.add(id)
     if (!SECTION_KINDS.includes(section.kind as SectionKind)) fail(`Section ${index + 1} has an unknown kind.`)
     const showIf = section.showIf === undefined || section.showIf === null || section.showIf === '' ? null : section.showIf
-    return { id, kind: section.kind as SectionKind, title: cleanText(section.title, LIMITS.sectionTitle, `Section ${index + 1} title`), showIf: showIf as SectionRule | null }
+    const translations = normalizeTranslations(section.translations, (item, language) => ({ title: cleanText(item.title, LIMITS.sectionTitle, `Section ${index + 1} title (${language})`) }))
+    return { id, kind: section.kind as SectionKind, title: cleanText(section.title, LIMITS.sectionTitle, `Section ${index + 1} title`), showIf: showIf as SectionRule | null,
+      ...(translations ? { translations } : {}) }
   })
   for (const kind of ONCE) {
     if (sections.filter(section => section.kind === kind).length > 1) fail(`The form can have only one “${SECTION_NAMES[kind]}” section.`)
@@ -405,6 +443,11 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
     // In section order, so an "only ask if" rule always points to a question shown above it.
     questions,
     confirmationMessage: cleanText(value.confirmationMessage, LIMITS.confirmation, 'Confirmation message'),
+    language: FORM_LANGUAGES.includes(value.language as FormLanguage) ? value.language as FormLanguage : 'en',
+    translations: normalizeTranslations(value.translations, (item, language) => ({
+      confirmationMessage: cleanText(item.confirmationMessage, LIMITS.confirmation, `Confirmation message (${language})`),
+      paymentInstructions: cleanText(item.paymentInstructions, LIMITS.instructions, `Payment instructions (${language})`),
+    })) ?? {},
   }
   return settings
 }
@@ -606,9 +649,22 @@ export function paymentDetails(settings: RegistrationSettings, partySize: number
 const priceSteps = (settings: RegistrationSettings, cents: number) => ({ cents, amount: formatMoney(cents, settings.currency),
   people: personPrices({ priceCents: cents, groupPricing: settings.groupPricing }, settings.groupPricing.length + 1).map(step => ({ cents: step, amount: formatMoney(step, settings.currency) })) })
 
+/** The language part of a visitor's language code ("ru" for "ru-RU"), if the form can be shown in it. */
+const formLanguage = (code: string | null | undefined) => FORM_LANGUAGES.find(language => language === (code || '').slice(0, 2).toLowerCase())
+
+/** The message after sign-up and the payment instructions as a visitor reading `language` sees them. */
+export function settingsInLanguage(settings: RegistrationSettings, language: string | null | undefined): RegistrationSettings {
+  const code = formLanguage(language)
+  const text = code && code !== settings.language ? settings.translations?.[code] : undefined
+  if (!text) return settings
+  return { ...settings, confirmationMessage: text.confirmationMessage || settings.confirmationMessage, paymentInstructions: text.paymentInstructions || settings.paymentInstructions }
+}
+
 /** What the public page may see: everything except internal limits. */
 export function publicForm(settings: RegistrationSettings) {
   return {
+    // The organizer's text in other languages travels with each section and question; the form picks the visitor's.
+    language: settings.language,
     sections: settings.sections,
     questions: settings.questions,
     phone: settings.phone,
@@ -691,8 +747,9 @@ function rosterCsv(settings: RegistrationSettings | null, rows: RegistrationRow[
   return csvFile(lines)
 }
 
-export function emptyRegistrationSettings(): RegistrationSettings {
+export function emptyRegistrationSettings(language: FormLanguage = 'en'): RegistrationSettings {
   return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: DEFAULT_PARTY_SIZE, phone: 'optional',
     priceCents: null, groupPricing: [], priceBy: null, currency: 'USD', paymentInstructions: '', paymentMethods: [],
-    sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'people', kind: 'people', title: '', showIf: null }], questions: [], confirmationMessage: '' }
+    sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'people', kind: 'people', title: '', showIf: null }], questions: [], confirmationMessage: '',
+    language, translations: {} }
 }

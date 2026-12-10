@@ -25,7 +25,8 @@ export default function RegistrationSettingsField({ path, readOnly }: JSONFieldC
   const [zeffyChosen, setZeffyChosen] = useState(false)
   const mode: Mode = settings?.enabled ? 'form' : zeffyUrl || zeffyChosen ? 'zeffy' : 'none'
   const choose = (next: Mode) => {
-    if (next === 'form') { setValue({ ...(settings || emptyRegistrationSettings()), enabled: true }); setZeffyUrl(null) }
+    // A new form is written in the organizer's language.
+    if (next === 'form') { setValue({ ...(settings || emptyRegistrationSettings(t.language === 'ru' ? 'ru' : 'en')), enabled: true }); setZeffyUrl(null) }
     else {
       if (settings?.enabled) setValue({ ...settings, enabled: false })
       if (next === 'none') setZeffyUrl(null)
