@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { PeopleCount, QuestionInput, resizePeople } from '../../packages/calendar-ui/RegistrationQuestions.jsx'
 import {
-  formatMoney, questionShown, registrationAmountCents, registrationReference,
+  amountDueCents, formatMoney, questionAsked, registrationReference,
   type RegistrationAnswer, type RegistrationPerson, type RegistrationSettings, type RegistrationStatus,
 } from '../lib/eventRegistration'
 import { useWorkspaceText } from './useWorkspaceText'
@@ -34,11 +34,13 @@ export default function SignupEditor({ eventId, settings, row, onDone }: { event
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<{ message: string; field?: string } | null>(null)
-  const signupQuestions = settings.questions.filter(question => !question.perPerson && questionShown(question, settings.questions, answers))
+  // Questions in a section these answers hide, and follow-ups not asked, are left out (the server drops their answers).
+  const signupQuestions = settings.questions.filter(question => !question.perPerson && questionAsked(question, settings, answers))
   const personQuestions = settings.questions.filter(question => question.perPerson)
-  const askedOf = (person: Answers) => personQuestions.filter(question => questionShown(question, settings.questions, answers, person))
+  const askedOf = (person: Answers) => personQuestions.filter(question => questionAsked(question, settings, answers, person))
   const fieldMessage = (field: string) => problem?.field === field ? problem.message : null
-  const due = settings.priceCents ? formatMoney(registrationAmountCents(settings, partySize), settings.currency) : ''
+  const dueCents = amountDueCents(settings, answers, partySize)
+  const due = dueCents ? formatMoney(dueCents, settings.currency) : ''
 
   const save = async () => {
     setBusy(true); setProblem(null)

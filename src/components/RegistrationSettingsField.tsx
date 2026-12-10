@@ -57,7 +57,8 @@ export default function RegistrationSettingsField({ path, readOnly }: JSONFieldC
     {mode === 'form' && shown && <div className="heritage-registration-settings__summary">
       <p>
         <strong>{t('{sections} sections, {questions} questions', { sections: shown.sections.length, questions: shown.questions.length })}</strong>
-        {' · '}{shown.priceCents ? t('{price} per person', { price: money(shown.priceCents) }) : t('Free')}
+        {' · '}{shown.priceCents ? t('{price} per person', { price: money(shown.priceCents) }) : shown.priceBy ? t('price depends on an answer') : t('Free')}
+        {shown.priceCents && shown.priceBy ? ` (${t('price depends on an answer')})` : ''}
         {' · '}{shown.maxPartySize > 1 ? t('up to {count} people in one sign-up', { count: shown.maxPartySize }) : t('each person signs up on their own')}
       </p>
       <p className="heritage-registration-settings__hint">{shown.sections.map((section, index) => `${index + 1}. ${section.title || t(({ about: 'About you', people: 'Who’s coming', stay: 'Stay', payment: 'Payment', custom: 'Questions' } as const)[section.kind])}`).join('   ')}</p>

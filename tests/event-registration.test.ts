@@ -332,3 +332,80 @@ test('sections: forms saved before sections keep their layout; saved sections se
   assert.throws(() => normalizeRegistrationSettings({ enabled: true, sections: [{ id: 'about', kind: 'about' }, { id: 'about', kind: 'custom' }] }), /invalid id/)
   assert.throws(() => normalizeRegistrationSettings({ enabled: true, sections: Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, kind: i ? 'custom' : 'about' })) }), /at most 10 sections/)
 })
+
+test('section rules and prices by answer: Stay for guests, Payment for the church’s own people, members at their own price', async () => {
+  const { amountDueCents, settingsFor, hasPrice } = await import('../src/lib/eventRegistration')
+  const { priceFor } = await import('../packages/calendar-ui/registrationPricing.js')
+  const raw = {
+    enabled: true, maxPartySize: 4, phone: 'off', priceCents: 20000, groupPricing: [50], currency: 'USD', paymentMethods: [{ kind: 'zelle', handle: 'pay@example.church' }],
+    priceBy: { question: 'from', prices: [{ answer: 'Member', priceCents: 15000 }, { answer: 'Gone', priceCents: 1 }, { answer: 'Attend', priceCents: '' }] },
+    sections: [
+      { id: 'about', kind: 'about', title: '' }, { id: 'people', kind: 'people', title: '' },
+      { id: 'stay', kind: 'stay', title: '', showIf: { question: 'from', answers: ['Visiting', 'Gone'] } },
+      { id: 'pay', kind: 'payment', title: '', showIf: { question: 'from', answers: ['Member', 'Attend'] } },
+    ],
+    questions: [
+      { id: 'from', section: 'about', label: 'Are you from our church?', type: 'choice', required: true, options: ['Member', 'Attend', 'Visiting'] },
+      { id: 'lodging', section: 'stay', label: 'Will you need lodging?', type: 'choice', required: true, options: ['Yes', 'No'] },
+      { id: 'with', section: 'stay', label: 'Who would you like to stay with?', type: 'text', showIf: { question: 'lodging', answer: 'Yes' } },
+      { id: 'name', section: 'people', label: 'Name', type: 'text', required: true, perPerson: true },
+    ],
+  }
+  const settings = normalizeRegistrationSettings(raw) as RegistrationSettings
+  assert.deepEqual(settings.sections.map(section => [section.id, section.showIf?.answers ?? null]),
+    [['about', null], ['people', null], ['stay', ['Visiting']], ['pay', ['Member', 'Attend']]], 'answers the question no longer has are dropped')
+  assert.deepEqual(settings.priceBy, { question: 'from', prices: [{ answer: 'Member', priceCents: 15000 }] }, 'blank prices use the main price')
+
+  const people = [{ name: 'Anna' }, { name: 'Ivan' }]
+  // A guest: Stay is asked (and required); nothing is due.
+  assert.throws(() => normalizeSubmission(settings, { name: 'G', email: 'g@example.com', partySize: 2, answers: { from: 'Visiting' }, people }),
+    (error: RegistrationError) => error.field === 'lodging')
+  const guest = normalizeSubmission(settings, { name: 'G', email: 'g@example.com', partySize: 2, answers: { from: 'Visiting', lodging: 'Yes', with: 'Petrovs' }, people })
+  assert.deepEqual(guest.answers.map(answer => answer.id), ['from', 'lodging', 'with'])
+  assert.equal(amountDueCents(settings, guest.answers, 2), null)
+  assert.equal(paymentDetails(settingsFor(settings, guest.answers), 2, 'R-1'), null)
+  // A member: Stay is not asked, so its answers are dropped; the member price with family pricing.
+  const member = normalizeSubmission(settings, { name: 'M', email: 'm@example.com', partySize: 2, answers: { from: 'Member', lodging: 'Yes', with: 'x' }, people })
+  assert.deepEqual(member.answers.map(answer => answer.id), ['from'])
+  assert.equal(amountDueCents(settings, member.answers, 2), 15000 + 7500)
+  assert.equal(paymentDetails(settingsFor(settings, member.answers), 2, 'R-2')?.amount, '$225.00')
+  // Someone who attends: the main price.
+  assert.equal(amountDueCents(settings, { from: 'Attend' }, 1), 20000)
+  // Before answering, the Payment section is hidden.
+  assert.equal(amountDueCents(settings, {}, 1), null)
+  // An answer saved before the organizer switched between one choice and several still counts.
+  assert.deepEqual(normalizeSubmission(settings, { name: 'M', email: 'm@example.com', partySize: 1, answers: { from: ['Member'] }, people }).answers[0].value, 'Member')
+  const several = normalizeRegistrationSettings({ ...raw, questions: raw.questions.map(question => question.id === 'lodging' ? { ...question, type: 'choices' } : question) }) as RegistrationSettings
+  assert.deepEqual(normalizeSubmission(several, { name: 'G', email: 'g@example.com', partySize: 1, answers: { from: 'Visiting', lodging: 'Yes' }, people }).answers[1].value, ['Yes'])
+
+  // The public form lists each price, and works out the same price from the same answers.
+  const form = publicForm(settings) as any
+  assert.deepEqual(form.price.byAnswer.prices.map((price: any) => [price.answer, price.people.map((step: any) => step.cents)]), [['Member', [15000, 7500]]])
+  assert.equal(priceFor(form, { from: 'Member' })?.cents, 15000)
+  assert.equal(priceFor(form, { from: 'Attend' })?.cents, 20000)
+  assert.equal(priceFor(form, { from: 'Visiting' }), null)
+
+  // Only a price for some answers: the Payment section is added, and the rest pay nothing.
+  const membersOnly = normalizeRegistrationSettings({ ...raw, priceCents: null, sections: raw.sections.filter(section => section.kind !== 'payment').map(section => ({ ...section, showIf: null })) }) as RegistrationSettings
+  assert.ok(hasPrice(membersOnly))
+  assert.equal(membersOnly.sections.at(-1)?.kind, 'payment')
+  assert.equal(amountDueCents(membersOnly, { from: 'Member' }, 1), 15000)
+  assert.equal(amountDueCents(membersOnly, { from: 'Visiting' }, 1), null)
+
+  // Rules must point to a choice or checkbox question asked once, in an earlier section.
+  const broken = (patch: Record<string, unknown>) => normalizeRegistrationSettings({ ...raw, ...patch })
+  const sectionsWith = (id: string, showIf: unknown) => raw.sections.map(section => section.id === id ? { ...section, showIf } : section)
+  assert.throws(() => broken({ sections: sectionsWith('about', { question: 'from', answers: ['Member'] }) }), /always shown/)
+  assert.throws(() => broken({ sections: sectionsWith('people', { question: 'from', answers: ['Member'] }) }), /always shown/)
+  assert.throws(() => broken({ sections: sectionsWith('stay', { question: 'lodging', answers: ['Yes'] }) }), /earlier section/)
+  assert.throws(() => broken({ sections: sectionsWith('pay', { question: 'name', answers: ['x'] }) }), /asked once/)
+  assert.throws(() => broken({ sections: sectionsWith('stay', { question: 'from', answers: ['Gone'] }) }), /choose which answers/)
+  assert.throws(() => broken({ priceBy: { question: 'with', prices: [] } }), /one-choice question/)
+  assert.throws(() => broken({ priceBy: { question: 'from', prices: [{ answer: 'Member', priceCents: 1 }, { answer: 'Member', priceCents: 2 }] } }), /more than one price/)
+  assert.throws(() => broken({ priceBy: { question: 'from', prices: [{ answer: 'Member', priceCents: -5 }] } }), /Price for “Member”/)
+  const late = normalizeRegistrationSettings({ ...raw, sections: [...raw.sections, { id: 'extra', kind: 'custom', title: 'Later' }],
+    questions: [...raw.questions, { id: 'late', section: 'extra', label: 'Late', type: 'choice', options: ['A'] }] })
+  assert.ok(late)
+  assert.throws(() => normalizeRegistrationSettings({ ...raw, sections: [...raw.sections, { id: 'extra', kind: 'custom', title: 'Later' }],
+    questions: [...raw.questions, { id: 'late', section: 'extra', label: 'Late', type: 'choice', options: ['A'] }], priceBy: { question: 'late', prices: [] } }), /before the Payment section/)
+})

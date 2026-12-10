@@ -207,6 +207,35 @@ test('event sign-up: migration, capacity under concurrency, waitlist promotion, 
       await payload.delete({ collection: 'event-registrations', id: added.registration.id, overrideAccess: false, user: manager })
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_registrations WHERE id = $1', [added.registration.id])).rows[0].n, 0)
 
+      // A conference: guests from other churches see Stay; the church's own people see Payment, members at their own price.
+      const conference = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Conference', startsAt,
+        timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'none', registration: { enabled: true, maxPartySize: 4, phone: 'off',
+          priceCents: 4000, groupPricing: [50], currency: 'USD', paymentMethods: [], paymentInstructions: 'Pay at the office.',
+          priceBy: { question: 'from', prices: [{ answer: 'Member', priceCents: 3000 }] },
+          sections: [{ id: 'about', kind: 'about', title: '' }, { id: 'people', kind: 'people', title: '' },
+            { id: 'stay', kind: 'stay', title: '', showIf: { question: 'from', answers: ['Visiting'] } },
+            { id: 'payment', kind: 'payment', title: '', showIf: { question: 'from', answers: ['Member', 'Attend'] } }],
+          questions: [
+            { id: 'from', section: 'about', label: 'Are you from our church?', type: 'choice', required: true, options: ['Member', 'Attend', 'Visiting'], help: '' },
+            { id: 'lodging', section: 'stay', label: 'Will you need lodging?', type: 'choice', required: true, options: ['Yes', 'No'], help: '' }] } } })
+      const conferenceForm = (await (await form(await request(null, {}, conference.id))).json()).form
+      assert.deepEqual(conferenceForm.sections.map((section: any) => [section.id, section.showIf?.answers ?? null]),
+        [['about', null], ['people', null], ['stay', ['Visiting']], ['payment', ['Member', 'Attend']]])
+      assert.deepEqual(conferenceForm.price.byAnswer.prices.map((price: any) => [price.answer, price.people.map((step: any) => step.cents)]), [['Member', [3000, 1500]]])
+      const guestMissing = await signUp(await request({ name: 'Guest', email: 'guest@example.invalid', partySize: 1, answers: { from: 'Visiting' } }, {}, conference.id))
+      assert.deepEqual([guestMissing.status, (await guestMissing.json()).field], [400, 'lodging'], 'Stay is asked of guests')
+      const guest = await (await signUp(await request({ name: 'Guest', email: 'guest@example.invalid', partySize: 2, answers: { from: 'Visiting', lodging: 'Yes' } }, {}, conference.id))).json()
+      assert.equal(guest.payment, null, 'guests don’t see Payment, so nothing is due')
+      const ours = await (await signUp(await request({ name: 'Member family', email: 'family@example.invalid', partySize: 2, answers: { from: 'Member', lodging: 'Yes' } }, {}, conference.id))).json()
+      assert.equal(ours.payment.amount, '$45.00', 'the member price, with family pricing')
+      const attender = await (await signUp(await request({ name: 'Attender', email: 'attender@example.invalid', partySize: 1, answers: { from: 'Attend' } }, {}, conference.id))).json()
+      assert.equal(attender.payment.amount, '$40.00', 'everyone else pays the main price')
+      const conferenceRows = (await pool.query('SELECT name, amount_due_cents::int AS amount_due_cents, answers FROM event_registrations WHERE event_id = $1 ORDER BY id', [conference.id])).rows
+      assert.deepEqual(conferenceRows.map(row => [row.name, row.amount_due_cents, row.answers.map((answer: any) => answer.id)]),
+        [['Guest', null, ['from', 'lodging']], ['Member family', 4500, ['from']], ['Attender', 4000, ['from']]], 'Stay answers are kept only where Stay was asked')
+      await assert.rejects(payload.update({ collection: 'events', id: conference.id, overrideAccess: true, data: { registration: {
+        ...conference.registration, sections: [{ id: 'about', kind: 'about', title: '', showIf: { question: 'from', answers: ['Member'] } }] } } }), /always shown/)
+
       // Members-only events are hidden from anonymous visitors.
       const privateEvent = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Leaders dinner',
         startsAt, timeZone: 'America/Los_Angeles', visibility: 'members', recurrence: 'none', registration: { enabled: true } } })

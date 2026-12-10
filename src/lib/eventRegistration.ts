@@ -3,9 +3,9 @@
 // validate with exactly the same rules the server enforces.
 
 import { csvFile } from './csv'
-import { formSections, questionSection, questionShown, questionsBySection, SECTION_KINDS } from '../../packages/calendar-ui/registrationLogic.js'
+import { formSections, questionAsked, questionSection, questionShown, questionsBySection, sectionShown, SECTION_KINDS } from '../../packages/calendar-ui/registrationLogic.js'
 
-export { formSections, questionShown, questionsBySection, SECTION_KINDS }
+export { formSections, questionAsked, questionShown, questionsBySection, sectionShown, SECTION_KINDS }
 
 export const QUESTION_TYPES = ['text', 'paragraph', 'choice', 'choices', 'checkbox', 'number'] as const
 export const PAYMENT_KINDS = ['stripe', 'zelle', 'cashapp', 'venmo', 'paypal', 'other'] as const
@@ -22,7 +22,20 @@ export type SectionKind = 'about' | 'people' | 'stay' | 'payment' | 'custom'
  * A part of the form with a number and a title. An empty title shows the kind's own title in the
  * visitor's language (About you, Who’s coming, …; Questions for the organizer's own sections).
  */
-export type RegistrationSection = { id: string; kind: SectionKind; title: string }
+export type RegistrationSection = {
+  id: string
+  kind: SectionKind
+  title: string
+  /**
+   * Shown only while a question asked once, in an earlier section, has one of these answers (a checkbox
+   * question: while it is checked). Visitors who don't see a section aren't asked its questions; without
+   * the Payment section, nothing is due. About you and Who’s coming are always shown.
+   */
+  showIf?: SectionRule | null
+}
+export type SectionRule = { question: string; answers: string[] }
+/** A price per person for some answers of a one-choice question asked once; other answers pay the main price. */
+export type PriceByAnswer = { question: string; prices: Array<{ answer: string; priceCents: number }> }
 export type RegistrationQuestion = {
   id: string
   /** The section it is asked in. */
@@ -55,6 +68,8 @@ export type RegistrationSettings = {
    * [80, 50, 0] = first 100%, second 80%, third 50%, fourth and more free.
    */
   groupPricing: number[]
+  /** Prices that depend on an answer; family pricing applies to them too. */
+  priceBy: PriceByAnswer | null
   currency: string
   paymentInstructions: string
   paymentMethods: PaymentMethod[]
@@ -239,14 +254,102 @@ function normalizeSections(raw: unknown, legacy: { maxPartySize: number; priceCe
     if (!/^[a-z0-9_-]{1,40}$/.test(id) || ids.has(id)) fail(`Section ${index + 1} has an invalid id.`)
     ids.add(id)
     if (!SECTION_KINDS.includes(section.kind as SectionKind)) fail(`Section ${index + 1} has an unknown kind.`)
-    return { id, kind: section.kind as SectionKind, title: cleanText(section.title, LIMITS.sectionTitle, `Section ${index + 1} title`) }
+    const showIf = section.showIf === undefined || section.showIf === null || section.showIf === '' ? null : section.showIf
+    return { id, kind: section.kind as SectionKind, title: cleanText(section.title, LIMITS.sectionTitle, `Section ${index + 1} title`), showIf: showIf as SectionRule | null }
   })
   for (const kind of ONCE) {
     if (sections.filter(section => section.kind === kind).length > 1) fail(`The form can have only one “${SECTION_NAMES[kind]}” section.`)
   }
   // About you is always there, and always first.
-  const about = sections.find(section => section.kind === 'about') ?? { id: ids.has('about') ? 'about-you' : 'about', kind: 'about' as const, title: '' }
+  const about = sections.find(section => section.kind === 'about') ?? { id: ids.has('about') ? 'about-you' : 'about', kind: 'about' as const, title: '', showIf: null }
   return { given: true, sections: [about, ...sections.filter(section => section !== about)] }
+}
+
+const RULE_TYPES: QuestionType[] = ['choice', 'choices', 'checkbox']
+const sectionLabel = (section: RegistrationSection, index: number) => `Section ${index + 1} (“${section.title || SECTION_NAMES[section.kind]}”)`
+
+/** An "only show if" rule must point to a choice or checkbox question asked once in an earlier section, and some of its answers. */
+function normalizeSectionRule(raw: unknown, section: RegistrationSection, index: number, sections: RegistrationSection[], questions: RegistrationQuestion[]): SectionRule | null {
+  if (raw === undefined || raw === null || raw === '') return null
+  const what = sectionLabel(section, index)
+  if (section.kind === 'about' || section.kind === 'people') fail(`${what}: About you and Who’s coming are always shown.`)
+  if (!record(raw)) fail(`${what}: the “only show if” rule is invalid.`)
+  const rule = raw as Record<string, unknown>
+  const source = questions.find(question => question.id === rule.question)
+  const earlier = new Set(sections.slice(0, index).map(item => item.id))
+  if (!source || !earlier.has(source.section)) fail(`${what}: “only show if” must point to a question in an earlier section.`)
+  if (!RULE_TYPES.includes(source!.type) || source!.perPerson) fail(`${what}: “only show if” works with choice and checkbox questions asked once per sign-up.`)
+  if (source!.type === 'checkbox') return { question: source!.id, answers: [] }
+  // Answers the question no longer has are dropped; at least one must remain.
+  const answers = Array.isArray(rule.answers) ? source!.options.filter(option => (rule.answers as unknown[]).includes(option)) : []
+  if (!answers.length) fail(`${what}: choose which answers of “${source!.label}” show it.`)
+  return { question: source!.id, answers }
+}
+
+/** Prices by answer: a one-choice question asked once, before the Payment section, and a price for some of its answers. */
+function normalizePriceBy(raw: unknown, sections: RegistrationSection[], questions: RegistrationQuestion[]): PriceByAnswer | null {
+  if (raw === undefined || raw === null || raw === '') return null
+  if (!record(raw)) fail('Prices by answer are invalid.')
+  const rule = raw as Record<string, unknown>
+  const source = questions.find(question => question.id === rule.question)
+  if (!source || source.type !== 'choice' || source.perPerson) fail('Prices by answer work with a one-choice question asked once per sign-up.')
+  const payment = sections.findIndex(section => section.kind === 'payment')
+  const at = sections.findIndex(section => section.id === source!.section)
+  if (payment >= 0 && at > payment) fail(`Prices by answer: ask “${source!.label}” before the Payment section.`)
+  const list = rule.prices ?? []
+  if (!Array.isArray(list) || list.length > LIMITS.options) fail('Prices by answer are invalid.')
+  const seen = new Set<string>()
+  const prices = (list as unknown[]).flatMap((item, index) => {
+    if (!record(item)) fail(`Prices by answer: line ${index + 1} is invalid.`)
+    const entry = item as Record<string, unknown>
+    if (typeof entry.answer !== 'string') fail(`Prices by answer: line ${index + 1} is invalid.`)
+    const answer = entry.answer as string
+    // A price for an answer the question no longer has can never apply.
+    if (!source!.options.includes(answer)) return []
+    if (seen.has(answer)) fail(`Prices by answer: “${answer}” has more than one price.`)
+    seen.add(answer)
+    const priceCents = optionalInteger(entry.priceCents, 0, LIMITS.priceCents, `Price for “${answer}”`)
+    return priceCents === null ? [] : [{ answer, priceCents }]
+  })
+  return prices.length ? { question: source!.id, prices } : null
+}
+
+/** Whether anyone could owe something: the main price or a price for some answer. */
+export function hasPrice(settings: Pick<RegistrationSettings, 'priceCents' | 'priceBy'>) {
+  return Boolean(settings.priceCents || settings.priceBy?.prices.some(price => price.priceCents > 0))
+}
+
+type AnswersIn = RegistrationAnswer[] | Record<string, unknown> | null | undefined
+const answerMap = (answers: AnswersIn): Record<string, unknown> => Array.isArray(answers)
+  ? Object.fromEntries(answers.filter(answer => answer && typeof answer.id === 'string').map(answer => [answer.id, answer.value]))
+  : record(answers) ? answers : {}
+
+/**
+ * The price per person for one sign-up, from its answers: nothing when they hide the Payment section;
+ * otherwise the price for their answer, or the main price. Null means nothing is due.
+ */
+export function signupPriceCents(settings: RegistrationSettings, answers: AnswersIn): number | null {
+  const map = answerMap(answers)
+  const payment = settings.sections.find(section => section.kind === 'payment')
+  if (payment && !sectionShown(payment, settings, map)) return null
+  const rule = settings.priceBy
+  if (rule) {
+    const source = settings.questions.find(question => question.id === rule.question)
+    const match = source && questionAsked(source, settings, map) ? rule.prices.find(price => price.answer === map[source.id]) : undefined
+    if (match) return match.priceCents || null
+  }
+  return settings.priceCents
+}
+
+/** The settings as they apply to one sign-up: its own price (see signupPriceCents), for the payment helpers. */
+export function settingsFor(settings: RegistrationSettings, answers: AnswersIn): RegistrationSettings {
+  return { ...settings, priceCents: signupPriceCents(settings, answers), priceBy: null }
+}
+
+/** What one sign-up owes, from its answers and its number of people; null when nothing is due. */
+export function amountDueCents(settings: RegistrationSettings, answers: AnswersIn, partySize: number) {
+  const priced = settingsFor(settings, answers)
+  return priced.priceCents ? registrationAmountCents(priced, partySize) || null : null
 }
 
 /** Normalize what organizers save on an event. Returns null when registration is off. */
@@ -268,19 +371,22 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
   let priceCents = optionalInteger(value.priceCents, 0, LIMITS.priceCents, 'Price')
   if (priceCents === 0) priceCents = null
   const { given, sections } = normalizeSections(value.sections, { maxPartySize, priceCents, questions: questionsRaw as unknown[] })
-  if (given) {
-    // Without a Who's coming section each person signs up on their own; a price lives in the Payment section.
-    if (!sections.some(section => section.kind === 'people')) maxPartySize = 1
-    if (priceCents && !sections.some(section => section.kind === 'payment')) {
-      if (sections.length >= LIMITS.sections) fail(`Use at most ${LIMITS.sections} sections.`)
-      sections.push({ id: sections.some(section => section.id === 'payment') ? 'payment-section' : 'payment', kind: 'payment', title: '' })
-    }
-  }
+  // Without a Who's coming section each person signs up on their own.
+  if (given && !sections.some(section => section.kind === 'people')) maxPartySize = 1
   ;(questionsRaw as unknown[]).forEach((question, index) => { if (!record(question)) fail(`Question ${index + 1} is invalid.`) })
   // A form saved with sections asks its questions section by section. An older form keeps its own order
   // (its follow-up rules were checked against it); each question is shown in the section it always was.
   const ordered = (given ? questionsBySection(questionsRaw as Record<string, unknown>[], sections)
     : (questionsRaw as Record<string, unknown>[]).map(question => ({ ...question, section: questionSection(question, sections) }))) as Array<Record<string, unknown>>
+  const questions = ordered.reduce<RegistrationQuestion[]>((list, question, index) =>
+    [...list, normalizeQuestion(question, index, seen, list, String(question.section))], [])
+  const rules = sections.map((section, index) => ({ ...section, showIf: normalizeSectionRule(section.showIf, section, index, sections, questions) }))
+  const priceBy = normalizePriceBy(value.priceBy, rules, questions)
+  // A price lives in the Payment section.
+  if (given && (priceCents || priceBy?.prices.some(price => price.priceCents > 0)) && !rules.some(section => section.kind === 'payment')) {
+    if (rules.length >= LIMITS.sections) fail(`Use at most ${LIMITS.sections} sections.`)
+    rules.push({ id: rules.some(section => section.id === 'payment') ? 'payment-section' : 'payment', kind: 'payment', title: '', showIf: null })
+  }
   const settings: RegistrationSettings = {
     enabled: value.enabled === true,
     opensAt,
@@ -291,13 +397,13 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
     phone,
     priceCents,
     groupPricing: normalizeGroupPricing(value.groupPricing),
+    priceBy,
     currency,
     paymentInstructions: cleanText(value.paymentInstructions, LIMITS.instructions, 'Payment instructions'),
     paymentMethods: (methodsRaw as unknown[]).map(normalizePaymentMethod),
-    sections,
+    sections: rules,
     // In section order, so an "only ask if" rule always points to a question shown above it.
-    questions: ordered.reduce<RegistrationQuestion[]>((list, question, index) =>
-      [...list, normalizeQuestion(question, index, seen, list, String(question.section))], []),
+    questions,
     confirmationMessage: cleanText(value.confirmationMessage, LIMITS.confirmation, 'Confirmation message'),
   }
   return settings
@@ -346,10 +452,15 @@ function answerFor(question: RegistrationQuestion, raw: unknown, field = questio
       if (typeof number !== 'number' || !Number.isFinite(number) || Math.abs(number) > 1e9) fail(`“${question.label}” must be a number.`, field)
       return number as number
     }
-    case 'choice':
-      if (typeof raw !== 'string' || !question.options.includes(raw)) fail(`Choose an answer for “${question.label}”.`, field)
-      return raw as string
+    case 'choice': {
+      // An answer given while the question allowed several choices still counts when it is just one.
+      const one = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw
+      if (typeof one !== 'string' || !question.options.includes(one)) fail(`Choose an answer for “${question.label}”.`, field)
+      return one as string
+    }
     case 'choices': {
+      // …and one given while it allowed a single choice.
+      if (typeof raw === 'string') raw = [raw]
       if (!Array.isArray(raw) || raw.some(item => typeof item !== 'string' || !question.options.includes(item))) {
         fail(`Choose answers for “${question.label}” from the list.`, field)
       }
@@ -361,7 +472,8 @@ function answerFor(question: RegistrationQuestion, raw: unknown, field = questio
 }
 
 /**
- * Validate a sign-up against the event's current form. Visitors must answer what the form requires;
+ * Validate a sign-up against the event's current form. Questions in a section the answers hide, and
+ * follow-ups not asked, keep no answer. Visitors must answer what the form requires;
  * an organizer adding or fixing a sign-up by hand may leave out the email and unanswered questions.
  * Per-person questions come in `people` (one object of answers per person, in order), and their
  * errors name the field `people.<index>.<question id>`.
@@ -383,7 +495,7 @@ export function normalizeSubmission(settings: RegistrationSettings, raw: unknown
   const answers: RegistrationAnswer[] = []
   for (const question of settings.questions.filter(question => !question.perPerson)) {
     // A follow-up that is not asked keeps no answer, required or not.
-    if (!questionShown(question, settings.questions, answersRaw)) continue
+    if (!questionAsked(question, settings, answersRaw)) continue
     const value = answerFor(asked(question), answersRaw[question.id])
     if (value !== null) answers.push({ id: question.id, label: question.label, type: question.type, value })
   }
@@ -393,7 +505,7 @@ export function normalizeSubmission(settings: RegistrationSettings, raw: unknown
     const personRaw = record(peopleRaw[index]) ? peopleRaw[index] as Record<string, unknown> : {}
     const personAnswers: RegistrationAnswer[] = []
     for (const question of perPerson) {
-      if (!questionShown(question, settings.questions, answersRaw, personRaw)) continue
+      if (!questionAsked(question, settings, answersRaw, personRaw)) continue
       const value = answerFor(asked(question), personRaw[question.id], `people.${index}.${question.id}`, `Person ${index + 1}: `)
       if (value !== null) personAnswers.push({ id: question.id, label: question.label, type: question.type, value })
     }
@@ -491,6 +603,9 @@ export function paymentDetails(settings: RegistrationSettings, partySize: number
     instructions: settings.paymentInstructions, options, online: settings.paymentMethods.some(method => method.kind === 'stripe') }
 }
 
+const priceSteps = (settings: RegistrationSettings, cents: number) => ({ cents, amount: formatMoney(cents, settings.currency),
+  people: personPrices({ priceCents: cents, groupPricing: settings.groupPricing }, settings.groupPricing.length + 1).map(step => ({ cents: step, amount: formatMoney(step, settings.currency) })) })
+
 /** What the public page may see: everything except internal limits. */
 export function publicForm(settings: RegistrationSettings) {
   return {
@@ -499,8 +614,10 @@ export function publicForm(settings: RegistrationSettings) {
     phone: settings.phone,
     maxPartySize: settings.maxPartySize,
     // With family pricing, `people` lists what the 1st, 2nd, … person pays; the last applies to everyone after.
-    price: settings.priceCents ? { cents: settings.priceCents, amount: formatMoney(settings.priceCents, settings.currency), currency: settings.currency,
-      people: personPrices(settings, settings.groupPricing.length + 1).map(cents => ({ cents, amount: formatMoney(cents, settings.currency) })) } : null,
+    // `byAnswer`: the same for each answer that has its own price.
+    price: hasPrice(settings) ? { ...priceSteps(settings, settings.priceCents || 0), currency: settings.currency,
+      byAnswer: settings.priceBy ? { question: settings.priceBy.question,
+        prices: settings.priceBy.prices.map(price => ({ answer: price.answer, ...priceSteps(settings, price.priceCents) })) } : null } : null,
     hasPaymentOptions: settings.paymentMethods.length > 0 || Boolean(settings.paymentInstructions),
     waitlist: settings.waitlist,
   }
@@ -576,6 +693,6 @@ function rosterCsv(settings: RegistrationSettings | null, rows: RegistrationRow[
 
 export function emptyRegistrationSettings(): RegistrationSettings {
   return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: DEFAULT_PARTY_SIZE, phone: 'optional',
-    priceCents: null, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods: [],
-    sections: [{ id: 'about', kind: 'about', title: '' }, { id: 'people', kind: 'people', title: '' }], questions: [], confirmationMessage: '' }
+    priceCents: null, groupPricing: [], priceBy: null, currency: 'USD', paymentInstructions: '', paymentMethods: [],
+    sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'people', kind: 'people', title: '', showIf: null }], questions: [], confirmationMessage: '' }
 }

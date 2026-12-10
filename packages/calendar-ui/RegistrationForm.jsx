@@ -3,9 +3,9 @@
 // their own `api` (the website calls its own server; the app calls the church's server with
 // the member's sign-in), so the form, its wording and its pricing stay the same everywhere.
 import { useEffect, useRef, useState } from 'react'
-import { partyTotalCents } from './registrationPricing.js'
+import { partyTotalCents, priceFor } from './registrationPricing.js'
 import { PeopleCount, QuestionInput, resizePeople } from './RegistrationQuestions.jsx'
-import { formSections, questionShown, questionsBySection } from './registrationLogic.js'
+import { formSections, questionAsked, questionsBySection, sectionShown } from './registrationLogic.js'
 import { publicText, usePublicLanguage } from './registrationText.js'
 import './calendar.css'
 
@@ -191,11 +191,14 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   const setAnswer = (id, value) => setAnswers(current => ({ ...current, [id]: value }))
   const setPersonAnswer = (index, id, value) => setPeople(current => resizePeople(current, Math.max(current.length, index + 1))
     .map((person, at) => at === index ? { ...person, [id]: value } : person))
-  // Follow-up questions appear once their earlier question has the right answer.
-  const signupQuestions = form.questions.filter(question => !question.perPerson && questionShown(question, form.questions, answers))
+  // Follow-up questions appear once their earlier question has the right answer; a section with an
+  // "only show if" rule, once the answer it waits for is given.
+  const signupQuestions = form.questions.filter(question => !question.perPerson && questionAsked(question, form, answers))
   const personQuestions = form.questions.filter(question => question.perPerson)
+  // What this sign-up pays: nothing while its answers hide the Payment section; a price for some answers.
+  const due = priceFor(form, answers)
   // With family pricing, each person's section shows what they pay.
-  const steps = form.price?.people || []
+  const steps = due?.people || []
   const varies = steps.length > 1 && steps.some(step => step.cents !== steps[0].cents)
   const personPrice = index => varies ? ` · ${steps[Math.min(index, steps.length - 1)].cents === 0 ? text.free : steps[Math.min(index, steps.length - 1)].amount}` : ''
   const knownFields = ['name', 'email', 'phone', 'partySize', ...signupQuestions.map(question => question.id),
@@ -205,15 +208,19 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
   const placed = questionsBySection(form.questions, sections)
   const sectionName = kind => ({ about: text.aboutYou, people: text.whoComing, stay: text.stay, payment: text.payment })[kind] || text.questionsTitle
   const shownSections = sections.map(section => ({ section, questions: placed.filter(question => question.section === section.id) }))
+    .filter(({ section }) => sectionShown(section, form, answers))
     .filter(({ section, questions }) => section.kind === 'about' || questions.length > 0
-      || (section.kind === 'people' && form.maxPartySize > 1) || (section.kind === 'payment' && form.price))
+      || (section.kind === 'people' && form.maxPartySize > 1) || (section.kind === 'payment' && due))
+  // The price up front only when everyone pays the same way; otherwise the Payment section shows it once it applies.
+  const payment = sections.find(section => section.kind === 'payment')
+  const upFront = form.price && !form.price.byAnswer && !payment?.showIf ? form.price : null
 
   const paymentNotice = returned && <p className="church-signup__notice" role="status">{returned === 'done' ? text.paymentDone : text.paymentCancelled}</p>
   if (paymentNotice) return <section className="church-signup" aria-live="polite">{languageSwitch}{paymentNotice}</section>
   return <section className="church-signup" aria-labelledby="church-signup-title">
     {languageSwitch}
     <h2 id="church-signup-title">{text.title}</h2>
-    <PriceLine price={form.price} text={text} />
+    <PriceLine price={upFront} text={text} />
     {availability.spotsLeft !== null && accepting && availability.state === 'open' && <p>{text.spotsLeft(availability.spotsLeft)}</p>}
     {availability.state === 'waitlist' && <p className="church-signup__notice">{text.waitlistNotice}</p>}
     {availability.state === 'full' && <p className="church-signup__notice">{text.full}</p>}
@@ -234,16 +241,16 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
         </>}
         {section.kind === 'people' && form.maxPartySize > 1 && <PeopleCount value={partySize} max={form.maxPartySize} onChange={setPartySize} label={text.partySize}
           error={fieldError('partySize')} />}
-        {section.kind === 'payment' && form.price && <div className="church-signup__due">
-          <p className="church-signup__amount">{text.total(money(partyTotalCents(form.price, partySize), form.price.currency), partySize)}</p>
+        {section.kind === 'payment' && due && <div className="church-signup__due">
+          <p className="church-signup__amount">{text.total(money(partyTotalCents(due, partySize), due.currency), partySize)}</p>
           {form.hasPaymentOptions && <small>{text.payLater}</small>}
         </div>}
         {runsOf(questions).map((run, runIndex) => !run.perPerson
-          ? run.questions.filter(question => questionShown(question, form.questions, answers)).map(question => <QuestionInput key={question.id} question={question}
+          ? run.questions.filter(question => questionAsked(question, form, answers)).map(question => <QuestionInput key={question.id} question={question}
             value={answers[question.id]} onChange={value => setAnswer(question.id, value)} error={fieldMessage(question.id)} />)
           : resizePeople(people, partySize).map((person, index) => <fieldset key={`${runIndex}-${index}`} className="church-signup__person">
             {form.maxPartySize > 1 && <legend>{text.person(index + 1)}{personPrice(index)}</legend>}
-            {run.questions.filter(question => questionShown(question, form.questions, answers, person)).map(question => <QuestionInput key={question.id} question={question}
+            {run.questions.filter(question => questionAsked(question, form, answers, person)).map(question => <QuestionInput key={question.id} question={question}
               name={`person-${index}-${question.id}`} value={person[question.id]} onChange={value => setPersonAnswer(index, question.id, value)}
               error={fieldMessage(`people.${index}.${question.id}`)} />)}
           </fieldset>))}

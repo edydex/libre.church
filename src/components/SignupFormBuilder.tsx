@@ -2,8 +2,10 @@
 
 // The sign-up form builder: the event page as visitors see it, on its theme, edited in place.
 // Click a question to change it in the side panel; + Add section offers ready-made sections
-// (Who’s coming, Stay, Payment); the floating button previews the real form, which works as it
-// will for visitors (nothing is sent). Everything edits the event's own fields, so Save saves the event.
+// (Who’s coming, Stay, Payment); "When to show" shows a section only for some answers (Stay for
+// guests, Payment for members), and Payment can charge a different price per answer. The floating
+// button previews the real form, which works as it will for visitors (nothing is sent). Everything
+// edits the event's own fields, so Save saves the event.
 
 import { useField, useForm, useFormFields } from '@payloadcms/ui'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,9 +16,9 @@ import { formSections, questionSection } from '../../packages/calendar-ui/regist
 import { publicText } from '../../packages/calendar-ui/registrationText.js'
 import { COVER_PRESET_LABELS, COVER_PRESETS, coverPresetPath, isCoverPreset } from '../lib/coverPresets'
 import {
-  DEFAULT_PARTY_SIZE, emptyRegistrationSettings, LIMITS, normalizeRegistrationSettings, PAYMENT_KINDS, paymentDetails, publicForm,
-  QUESTION_TYPES, validateRegistrationField,
-  type PaymentKind, type QuestionType, type RegistrationQuestion, type RegistrationSection, type RegistrationSettings, type SectionKind,
+  DEFAULT_PARTY_SIZE, emptyRegistrationSettings, hasPrice, LIMITS, normalizeRegistrationSettings, normalizeSubmission, PAYMENT_KINDS, paymentDetails, publicForm,
+  QUESTION_TYPES, RegistrationError, settingsFor, validateRegistrationField,
+  type PaymentKind, type QuestionType, type RegistrationQuestion, type RegistrationSection, type RegistrationSettings, type SectionKind, type SectionRule,
 } from '../lib/eventRegistration'
 import { useWorkspaceText } from './useWorkspaceText'
 
@@ -56,13 +58,63 @@ export function tidyFollowUps(questions: RegistrationQuestion[]) {
   })
 }
 
-/** Questions in section order, with follow-up rules that still make sense. */
+const sectionOrder = (settings: RegistrationSettings) => new Map(settings.sections.map((section, index) => [section.id, index]))
+
+/** Questions a section's "When to show" can use: choice or checkbox questions asked once, in an earlier section. */
+export function sectionRuleSources(settings: RegistrationSettings, section: RegistrationSection) {
+  const order = sectionOrder(settings)
+  const at = order.get(section.id) ?? 0
+  return settings.questions.filter(question => !question.perPerson && FOLLOW_UP_TYPES.includes(question.type) && (order.get(question.section) ?? 99) < at)
+}
+
+/** Questions a price can depend on: one-choice questions asked once, before (or in) the Payment section. */
+export function priceRuleSources(settings: RegistrationSettings) {
+  const order = sectionOrder(settings)
+  const payment = settings.sections.findIndex(section => section.kind === 'payment')
+  return settings.questions.filter(question => question.type === 'choice' && !question.perPerson && (payment < 0 || (order.get(question.section) ?? 99) <= payment))
+}
+
+/** Drop section rules and prices by answer that no longer point to a question (and answers) that can carry them. */
+export function tidyRules(settings: RegistrationSettings): RegistrationSettings {
+  const sections = settings.sections.map(section => {
+    const rule = section.showIf
+    if (!rule) return section
+    const source = sectionRuleSources(settings, section).find(question => question.id === rule.question)
+    if (section.kind === 'about' || section.kind === 'people' || !source) return { ...section, showIf: null }
+    if (source.type === 'checkbox') return { ...section, showIf: { question: source.id, answers: [] } }
+    const answers = source.options.filter(option => rule.answers.includes(option))
+    return { ...section, showIf: answers.length ? { question: source.id, answers } : null }
+  })
+  const rule = settings.priceBy
+  const source = rule ? priceRuleSources(settings).find(question => question.id === rule.question) : null
+  const priceBy = rule && source ? { question: source.id, prices: rule.prices.filter(price => source.options.includes(price.answer)) } : null
+  return { ...settings, sections, priceBy }
+}
+
+/** When a question's answer is renamed, rules that use that answer follow it. */
+function renameAnswers(settings: RegistrationSettings, id: string, renamed: Map<string, string>): RegistrationSettings {
+  const swap = (answer: string) => renamed.get(answer) ?? answer
+  return { ...settings,
+    questions: settings.questions.map(question => question.showIf?.question === id && typeof question.showIf.answer === 'string'
+      ? { ...question, showIf: { ...question.showIf, answer: swap(question.showIf.answer) } } : question),
+    sections: settings.sections.map(section => section.showIf?.question === id
+      ? { ...section, showIf: { ...section.showIf, answers: section.showIf.answers.map(swap) } } : section),
+    priceBy: settings.priceBy?.question === id ? { ...settings.priceBy, prices: settings.priceBy.prices.map(price => ({ ...price, answer: swap(price.answer) })) } : settings.priceBy }
+}
+
+/** "Only if “Are you from our church?” is “Yes” or “No”" */
+export function sectionRuleText(t: Text, source: RegistrationQuestion, rule: SectionRule) {
+  return source.type === 'checkbox' ? t('Only if “{question}” is checked', { question: source.label || '…' })
+    : t('Only if “{question}” is {answers}', { question: source.label || '…', answers: rule.answers.map(answer => t('“{answer}”', { answer })).join(` ${t('or')} `) })
+}
+
+/** Questions in section order, with follow-up rules, section rules and prices by answer that still make sense. */
 function tidy(settings: RegistrationSettings): RegistrationSettings {
-  const order = new Map(settings.sections.map((section, index) => [section.id, index]))
+  const order = sectionOrder(settings)
   const questions = settings.questions.map((question, index) => ({ question, index }))
     .sort((a, b) => (order.get(a.question.section) ?? 99) - (order.get(b.question.section) ?? 99) || a.index - b.index)
     .map(item => item.question)
-  return { ...settings, questions: tidyFollowUps(questions) }
+  return tidyRules({ ...settings, priceBy: settings.priceBy ?? null, questions: tidyFollowUps(questions) })
 }
 
 /** The settings with their sections written out (a form saved before sections gets the layout it always had). */
@@ -82,6 +134,17 @@ const runsOf = (questions: RegistrationQuestion[]) => questions.reduce<Array<{ p
 }, [])
 
 type Snapshot = { registration: RegistrationSettings | null; title: string; preset: string | null }
+type Preset = { label: string; options: string[] }
+
+/** Buttons that add a ready-made question to About you. */
+function PresetButtons({ presets, add, t, alone }: { presets: Preset[]; add: (preset: Preset) => void; t: Text; alone: boolean }) {
+  if (!presets.length) return null
+  return <div className="signup-builder__presets">
+    <small>{alone ? t('Add a ready-made question to About you:') : t('Or add a ready-made question to About you:')}</small>
+    {presets.map(preset => <button key={preset.label} type="button" className="signup-builder__tool" onClick={() => add(preset)}>
+      {t('Add “{question}”', { question: preset.label })} <span>({preset.options.join(' / ')})</span></button>)}
+  </div>
+}
 
 export default function SignupFormBuilder({ path, onClose }: { path: string; onClose: () => void }) {
   const t = useWorkspaceText()
@@ -175,7 +238,8 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
     }
     if (kind === 'stay') {
       const lodging = blank({ section: section.id, label: t('Will you need lodging?'), type: 'choice', options: [t('Yes'), t('No')], required: true })
-      extra.push(lodging, blank({ section: section.id, label: t('Who would you like to stay with?'), showIf: { question: lodging.id, answer: t('Yes') } }))
+      extra.push(lodging, blank({ section: section.id, label: t('Who would you like to stay with?'), help: t('Write the name of a friend (or several) you’d like to stay with.'),
+        showIf: { question: lodging.id, answer: t('Yes') } }))
     }
     change({ ...settings, ...patch, sections, questions: [...settings.questions, ...extra].slice(0, LIMITS.questions) })
     setSelected(kind === 'payment' ? 'payment' : null)
@@ -183,17 +247,46 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
   const removeSection = (section: RegistrationSection) => {
     const patch: Partial<RegistrationSettings> = {}
     if (section.kind === 'people') patch.maxPartySize = 1
-    if (section.kind === 'payment') Object.assign(patch, { priceCents: null, groupPricing: [], paymentMethods: [], paymentInstructions: '' })
+    if (section.kind === 'payment') Object.assign(patch, { priceCents: null, groupPricing: [], priceBy: null, paymentMethods: [], paymentInstructions: '' })
     change({ ...settings, ...patch, sections: settings.sections.filter(item => item.id !== section.id),
       questions: settings.questions.filter(question => question.section !== section.id) })
     setSelected(null)
   }
   const renameSection = (section: RegistrationSection, text: string) => change({ ...settings,
     sections: settings.sections.map(item => item.id === section.id ? { ...item, title: text.trim() === sectionName(section.kind) ? '' : text } : item) }, `section:${section.id}`)
+  const setSectionRule = (section: RegistrationSection, showIf: SectionRule | null) => change({ ...settings,
+    sections: settings.sections.map(item => item.id === section.id ? { ...item, showIf } : item) })
+  // Ready-made questions to hang sections and prices on, asked in About you (each offered until the form has it).
+  const presets: Preset[] = [
+    { label: t('Are you a member?'), options: [t('Yes'), t('No')] },
+    { label: t('Are you from our church?'), options: [t('I regularly attend'), t('No, I’m visiting from another church')] },
+  ].filter(preset => !settings.questions.some(question => question.label.trim() === preset.label))
+  const presetQuestion = (preset: Preset) => blank({ section: settings.sections[0].id, label: preset.label, type: 'choice', required: true, options: [...preset.options] })
+  const addRuleQuestion = (section: RegistrationSection, preset: Preset) => {
+    if (settings.questions.length >= LIMITS.questions) return
+    const question = presetQuestion(preset)
+    // Stay for those who answer no (not a member, visiting); anything else for those who answer the first way.
+    const answers = [question.options[section.kind === 'stay' ? 1 : 0]]
+    change({ ...settings, questions: [...settings.questions, question],
+      sections: settings.sections.map(item => item.id === section.id ? { ...item, showIf: { question: question.id, answers } } : item) })
+  }
+  const addPriceQuestion = (preset: Preset) => {
+    if (settings.questions.length >= LIMITS.questions) return
+    const question = presetQuestion(preset)
+    change({ ...settings, questions: [...settings.questions, question], priceBy: { question: question.id, prices: [] } })
+  }
 
   // --- questions
-  const updateQuestion = (id: string, patch: Partial<RegistrationQuestion>, key?: string) =>
-    change({ ...settings, questions: settings.questions.map(question => question.id === id ? { ...question, ...patch } : question) }, key)
+  const updateQuestion = (id: string, patch: Partial<RegistrationQuestion>, key?: string) => {
+    const before = settings.questions.find(question => question.id === id)
+    let next = { ...settings, questions: settings.questions.map(question => question.id === id ? { ...question, ...patch } : question) }
+    // Typing over an answer renames it: rules that use it keep pointing to it.
+    if (before && patch.options && patch.options.length === before.options.length) {
+      const renamed = new Map(before.options.map((option, index) => [option, patch.options![index]] as [string, string]).filter(([from, to]) => from !== to))
+      if (renamed.size) next = renameAnswers(next, id, renamed)
+    }
+    change(next, key)
+  }
   const moveQuestion = (id: string, offset: number) => {
     const list = [...settings.questions]
     const at = list.findIndex(question => question.id === id)
@@ -234,10 +327,16 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
         return { ok: true, status: 200, data: { form: publicForm(normalized), availability: { state: 'open', spotsLeft: normalized.capacity, opensAt: null } } }
       }
       if (!/\/registration$/.test(apiPath)) return { ok: false, status: 400, data: { error: t('This is a preview: nothing is sent.') } }
-      const body = (init.body || {}) as { name?: string; partySize?: number }
-      const partySize = Math.max(1, Number(body.partySize) || 1)
-      return { ok: true, status: 200, data: { reference: 'PREVIEW', status: 'confirmed', name: body.name || '', partySize,
-        payment: paymentDetails(normalized, partySize, 'PREVIEW'), manageUrl: '#preview', emailSent: true, confirmationMessage: normalized.confirmationMessage } }
+      // Checked and priced as the server would: required answers, sections the answers hide, the price for this sign-up.
+      try {
+        const submission = normalizeSubmission(normalized, init.body)
+        return { ok: true, status: 200, data: { reference: 'PREVIEW', status: 'confirmed', name: submission.name, partySize: submission.partySize,
+          payment: paymentDetails(settingsFor(normalized, submission.answers), submission.partySize, 'PREVIEW'), manageUrl: '#preview', emailSent: true,
+          confirmationMessage: normalized.confirmationMessage } }
+      } catch (error) {
+        if (error instanceof RegistrationError) return { ok: false, status: error.status, data: { error: error.message, field: error.field } }
+        throw error
+      }
     }
   }, [settings, problem, t])
 
@@ -247,7 +346,10 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
   }
 
   const peopleSection = settings.sections.find(section => section.kind === 'people')
-  const priceTag = settings.priceCents ? t('{price} per person', { price: money(settings.priceCents, settings.currency) }) : t('Free')
+  const priceTag = settings.priceCents ? t('{price} per person', { price: money(settings.priceCents, settings.currency) })
+    : hasPrice(settings) ? t('Price depends on an answer') : t('Free')
+  const selectedSection = selected?.startsWith('section:') ? settings.sections.find(section => `section:${section.id}` === selected) ?? null : null
+  const priceSource = settings.priceBy ? settings.questions.find(question => question.id === settings.priceBy?.question) : null
   const selectedQuestion = settings.questions.find(question => question.id === selected) ?? null
   const dateLine = startsAt ? formatEventShort({ startsAt, endsAt, allDay, timeZone }, t.language === 'ru' ? 'ru-RU' : 'en-US') : ''
   const templates = ([['people', t('Who’s coming'), t('How many people, and questions for each person, like name and age.')],
@@ -278,9 +380,17 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
               <span className="church-signup__num" aria-hidden="true">{index + 1}</span>
               <input className="signup-builder__inline" aria-label={t('Section title')} maxLength={LIMITS.sectionTitle}
                 value={section.title || sectionName(section.kind)} onChange={event => renameSection(section, event.target.value)} />
-              {section.kind === 'about' ? <span className="signup-builder__pill">{t('Always included')}</span>
-                : <button type="button" className="signup-builder__tool" onClick={() => removeSection(section)}>{t('Remove section')}</button>}
+              {section.kind === 'about' ? <span className="signup-builder__pill">{t('Always included')}</span> : <>
+                {section.kind !== 'people' && <button type="button" className={`signup-builder__tool${selected === `section:${section.id}` ? ' is-on' : ''}`}
+                  onClick={() => setSelected(`section:${section.id}`)}>{t('When to show')}</button>}
+                <button type="button" className="signup-builder__tool" onClick={() => removeSection(section)}>{t('Remove section')}</button>
+              </>}
             </h3>
+            {(() => {
+              const source = section.showIf ? settings.questions.find(question => question.id === section.showIf?.question) : null
+              return source && section.showIf ? <button type="button" className="signup-builder__section-rule" onClick={() => setSelected(`section:${section.id}`)}>
+                <span className="signup-builder__pill is-follow-up">{sectionRuleText(t, source, section.showIf)}</span></button> : null
+            })()}
             {section.kind === 'about' && <div className="signup-builder__fixed">
               <label>{visitor.name}<input disabled /></label>
               <div className="church-signup__pair">
@@ -296,7 +406,10 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
             </div>}
             {section.kind === 'payment' && <button type="button" className={`signup-builder__block signup-builder__pay${selected === 'payment' ? ' is-selected' : ''}`}
               onClick={() => setSelected('payment')}>
-              <span className="signup-builder__label">{settings.priceCents ? visitor.total(money(settings.priceCents, settings.currency), 1) : t('No price yet')}</span>
+              <span className="signup-builder__label">{settings.priceCents ? visitor.total(money(settings.priceCents, settings.currency), 1)
+                : hasPrice(settings) ? t('Price depends on an answer') : t('No price yet')}</span>
+              {priceSource && settings.priceBy && settings.priceBy.prices.length > 0 && <small>{settings.priceBy.prices.map(price =>
+                `${t('“{answer}”', { answer: price.answer })}: ${price.priceCents ? t('{price} per person', { price: money(price.priceCents, settings.currency) }) : t('Free')}`).join(' · ')}</small>}
               <small>{settings.paymentMethods.length ? t('After signing up, people see how to pay: {ways}.', { ways: settings.paymentMethods.map(method => method.label || t(PAYMENT_LABELS[method.kind])).join(', ') })
                 : settings.priceCents ? t('Add the ways people can pay.') : t('Add the price and the ways to pay.')}</small>
               <span className="signup-builder__tool">{t('Payment settings')}</span>
@@ -398,7 +511,11 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
       {editing && selectedQuestion && <QuestionPanel key={selectedQuestion.id} question={selectedQuestion} settings={settings} t={t}
         sectionName={sectionName} update={(patch, key) => updateQuestion(selectedQuestion.id, patch, key)}
         duplicate={() => duplicateQuestion(selectedQuestion)} remove={() => removeQuestion(selectedQuestion.id)} close={() => setSelected(null)} />}
-      {editing && selected === 'payment' && has('payment') && <PaymentPanel settings={settings} update={update} t={t} close={() => setSelected(null)} />}
+      {editing && selected === 'payment' && has('payment') && <PaymentPanel settings={settings} update={update} t={t} close={() => setSelected(null)}
+        presets={presets} addPriceQuestion={addPriceQuestion} />}
+      {editing && selectedSection && <SectionPanel key={selectedSection.id} section={selectedSection} settings={settings} t={t} sectionName={sectionName}
+        rename={text => renameSection(selectedSection, text)} setRule={rule => setSectionRule(selectedSection, rule)}
+        presets={presets} addRuleQuestion={preset => addRuleQuestion(selectedSection, preset)} remove={() => removeSection(selectedSection)} close={() => setSelected(null)} />}
     </div>
   </div>, document.body)
 }
@@ -462,7 +579,80 @@ function QuestionPanel({ question, settings, t, sectionName, update, duplicate, 
   </Panel>
 }
 
-function PaymentPanel({ settings, update, t, close }: { settings: RegistrationSettings; update: (patch: Partial<RegistrationSettings>, key?: string) => void; t: Text; close: () => void }) {
+/** A section's title and "When to show": always, or only for some answers of an earlier question. */
+function SectionPanel({ section, settings, t, sectionName, rename, setRule, presets, addRuleQuestion, remove, close }: {
+  section: RegistrationSection; settings: RegistrationSettings; t: Text; sectionName: (kind: SectionKind) => string
+  rename: (text: string) => void; setRule: (rule: SectionRule | null) => void; presets: Preset[]; addRuleQuestion: (preset: Preset) => void; remove: () => void; close: () => void
+}) {
+  const sources = sectionRuleSources(settings, section)
+  const rule = section.showIf ?? null
+  const source = rule ? sources.find(question => question.id === rule.question) ?? null : null
+  const toggle = (answer: string, on: boolean) => {
+    if (!rule || !source) return
+    const answers = source.options.filter(option => option === answer ? on : rule.answers.includes(option))
+    if (answers.length) setRule({ ...rule, answers })
+  }
+  return <Panel title={t('Section')} close={close} t={t}>
+    <label>{t('Section title')}<input value={section.title || sectionName(section.kind)} maxLength={LIMITS.sectionTitle} onChange={event => rename(event.target.value)} /></label>
+    <div className="signup-builder__rules" role="radiogroup" aria-label={t('When to show this section')}>
+      <span>{t('When to show this section')}</span>
+      <button type="button" role="radio" aria-checked={!rule} onClick={() => setRule(null)}>{t('Always')}</button>
+      {sources.map(item => <button key={item.id} type="button" role="radio" aria-checked={rule?.question === item.id}
+        onClick={() => { if (rule?.question !== item.id) setRule({ question: item.id, answers: item.type === 'checkbox' ? [] : item.options.filter(Boolean).slice(0, 1) }) }}>
+        {item.type === 'checkbox' ? t('Only if “{question}” is checked', { question: item.label || '…' }) : t('Depending on “{question}”', { question: item.label || '…' })}</button>)}
+    </div>
+    {rule && source && source.type !== 'checkbox' && <fieldset className="signup-builder__answers">
+      <legend>{t('Show it to people who answer:')}</legend>
+      {source.options.filter(Boolean).map(option => <label key={option} className="signup-builder__check">
+        <input type="checkbox" checked={rule.answers.includes(option)} disabled={rule.answers.length === 1 && rule.answers.includes(option)}
+          onChange={event => toggle(option, event.target.checked)} />{option}</label>)}
+    </fieldset>}
+    {rule && <small>{section.kind === 'payment' ? t('People who don’t see this section pay nothing.') : t('People who don’t see this section aren’t asked its questions.')}</small>}
+    {sources.length === 0 && <small>{t('A section can depend on a choice or checkbox question in an earlier section, for example in About you.')}</small>}
+    <PresetButtons presets={presets} add={addRuleQuestion} t={t} alone={sources.length === 0} />
+    <div className="signup-builder__panel-actions">
+      <button type="button" className="signup-builder__tool is-danger" onClick={remove}>{t('Remove section')}</button>
+    </div>
+  </Panel>
+}
+
+/** Prices by answer: a price per person for some answers of a one-choice question; the rest pay the main price. */
+function PriceByAnswer({ settings, update, t, presets, addPriceQuestion }: {
+  settings: RegistrationSettings; update: (patch: Partial<RegistrationSettings>, key?: string) => void; t: Text; presets: Preset[]; addPriceQuestion: (preset: Preset) => void
+}) {
+  const sources = priceRuleSources(settings)
+  const rule = settings.priceBy
+  const source = rule ? sources.find(question => question.id === rule.question) ?? null : null
+  const setPrice = (answer: string, value: string) => {
+    if (!rule) return
+    const others = rule.prices.filter(price => price.answer !== answer)
+    const prices = value === '' ? others : [...others, { answer, priceCents: Math.max(0, Math.round(Number(value) * 100) || 0) }]
+    update({ priceBy: { ...rule, prices } }, `price-by:${answer}`)
+  }
+  return <div className="signup-builder__price-by">
+    <label className="signup-builder__check"><input type="checkbox" checked={Boolean(rule)} disabled={!rule && sources.length === 0}
+      onChange={event => update({ priceBy: event.target.checked ? { question: sources[0].id, prices: [] } : null })} />{t('Different prices depending on an answer')}</label>
+    {!rule && sources.length === 0 && <small>{t('Prices can depend on a one-choice question asked before Payment, for example in About you.')}</small>}
+    {!rule && <PresetButtons presets={presets} add={addPriceQuestion} t={t} alone={sources.length === 0} />}
+    {rule && source && <>
+      <label>{t('Question')}<select value={source.id} onChange={event => update({ priceBy: { question: event.target.value, prices: [] } })}>
+        {sources.map(item => <option key={item.id} value={item.id}>{item.label || '…'}</option>)}</select></label>
+      <table className="heritage-registration-settings__steps"><tbody>
+        {source.options.filter(Boolean).map(option => {
+          const price = rule.prices.find(item => item.answer === option)
+          return <tr key={option}><td className="signup-builder__answer">{option}</td>
+            <td><input type="number" min={0} step="0.01" aria-label={t('Price per person for “{answer}”', { answer: option })}
+              placeholder={settings.priceCents ? String(settings.priceCents / 100) : t('Free')} value={price ? price.priceCents / 100 : ''}
+              onChange={event => setPrice(option, event.target.value)} /></td></tr>
+        })}
+      </tbody></table>
+      <small>{t('Blank uses the main price. Family pricing applies to every price.')}</small>
+    </>}
+  </div>
+}
+
+function PaymentPanel({ settings, update, t, close, presets, addPriceQuestion }: { settings: RegistrationSettings; update: (patch: Partial<RegistrationSettings>, key?: string) => void; t: Text; close: () => void
+  presets: Preset[]; addPriceQuestion: (preset: Preset) => void }) {
   // Whether "Pay online with Stripe" is live yet (null until known, or when this person cannot ask).
   const [stripe, setStripe] = useState<boolean | null>(null)
   const wantsStripe = settings.paymentMethods.some(method => method.kind === 'stripe')
@@ -478,7 +668,8 @@ function PaymentPanel({ settings, update, t, close }: { settings: RegistrationSe
   return <Panel title={t('Payment')} close={close} t={t}>
     <label>{t('Price per person')}<input type="number" min={0} step="0.01" value={settings.priceCents ? settings.priceCents / 100 : ''} placeholder={t('Free')}
       onChange={event => update({ priceCents: event.target.value ? Math.round(Number(event.target.value) * 100) : null }, 'price')} /></label>
-    {Boolean(settings.priceCents) && <FamilyPricing settings={settings} update={update} />}
+    <PriceByAnswer settings={settings} update={update} t={t} presets={presets} addPriceQuestion={addPriceQuestion} />
+    {hasPrice(settings) && <FamilyPricing settings={settings} update={update} />}
     <h4>{t('Ways to pay')}</h4>
     <small>{t('People see how to pay you and a reference to put in the payment note; you mark each sign-up as paid. “Pay online with Stripe” marks it paid by itself, once Stripe is connected.')}</small>
     {settings.paymentMethods.map((method, index) => <div key={index} className="signup-builder__method">
