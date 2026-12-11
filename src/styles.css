@@ -233,8 +233,11 @@ div.order__open { padding-right: 1rem; }
 body:has(.church-event--themed) { background: transparent; }
 /* Organizers: add and change events, and see who signed up. Plain fields, sections split by a thin line. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.calendar__add { display: flex; justify-content: flex-end; }
+/* The calendar's own styles make its links inherit the text colour; New event keeps its button colours. */
+.church-calendar__actions .button--primary { color: var(--accent-text); font-weight: 600; }
+.church-calendar__actions .button { min-height: 2.75rem; padding: .4rem 1rem; }
 .event-manage { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+.event-manage .church-event__directions { margin-top: 0; }
 .editor { max-width: 640px; }
 .editor h1 { margin-bottom: 0; }
 .editor .field > span { font-weight: 600; font-size: .95rem; }

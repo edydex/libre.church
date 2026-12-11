@@ -11,7 +11,7 @@ function startTime(event, timeZone, locale) {
   try { return new Date(event.startsAt).toLocaleTimeString(locale || 'en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M$/i, (_, half) => half.toLowerCase()) } catch { return '' }
 }
 
-export default function CalendarGrid({ month, onMonthChange, events = [], timeZone = 'UTC', onDateSelect, onEventSelect, eventHref, selectedDate, busy = false, defaultRecurring = true, create = false, onFilterChange, showEmpty = true, locale, labels, showTimes = false }) {
+export default function CalendarGrid({ month, onMonthChange, events = [], timeZone = 'UTC', onDateSelect, onEventSelect, eventHref, selectedDate, busy = false, defaultRecurring = true, create = false, onFilterChange, showEmpty = true, locale, labels, showTimes = false, actions = null }) {
   const text = { ...ENGLISH, ...labels }
   // 2026-11-01 is a Sunday; the weekday names follow the chosen language.
   const weekdays = locale ? Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2026, 10, 1 + day, 12)).toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' })) : ENGLISH_DAYS
@@ -31,6 +31,8 @@ export default function CalendarGrid({ month, onMonthChange, events = [], timeZo
       <h3 aria-live="polite"><span className="church-calendar__month-name">{heading}</span>{sizes.map((name, index) => <span key={index} className="church-calendar__month-size" aria-hidden="true">{name}</span>)}</h3>
       <button type="button" aria-label={text.nextMonth} onClick={() => onMonthChange(shiftMonth(month, 1))}>›</button>
       <button type="button" className="church-calendar__today" onClick={() => onMonthChange(localDate(Date.now(), timeZone).slice(0, 7))}>{text.today}</button>
+      {/* The page's own buttons (for example New event), at the end of the row on wider screens. */}
+      {actions && <div className="church-calendar__actions church-calendar__actions--toolbar">{actions}</div>}
     </div>
     <div className="church-calendar__filters">
       <label className="church-calendar__filter" data-kind="events"><input type="checkbox" checked={showEvents} onChange={event => { setShowEvents(event.target.checked); onFilterChange?.({ events: event.target.checked, recurring: showRecurring }) }} /><span className="church-calendar__chip">{text.events}</span></label>
