@@ -10,7 +10,7 @@ async function defaultLoad(path) {
   if (!response.ok) throw new Error(result.error || 'Could not load the calendar.')
   return result
 }
-export default function CalendarBrowser({ load = defaultLoad, eventHref = eventPagePath, showTimes = false }) {
+export default function CalendarBrowser({ load = defaultLoad, eventHref = eventPagePath, showTimes = false, actions = null }) {
   const [month, setMonth] = useState(() => localDate(Date.now()).slice(0, 7))
   const [result, setResult] = useState({ events: [], timeZone: 'UTC' })
   const [busy, setBusy] = useState(true)
@@ -37,8 +37,9 @@ export default function CalendarBrowser({ load = defaultLoad, eventHref = eventP
   }, [month, load, attempt])
   const events = selected ? result.events.filter(event => (listedAsRecurring(event) ? filters.recurring : filters.events)).filter(event => event.instanceId === selected || eventIncludesDate(event, selected, result.timeZone)) : []
   return <div className="church-calendar-browser">
-    <div className="church-calendar__toolbar"><h2>Calendar</h2></div>
-    <CalendarGrid month={month} onMonthChange={setMonth} events={result.events} timeZone={result.timeZone} busy={busy} showEmpty={!error} onFilterChange={setFilters} selectedDate={selected} onDateSelect={setSelected} eventHref={eventHref} showTimes={showTimes} />
+    {/* On a phone the month row is full, so the page's buttons sit beside the title instead. */}
+    <div className="church-calendar__toolbar"><h2>Calendar</h2>{actions && <div className="church-calendar__actions church-calendar__actions--title">{actions}</div>}</div>
+    <CalendarGrid month={month} onMonthChange={setMonth} events={result.events} timeZone={result.timeZone} busy={busy} showEmpty={!error} onFilterChange={setFilters} selectedDate={selected} onDateSelect={setSelected} eventHref={eventHref} showTimes={showTimes} actions={actions} />
     {error && <p role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></p>}
     {!busy && !error && !result.authenticated && <p className="church-calendar__empty">Public events are shown. Church members can sign in through Heritage to see member events.</p>}
     {selected && <div className="church-calendar__details" aria-live="polite">

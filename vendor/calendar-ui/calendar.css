@@ -8,7 +8,10 @@
 .church-calendar__toolbar h3 { display: inline-grid; justify-items: center; margin: 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .church-calendar__toolbar h3 > span { grid-area: 1 / 1; }
 .church-calendar__month-size { visibility: hidden; }
-.church-calendar__today { margin-left: auto; }
+/* Today sits right after › ; the page's own buttons (New event) go to the end of the row. */
+.church-calendar__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
+.church-calendar__actions--title { display: none; }
+@media (max-width: 560px) { .church-calendar__actions--toolbar { display: none; } .church-calendar__actions--title { display: flex; } }
 .church-calendar__toolbar button { min-width: 2.75rem; min-height: 2.75rem; border: 1px solid var(--cal-line); border-radius: .5rem; background: transparent; padding: .4rem .6rem; }
 /* Baseline alignment keeps the small timezone on the same text line as the filter words. */
 .church-calendar__filters { display: flex; align-items: baseline; flex-wrap: wrap; gap: .75rem 1.25rem; padding: .25rem 0 1rem; }
