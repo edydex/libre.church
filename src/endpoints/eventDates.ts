@@ -1,3 +1,4 @@
+import { normalizeOrganizers } from '@/lib/eventOrganizers'
 import { commitTransaction, headersWithCors, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { canonicalTimeZone, eventOccurrences, validDate } from '../../packages/calendar-core/index.js'
 import { relationId } from '@/lib/peopleProfiles'
@@ -51,6 +52,8 @@ export async function separateDateResponse(req: PayloadRequest) {
       description: [series.description, occurrence.note].filter(Boolean).join('\n\n') || null,
       visibility: series.visibility || 'inherit', url: series.url ?? null, rsvpEnabled: series.rsvpEnabled ?? true,
       defaultReminderMinutes: series.defaultReminderMinutes ?? null, recurrence: 'none', servingTeams,
+      // The series' organizers run its separated date too.
+      organizers: normalizeOrganizers(series.organizers),
     } as any }) as Record<string, any>
     for (const plan of plans) await req.payload.delete({ collection: 'serving-date-teams', id: plan.id!, overrideAccess: true, req, context: { moveServingToEvent: created.id } })
 

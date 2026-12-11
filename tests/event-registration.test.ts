@@ -129,7 +129,8 @@ test('the migration is registered and the collection is not writable through its
   assert.match(migration, /"payload_locked_documents_rels" ADD COLUMN "event_registrations_id"/)
   const collection = readFileSync(new URL('../src/collections/EventRegistrations.ts', import.meta.url), 'utf8')
   assert.match(collection, /create: \(\) => false/)
-  assert.match(collection, /read: canManage\('events'\)/)
+  // "All sign-ups", or the event's own organizers (tests/event-organizers-postgres.test.ts).
+  assert.match(collection, /read: canSeeSignups/)
 })
 
 test('family pricing: each next person pays a set percent, the last step covers everyone after', async () => {

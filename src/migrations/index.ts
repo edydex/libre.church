@@ -19,6 +19,7 @@ import * as stripePayments from './20261211_120000_stripe_payments';
 import * as registrationPeople from './20261212_120000_registration_people';
 import * as eventCoverImage from './20261213_120000_event_cover_image';
 import * as eventCoverPreset from './20261214_120000_event_cover_preset';
+import * as eventOrganizers from './20261215_120000_event_organizers';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -195,4 +196,5 @@ export const migrations = [
   { name: '20261212_120000_registration_people', up: registrationPeople.up, down: registrationPeople.down },
   { name: '20261213_120000_event_cover_image', up: eventCoverImage.up, down: eventCoverImage.down },
   { name: '20261214_120000_event_cover_preset', up: eventCoverPreset.up, down: eventCoverPreset.down },
+  { name: '20261215_120000_event_organizers', up: eventOrganizers.up, down: eventOrganizers.down },
 ];

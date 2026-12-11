@@ -1,11 +1,11 @@
 import type { CollectionConfig } from 'payload'
-import { canManage, updateRelationAsSystemAdmin } from '@/access'
+import { canSeeSignups, updateRelationAsSystemAdmin } from '@/access'
 import { REGISTRATION_STATUSES } from '@/lib/eventRegistration'
 
 // Sign-ups from public event pages. Visitors never use this collection's API:
 // they submit through /api/community/calendar/events/:id/registration, which
-// validates against the event's form and enforces capacity. Church managers
-// can read, mark paid, change status or delete.
+// validates against the event's form and enforces capacity. People who see an
+// event's sign-ups can read, mark paid, change status or delete them.
 export const EventRegistrations: CollectionConfig = {
   slug: 'event-registrations',
   labels: { singular: { en: 'Event sign-up', ru: 'Регистрация' }, plural: { en: 'Event sign-ups', ru: 'Регистрации' } },
@@ -18,10 +18,11 @@ export const EventRegistrations: CollectionConfig = {
     hideAPIURL: true,
   },
   access: {
-    read: canManage('events'),
+    // "All sign-ups", or the event's own organizers (either role).
+    read: canSeeSignups,
     create: () => false,
-    update: canManage('events'),
-    delete: canManage('events'),
+    update: canSeeSignups,
+    delete: canSeeSignups,
   },
   defaultSort: ['-createdAt'],
   fields: [

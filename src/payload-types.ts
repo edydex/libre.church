@@ -771,6 +771,13 @@ export interface Event {
     | number
     | boolean
     | null;
+  organizers?:
+    | {
+        person: number | Person;
+        role: 'organizer' | 'signups';
+        id?: string | null;
+      }[]
+    | null;
   defaultReminderMinutes?: number | null;
   /**
    * An external website for registration or more information. Use a complete https:// address, or leave blank. The church event details page is created automatically.
@@ -3050,6 +3057,13 @@ export interface EventsSelect<T extends boolean = true> {
   zeffyUrl?: T;
   zeffyCampaignId?: T;
   zeffyCashRateIds?: T;
+  organizers?:
+    | T
+    | {
+        person?: T;
+        role?: T;
+        id?: T;
+      };
   defaultReminderMinutes?: T;
   url?: T;
   rsvpEnabled?: T;

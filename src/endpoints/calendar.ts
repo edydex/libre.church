@@ -1,3 +1,4 @@
+import { eventAbilities } from '@/lib/eventOrganizers'
 import { eventFileLinks } from '@/endpoints/eventFiles'
 import { headersWithCors, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { sql } from 'drizzle-orm'
@@ -103,7 +104,7 @@ export const calendarEndpoints: Endpoint[] = [
         events.push(...eventOccurrences(visibleEvent(doc, access, id), from, to, { includeCancelled }))
       }
       events.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.title.localeCompare(b.title) || Number(a.id) - Number(b.id))
-      return json(req, { events, timeZone: canonicalTimeZone(church.timeZone) || 'UTC', authenticated: access.authenticated, canManage: access.can('events') })
+      return json(req, { events, timeZone: canonicalTimeZone(church.timeZone) || 'UTC', authenticated: access.authenticated, canManage: access.can('events'), canAdd: access.can('events') })
     } catch (error: any) {
       if (error?.tooLarge) return json(req, { error: 'The calendar is too large to load. Please contact your church administrator.' }, 422)
       req.payload.logger.error({ err: error }, 'Calendar failed'); return json(req, { error: 'Could not load the church calendar.' }, 500)
@@ -141,7 +142,10 @@ export const calendarEndpoints: Endpoint[] = [
       }
       // Files the viewer may download on this date, each with its own expiring link.
       const files = await eventFileLinks(req, doc.id, access, doc.recurrence && doc.recurrence !== 'none' ? occurrenceDate : null)
-      return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.can('events') })
+      const can = access.authenticated ? await eventAbilities(req.payload, access, doc.id, req) : null
+      return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.can('events'),
+        // What the app offers on this event: Edit and Sign-ups.
+        can: can ? { edit: can.edit, signups: can.signups } : null })
     } catch (error) { req.payload.logger.error({ err: error }, 'Event details failed'); return json(req, { error: 'Could not load this event. Please try again.' }, 500) }
   } })),
   // Calendar subscriptions: public events for everyone, every event behind the members' private link.

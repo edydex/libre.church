@@ -4,7 +4,9 @@ import { prepareCalendarEvent } from '@/lib/calendar'
 import { TURN_EVERY_LIMIT } from '@/lib/serving'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { normalizeRegistrationSettings, validateRegistrationField } from '@/lib/eventRegistration'
-import { canCreate, canManage, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
+import { canChooseOrganizers, canCreate, canEditEvents, canManage, membershipRows, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
+import { grants } from '@/lib/churchPermissions'
+import { normalizeOrganizers } from '@/lib/eventOrganizers'
 import { canonicalTimeZone, validTimeOfDay, zeffyForm } from '../../packages/calendar-core/index.js'
 
 /** New events start from the church's calendar defaults. */
@@ -38,7 +40,8 @@ export const Events: CollectionConfig = {
   access: {
     read: readChurchEvents,
     create: canCreate('events'),
-    update: canManage('events'),
+    // An event's own organizers change it too; only "Events" deletes (its sign-ups go with it).
+    update: canEditEvents,
     delete: canManage('events'),
   },
   hooks: {
@@ -49,7 +52,17 @@ export const Events: CollectionConfig = {
       await req.payload.delete({ collection: 'event-files', where: { event: { equals: id } }, overrideAccess: true, req })
     }],
     beforeValidate: [prepareCalendarEvent],
-    beforeChange: [({ data, originalDoc }) => {
+    beforeChange: [async ({ data, operation, req }) => {
+      // Whoever adds an event organizes it, so they see its sign-ups without "All sign-ups".
+      if (operation !== 'create' || !data || !req.user?.id || req.user.systemRole === 'system-admin') return data
+      const community = typeof data.community === 'object' && data.community ? data.community.id : data.community
+      const row = (await membershipRows(req)).find(item => String(item.community) === String(community))
+      if (!row || grants(row, 'signups')) return data
+      const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
+        where: { and: [{ community: { equals: community } }, { user: { equals: req.user.id } }] } })).docs[0]
+      if (person) data.organizers = normalizeOrganizers([...(Array.isArray(data.organizers) ? data.organizers : []), { person: person.id, role: 'organizer' }])
+      return data
+    }, ({ data, originalDoc }) => {
       // An event takes sign-ups one way: with the church's own form on, a Zeffy link is left behind.
       const registration = data && 'registration' in data ? data.registration : originalDoc?.registration
       if (data && (registration as { enabled?: boolean } | null)?.enabled === true && (data.zeffyUrl || (!('zeffyUrl' in data) && originalDoc?.zeffyUrl))) data.zeffyUrl = null
@@ -301,6 +314,42 @@ export const Events: CollectionConfig = {
           {
             name: 'zeffyCashRateIds', type: 'json', admin: { hidden: true },
             validate: (value: unknown) => value == null || (Array.isArray(value) && value.length <= 100 && value.every(item => typeof item === 'string' && item.length <= 100)) || 'Invalid cash ticket types.',
+          },
+          ],
+        },
+        {
+          label: { en: 'Organizers', ru: 'Организаторы' },
+          description: {
+            en: 'People who run this event. Organizers change it and see its sign-ups; “Sign-ups only” see and manage the sign-ups. Administrators and people with “All sign-ups” see every event’s sign-ups.',
+            ru: 'Кто проводит это событие. Организаторы меняют его и видят регистрации; «Только регистрации» — видят и ведут регистрации. Администраторы и те, у кого есть «Все регистрации», видят регистрации всех событий.',
+          },
+          fields: [
+          {
+            name: 'organizers',
+            label: { en: 'Organizers', ru: 'Организаторы' },
+            labels: { singular: { en: 'Organizer', ru: 'Организатор' }, plural: { en: 'Organizers', ru: 'Организаторы' } },
+            type: 'array',
+            maxRows: 30,
+            access: { update: canChooseOrganizers },
+            admin: { initCollapsed: false },
+            fields: [{
+              type: 'row',
+              fields: [
+                {
+                  name: 'person', label: { en: 'Person', ru: 'Человек' }, type: 'relationship', relationTo: 'people', required: true,
+                  filterOptions: ({ data }) => data?.community ? { community: { equals: typeof data.community === 'object' ? data.community.id : data.community } } : true,
+                  admin: { width: '60%' },
+                },
+                {
+                  name: 'role', label: { en: 'Can', ru: 'Может' }, type: 'select', required: true, defaultValue: 'organizer',
+                  options: [
+                    { label: { en: 'Change the event and see sign-ups', ru: 'Менять событие и видеть регистрации' }, value: 'organizer' },
+                    { label: { en: 'Sign-ups only', ru: 'Только регистрации' }, value: 'signups' },
+                  ],
+                  admin: { width: '40%' },
+                },
+              ],
+            }],
           },
           ],
         },

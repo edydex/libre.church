@@ -1,5 +1,6 @@
 import type { Access, FieldAccess, Where } from 'payload'
 import { grants, isAdministratorRole, type Permission } from '@/lib/churchPermissions'
+import { organizedEvents } from '@/lib/eventOrganizers'
 
 export const isSystemAdmin: Access = ({ req }) => req.user?.systemRole === 'system-admin'
 export const isAuthenticated: Access = ({ req }) => Boolean(req.user)
@@ -58,6 +59,42 @@ export const canCreate = (...permissions: Permission[]): Access => async ({ req,
   const communityId = relationId(data?.community)
   if (!communityId) return communityIds.length > 0
   return communityIds.map(String).includes(communityId)
+}
+
+const either = (clauses: Where[]): Where | false => clauses.length === 0 ? false : clauses.length === 1 ? clauses[0] : { or: clauses }
+
+/** Change an event: "Events" reaches every event of the church; an event's own organizers reach that event. */
+export const canEditEvents: Access = async ({ req }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  if (!req.user) return false
+  const communityIds = await permittedCommunityIds(req, ['events'])
+  const organized = [...(await organizedEvents(req.payload, req.user.id, req))].filter(([, role]) => role === 'organizer').map(([id]) => id)
+  return either([...(communityIds.length ? [{ community: { in: communityIds } }] : []), ...(organized.length ? [{ id: { in: organized } }] : [])])
+}
+
+/** Sign-ups: "All sign-ups" reaches every event's; each event's organizers (either role) reach its own. */
+export const canSeeSignups: Access = async ({ req }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  if (!req.user) return false
+  const communityIds = await permittedCommunityIds(req, ['signups'])
+  const organized = [...(await organizedEvents(req.payload, req.user.id, req)).keys()]
+  return either([...(communityIds.length ? [{ community: { in: communityIds } }] : []), ...(organized.length ? [{ event: { in: organized } }] : [])])
+}
+
+/**
+ * Who may choose an event's organizers: administrators, "All sign-ups", and the event's own
+ * organizers (not "sign-ups only"). Anyone who may add an event names its first organizers.
+ */
+export const canChooseOrganizers: FieldAccess = async ({ req, doc, data }) => {
+  if (req.user?.systemRole === 'system-admin') return true
+  if (!req.user) return false
+  // A new event: whoever may add it (the collection's create access) names its organizers.
+  const id = Number((doc as { id?: unknown } | undefined)?.id)
+  if (!Number.isSafeInteger(id) || id < 1) return true
+  const community = relationId((doc as { community?: unknown } | undefined)?.community ?? (data as { community?: unknown } | undefined)?.community)
+  const row = (await membershipRows(req)).find(item => String(item.community) === String(community))
+  if (row && (isAdministratorRole(row.role) || grants(row, 'signups'))) return true
+  return (await organizedEvents(req.payload, req.user.id, req)).get(id) === 'organizer'
 }
 
 /** Service documents: whole service plans need "Service slides"; sermon slides need "Sermons". */

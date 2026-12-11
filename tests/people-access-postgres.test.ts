@@ -83,7 +83,7 @@ test('People access: church owners and administrators change roles and invite fr
 
       // An administrator changes others, including other administrators, but never themselves or the owner.
       const promoted = await setRole(adminHeaders, memberPerson.id, 'leader')
-      assert.deepEqual([promoted.status, promoted.body.access], [200, { state: 'account', role: 'leader', serverAdmin: false, self: false, permissions: ['schedule', 'invite', 'events', 'songs', 'media', 'services', 'sermons', 'own-sermons', 'translation'] }])
+      assert.deepEqual([promoted.status, promoted.body.access], [200, { state: 'account', role: 'leader', serverAdmin: false, self: false, permissions: ['schedule', 'invite', 'events', 'signups', 'songs', 'media', 'services', 'sermons', 'own-sermons', 'translation'] }])
       assert.equal(await roleOf(member.id), 'leader')
       assert.equal((await setRole(adminHeaders, leaderPerson.id, 'admin')).status, 200)
       assert.equal(await roleOf(leader.id), 'admin')

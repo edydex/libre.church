@@ -4,14 +4,15 @@
 // changes for them until an administrator untick something. Basic members have no checkboxes
 // (team leaders still schedule and invite for their own teams).
 
-export const PERMISSIONS = ['schedule', 'invite', 'events', 'songs', 'media', 'services', 'sermons', 'own-sermons', 'translation'] as const
+export const PERMISSIONS = ['schedule', 'invite', 'events', 'signups', 'songs', 'media', 'services', 'sermons', 'own-sermons', 'translation'] as const
 export type Permission = typeof PERMISSIONS[number]
 
 /** The checkboxes, in the order the People screen shows them. */
 export const PERMISSION_LABELS: Record<Permission, { label: string; means: string }> = {
   schedule: { label: 'Schedule people', means: 'Schedule every team, and change teams, positions and who is on them.' },
   invite: { label: 'Invite people', means: 'Invite people to the church app (as Basic members).' },
-  events: { label: 'Events', means: 'Add and change events, their files and registrations.' },
+  events: { label: 'Events', means: 'Add events and change any event. They see sign-ups only for events they organize.' },
+  signups: { label: 'All sign-ups', means: 'See and manage who signed up for every event.' },
   songs: { label: 'Songs', means: 'Add and change songs, and share them.' },
   media: { label: 'Media', means: 'Add and change pictures and videos in the media library.' },
   services: { label: 'Service slides', means: 'Plan whole services and pair SyncShow.' },
@@ -21,7 +22,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; means: strin
 }
 
 /** Checkboxes that work in the church workspace (the admin panel); the others are used in the church app. */
-export const WORKSPACE_PERMISSIONS: Permission[] = ['events', 'songs', 'media', 'services', 'sermons', 'own-sermons', 'translation']
+export const WORKSPACE_PERMISSIONS: Permission[] = ['events', 'signups', 'songs', 'media', 'services', 'sermons', 'own-sermons', 'translation']
 
 export const isPermission = (value: unknown): value is Permission => (PERMISSIONS as readonly unknown[]).includes(value)
 

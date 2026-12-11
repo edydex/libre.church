@@ -3,6 +3,8 @@ import type { AdminViewServerProps } from 'payload'
 import { redirect } from 'next/navigation'
 import { sql } from '@payloadcms/db-postgres'
 import { workspacePageDoor } from '@/lib/workspacePageDoor'
+import { workspaceAccess } from '@/lib/workspaceAccess'
+import { organizedEvents } from '@/lib/eventOrganizers'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { storedRegistrationSettings } from '@/lib/eventRegistration'
 import { transactionDatabase } from '@/lib/syncDatabase'
@@ -24,7 +26,11 @@ export default async function Signups(props: AdminViewServerProps) {
     for (const row of (result.rows ?? []) as Array<{ event: number; count: number }>) counts.set(Number(row.event), Number(row.count))
     const found = await req.payload.find({ collection: 'events', req, overrideAccess: true, depth: 0, limit: 500, sort: '-startsAt',
       where: { community: { equals: community } }, select: { title: true, startsAt: true, registration: true, zeffyUrl: true, cancelled: true, recurrence: true } as never })
+    // Every event's sign-ups with "All sign-ups"; otherwise the events this person organizes.
+    const all = (await workspaceAccess(req)).permissions.has('signups')
+    const organized = all ? null : await organizedEvents(req.payload, req.user.id, req)
     for (const doc of found.docs as any[]) {
+      if (organized && !organized.has(Number(doc.id))) continue
       const settings = storedRegistrationSettings(doc.registration)
       const mode = settings?.enabled ? 'form' : doc.zeffyUrl ? 'zeffy' : 'off'
       const count = counts.get(Number(doc.id)) ?? 0

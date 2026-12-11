@@ -16,6 +16,8 @@ export default function EventRegistrationsPanel() {
   const zeffyUrl = useFormFields(([fields]) => fields.zeffyUrl?.value) as string | null
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState('')
+  // Without "All sign-ups", only the event's own organizers see who signed up.
+  const [hidden, setHidden] = useState(false)
   // The server reads the saved form link, so a changed, unsaved link has to be saved first.
   const modified = (zeffyUrl || null) !== ((savedDocumentData?.zeffyUrl as string | null | undefined) || null)
   const [importing, setImporting] = useState(false)
@@ -25,6 +27,10 @@ export default function EventRegistrationsPanel() {
     if (!id) return
     setError('')
     try {
+      const allowed = await fetch(`/api/community/manage/events/${encodeURIComponent(String(id))}`, { credentials: 'same-origin', cache: 'no-store' })
+      const can = allowed.ok ? (await allowed.json()).can : null
+      if (!can?.signups) { setHidden(true); setRows(null); return }
+      setHidden(false)
       const response = await fetch(`/api/event-registrations?where[event][equals]=${encodeURIComponent(String(id))}&limit=1000&sort=createdAt&depth=0`, { credentials: 'same-origin', cache: 'no-store' })
       const result = await response.json()
       if (!response.ok) throw new Error(result.errors?.[0]?.message || 'Could not load sign-ups.')
@@ -49,6 +55,10 @@ export default function EventRegistrationsPanel() {
 
   // Zeffy orders land here too, so the summary shows for an event with a Zeffy form even without our own form.
   if (!id || (!settings?.enabled && !zeffyUrl && !rows?.length)) return null
+  if (hidden) return <div className="field-type heritage-registrations-panel">
+    <h3>{t('Sign-ups')}</h3>
+    <p>{t('Only this event’s organizers, administrators and people with “All sign-ups” see who signed up. Organizers are chosen on the Organizers tab.')}</p>
+  </div>
   const currency = settings?.currency || 'USD'
   const active = rows?.filter(row => row.status !== 'cancelled') ?? []
   const confirmedPeople = active.filter(row => row.status === 'confirmed').reduce((sum, row) => sum + Number(row.partySize), 0)

@@ -9,6 +9,7 @@ import { bibleImportEndpoints } from './endpoints/bibleImports'
 import { sermonPresentationEndpoints } from './endpoints/sermonPresentations'
 import { calendarEndpoints } from './endpoints/calendar'
 import { eventRegistrationEndpoints } from './endpoints/eventRegistration'
+import { eventManageEndpoints } from './endpoints/eventManage'
 import { postgresAdapter, type PostgresAdapterArgs } from '@payloadcms/db-postgres'
 import { nodemailerAdapter } from '@payloadcms/email-nodemailer'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
@@ -301,6 +302,7 @@ export default buildConfig({
     ...bibleImportEndpoints,
     ...calendarEndpoints,
     ...eventRegistrationEndpoints,
+    ...eventManageEndpoints,
     ...servingEndpoints,
     ...meEndpoints,
     ...churchInviteEndpoints,

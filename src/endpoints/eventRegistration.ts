@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import { headersWithCors, type Endpoint, type PayloadRequest } from 'payload'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { communityRequestAccess } from '@/lib/communityMemberRequest'
+import { eventAbilities } from '@/lib/eventOrganizers'
 import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { publicUrl } from '@/lib/publicConfig'
 import { transactionDatabase, withSyncTransaction } from '@/lib/syncDatabase'
@@ -128,8 +129,10 @@ async function managedEvent(req: PayloadRequest, eventId: string) {
   const communityId = await getConfiguredCommunityId(req.payload)
   if (!communityId) throw new Error('Church settings are unavailable.')
   const access = await communityRequestAccess(req.payload, req.headers, communityId)
-  if (!access.can('events')) return json(req, { error: 'Sign in as someone who manages events to change sign-ups.' }, access.authenticated ? 403 : 401)
+  if (!access.authenticated) return json(req, { error: 'Sign in as someone who manages this event’s sign-ups.' }, 401)
   if (!/^\d+$/.test(eventId)) return json(req, { error: 'Choose a valid event.' }, 404)
+  // "All sign-ups", or one of this event's organizers.
+  if (!(await eventAbilities(req.payload, access, eventId, req)).signups) return json(req, { error: 'Only this event’s organizers can see its sign-ups.' }, 403)
   const event = (await req.payload.find({ collection: 'events', depth: 0, limit: 1, overrideAccess: true, req,
     where: { and: [{ id: { equals: eventId } }, { community: { equals: communityId } }] } })).docs[0] as any
   if (!event) return json(req, { error: 'This event was not found.' }, 404)
@@ -328,16 +331,10 @@ export const eventRegistrationEndpoints: Endpoint[] = [
 
   { path: '/community/calendar/events/:id/registrations.csv', method: 'get', handler: async req => {
     try {
-      const communityId = await getConfiguredCommunityId(req.payload)
-      if (!communityId) throw new Error('Church settings are unavailable.')
-      const access = await communityRequestAccess(req.payload, req.headers, communityId)
-      if (!access.can('events')) return json(req, { error: 'Sign in as someone who manages events to download sign-ups.' }, access.authenticated ? 403 : 401)
-      const eventId = String(req.routeParams?.id || '')
-      if (!/^\d+$/.test(eventId)) return json(req, { error: 'Choose a valid event.' }, 404)
-      const event = (await req.payload.find({ collection: 'events', depth: 0, limit: 1, overrideAccess: true, req,
-        where: { and: [{ id: { equals: eventId } }, { community: { equals: communityId } }] } })).docs[0] as any
-      if (!event) return json(req, { error: 'This event was not found.' }, 404)
-      const settings = storedRegistrationSettings(event.registration)
+      const managed = await managedEvent(req, String(req.routeParams?.id || ''))
+      if (managed instanceof Response) return managed
+      const { event, settings } = managed
+      const eventId = String(event.id)
       const rows: RegistrationRow[] = []
       let page = 1, more = true
       while (more && page <= 50) {
