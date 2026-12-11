@@ -15,6 +15,9 @@ import MePage from './pages/MePage.jsx'
 import ServingPage from './pages/ServingPage.jsx'
 import ServicePage from './pages/ServicePage.jsx'
 import { SongPage, SongsPage } from './pages/SongsPage.jsx'
+import ShowPage, { maySeeShow } from './show/ShowPage.jsx'
+import ShowControlPage from './show/ShowControlPage.jsx'
+import ShowScreenPage from './show/ShowScreenPage.jsx'
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 const TABS = [
@@ -22,6 +25,12 @@ const TABS = [
   { to: '/serving', label: 'Serving', Page: ServingPage, icon: 'M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z' },
   { to: '/songs', label: 'Songs', Page: SongsPage, icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z' },
 ]
+// Show: present a service and mark its slides, for people who plan services or sermons.
+const SHOW_TAB = { to: '/show', label: 'Show', Page: ShowPage, icon: 'M3 4h18v12H3zM8 20h8M12 16v4' }
+function useTabs() {
+  const { profile } = useProfile()
+  return maySeeShow(profile) ? [...TABS, SHOW_TAB] : TABS
+}
 
 /** A link inside this app (the shared calendar uses plain links): its path, or null to let the browser have it. */
 export function inAppPath(event, origin = window.location.origin) {
@@ -40,9 +49,9 @@ export function inAppPath(event, origin = window.location.origin) {
 const KeptTab = memo(function KeptTab({ Page }) { return <Page /> })
 
 /** Each tab stays open once visited, so switching back keeps its place, month and search. */
-function useKeptTabs(pathname) {
+function useKeptTabs(pathname, tabs) {
   const visited = useRef(new Set())
-  const active = TABS.find(tab => tab.to === pathname)?.to || null
+  const active = tabs.find(tab => tab.to === pathname)?.to || null
   if (active) visited.current.add(active)
   return { active, visited: visited.current }
 }
@@ -74,7 +83,8 @@ function Shell() {
   const { church } = useChurchState()
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { active, visited } = useKeptTabs(pathname)
+  const tabs = useTabs()
+  const { active, visited } = useKeptTabs(pathname, tabs)
   useScrollMemory(pathname)
   useEffect(() => listenForAppLinks(navigate), [navigate])
   const followLink = event => {
@@ -87,12 +97,17 @@ function Shell() {
   }
   // The sign-in link works before a church is chosen: it names the church itself.
   if (!church && pathname !== '/callback') return <div className="app app--welcome"><main className="app__main"><ConnectPage /></main></div>
+  // Presenting a service, and the screen it shows on, use the whole window.
+  if (/^\/show\/[^/]+/.test(pathname)) return <div className="app app--show"><Toast /><Routes>
+    <Route path="/show/:syncId/screen" element={<ShowScreenPage />} />
+    <Route path="/show/:syncId" element={<ShowControlPage />} />
+  </Routes></div>
   return <div className="app">
     <PullToRefresh />
     <Toast />
     <header className="app__header"><span className="app__church">{church?.name || 'libre.church'}<small>libre.church</small></span><MeButton /></header>
     <main className="app__main" onClick={followLink}>
-      {TABS.filter(tab => visited.has(tab.to)).map(({ to, Page }) => <div key={to} hidden={to !== active}><KeptTab Page={Page} /></div>)}
+      {tabs.filter(tab => visited.has(tab.to)).map(({ to, Page }) => <div key={to} hidden={to !== active}><KeptTab Page={Page} /></div>)}
       {!active && <Routes>
         <Route path="/" element={<Navigate to="/calendar" replace />} />
         <Route path="/events/new" element={<EventEditPage />} />
@@ -106,8 +121,8 @@ function Shell() {
         <Route path="*" element={<Navigate to="/calendar" replace />} />
       </Routes>}
     </main>
-    <nav className="app__nav" aria-label="Main">
-      {TABS.map(tab => <NavLink key={tab.to} to={tab.to}
+    <nav className="app__nav" aria-label="Main" style={{ '--tabs': tabs.length }}>
+      {tabs.map(tab => <NavLink key={tab.to} to={tab.to}
         // An event page belongs to the Calendar tab; a service date to Serving.
         className={({ isActive }) => (isActive || (tab.to === '/calendar' && pathname.startsWith('/events/')) ? 'current' : undefined)}>
         <Icon d={tab.icon} />{tab.label}</NavLink>)}
