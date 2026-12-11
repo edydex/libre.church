@@ -25,10 +25,14 @@ test('real Postgres/Payload OAuth, MCP and calendar concurrency', { skip:!databa
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public')
   const config = buildConfig({ secret:'disposable-calendar-test-secret-with-no-production-access', serverURL:origin, telemetry:false,
     db:postgresAdapter({ pool:{ connectionString:databaseUrl },push:true }),
-    collections:[{ slug:'users',auth:true,fields:[{ name:'systemRole',type:'text' }] },
+    collections:[{ slug:'users',auth:true,fields:[{ name:'systemRole',type:'text' },{ name:'displayName',type:'text' }] },
       { slug:'communities',fields:[{ name:'name',type:'text',required:true },{ name:'slug',type:'text',required:true },{ name:'timeZone',type:'text',required:true },{ name:'calendarDefaultVisibility',type:'text' }] },Memberships,Events,
-      // Events name their serving teams and may have a cover picture; this fixture needs only the collections to point at.
-      { slug:'teams',fields:[{ name:'name',type:'text' }] }, { slug:'media',upload:true,fields:[] }],
+      // Events name their serving teams and organizers and may have a cover picture; this fixture needs only the collections to point at.
+      { slug:'teams',fields:[{ name:'name',type:'text' }] }, { slug:'media',upload:true,fields:[] },
+      // Joining a church adds a directory person (Memberships' hook), so the directory has the columns it fills.
+      { slug:'people',indexes:[{ fields:['community','user'],unique:true }],fields:[{ name:'community',type:'relationship',relationTo:'communities' },
+        { name:'user',type:'relationship',relationTo:'users' },{ name:'firstName',type:'text' },{ name:'lastName',type:'text' },{ name:'fullName',type:'text' },
+        { name:'email',type:'text' },{ name:'status',type:'text' }] }],
     endpoints: calendarMcpEndpoints, typescript:{ autoGenerate:false },
   })
   // This intentionally minimal fixture schema differs from generated full-app
