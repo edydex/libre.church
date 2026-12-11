@@ -18,6 +18,7 @@ import { SongPage, SongsPage } from './pages/SongsPage.jsx'
 import ShowPage, { maySeeShow } from './show/ShowPage.jsx'
 import ShowControlPage from './show/ShowControlPage.jsx'
 import ShowScreenPage from './show/ShowScreenPage.jsx'
+import ShowEditPage from './show/ShowEditPage.jsx'
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 const TABS = [
@@ -100,6 +101,7 @@ function Shell() {
   // Presenting a service, and the screen it shows on, use the whole window.
   if (/^\/show\/[^/]+/.test(pathname)) return <div className="app app--show"><Toast /><Routes>
     <Route path="/show/:syncId/screen" element={<ShowScreenPage />} />
+    <Route path="/show/:syncId/edit" element={<ShowEditPage />} />
     <Route path="/show/:syncId" element={<ShowControlPage />} />
   </Routes></div>
   return <div className="app">
@@ -118,6 +120,8 @@ function Shell() {
         <Route path="/me" element={<MePage />} />
         <Route path="/songs/:id" element={<SongPage />} />
         <Route path="/callback" element={<CallbackPage />} />
+        {/* Before the profile says Show is a tab, a link to it still opens it. */}
+        <Route path="/show" element={<ShowPage />} />
         <Route path="*" element={<Navigate to="/calendar" replace />} />
       </Routes>}
     </main>
