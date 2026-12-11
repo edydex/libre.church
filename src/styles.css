@@ -231,3 +231,52 @@ div.order__open { padding-right: 1rem; }
 
 /* An event on a page theme: the page itself is see-through so the theme shows behind it. */
 body:has(.church-event--themed) { background: transparent; }
+/* Organizers: add and change events, and see who signed up. Plain fields, sections split by a thin line. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.calendar__add { display: flex; justify-content: flex-end; }
+.event-manage { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+.editor { max-width: 640px; }
+.editor h1 { margin-bottom: 0; }
+.editor .field > span { font-weight: 600; font-size: .95rem; }
+.editor .field select, .editor .field textarea, .signups .field input { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.editor .field textarea { resize: vertical; }
+.editor__group { display: grid; gap: .8rem; margin: 0; padding: 1rem 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.editor__group legend { float: left; width: 100%; padding: 0; font-weight: 700; font-size: 1.05rem; }
+.editor__row { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; }
+.editor__check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
+.editor__check input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); flex: none; }
+.editor__hint { margin: 0; font-size: .9rem; }
+.editor__cancel { border-top: 1px solid var(--line); padding-top: .6rem; }
+.editor__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.editor__people { list-style: none; margin: 0; padding: 0; display: grid; }
+.editor__people li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .4rem .6rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.editor__people li > span { font-weight: 600; grid-column: 1 / -1; }
+.editor__people select { min-height: 2.5rem; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; min-width: 0; }
+.editor__remove { min-height: 2.5rem; padding: .3rem .8rem; }
+@media (min-width: 560px) { .editor__people li { grid-template-columns: 1fr auto auto; } .editor__people li > span { grid-column: auto; } }
+.signups__title { margin-bottom: .1rem; }
+.signups__summary { margin: 0; }
+.signups__statuses .segments__item { white-space: nowrap; font-size: .9rem; padding: .3rem .25rem; }
+.signups { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.signup { border-bottom: 1px solid var(--line); }
+.signup--cancelled .signup__name { text-decoration: line-through; color: var(--muted); }
+.signup__head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3.25rem; padding: .5rem 0;
+  border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.signup__name { font-weight: 600; }
+.signup__name small { font-weight: 400; color: var(--muted); }
+.signup__paid { flex: none; font-size: .85rem; color: var(--danger); }
+.signup__paid--yes { color: var(--accent); }
+.signup__body { display: grid; gap: .7rem; padding: 0 0 1rem; }
+.signup__contact { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: 0; }
+.signup__answers { display: grid; gap: .35rem; margin: 0; }
+.signup__answers div { display: grid; grid-template-columns: minmax(7rem, 40%) 1fr; gap: .75rem; }
+.signup__answers dt { color: var(--muted); }
+.signup__answers dd { margin: 0; overflow-wrap: anywhere; }
+.signup__people { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; }
+.signup__payment { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem 1rem; }
+.signup__note { flex: 1 1 12rem; }
+.signup__note input { width: 100%; min-height: 2.5rem; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.signup__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.signup__actions .button { min-height: 2.5rem; padding: .3rem .9rem; }
+.signup__cancel { color: var(--danger); }

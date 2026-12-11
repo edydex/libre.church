@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import CalendarBrowser from '../../vendor/calendar-ui/CalendarBrowser.jsx'
 import EventDetails from '../../vendor/calendar-ui/EventDetails.jsx'
 import RegistrationForm from '../../vendor/calendar-ui/RegistrationForm.jsx'
@@ -74,10 +74,25 @@ function useWide() {
   return wide
 }
 
+/** The calendar's load, also noting what the server says this person may do (Add, Edit, Sign-ups). */
+function useNoting(load, pick) {
+  const [noted, setNoted] = useState(null)
+  const noting = useCallback(path => {
+    const result = load(path)
+    result.then(data => setNoted(pick(data)), () => {})
+    return result
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load])
+  return [noting, noted]
+}
+
 export function CalendarPage() {
-  const load = useCalendarLoad()
+  const [load, canAdd] = useNoting(useCalendarLoad(), data => Boolean(data?.canAdd))
   const wide = useWide()
-  return <section className="stack"><CalendarBrowser load={load} showTimes={wide} /></section>
+  return <section className="stack">
+    {canAdd && <div className="calendar__add"><Link className="button button--primary" to="/events/new">New event</Link></div>}
+    <CalendarBrowser load={load} showTimes={wide} />
+  </section>
 }
 
 /**
@@ -102,10 +117,17 @@ const openOutside = url => { window.open(url, '_blank', 'noopener') }
 export function EventPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const load = useCalendarLoad()
+  const [load, can] = useNoting(useCalendarLoad(), data => data?.can ?? null)
+  // Organizers change the event and see who signed up; "Events" changes any event.
+  const manage = event => (can?.edit || can?.signups) && <div className="event-manage">
+    {can.edit && <Link className="button" to={`/events/${encodeURIComponent(event.id)}/edit`}>Edit event</Link>}
+    {can.signups && <Link className="button" to={`/events/${encodeURIComponent(event.id)}/sign-ups`}>Sign-ups</Link>}
+  </div>
   // Zeffy forms open on zeffy.com from the app; the website shows them inside the page.
   // Events with the church's own sign-up show the same form as the website.
   return <EventDetails eventId={id} date={params.get('date')} load={load} backHref="/calendar"
-    renderActions={event => event.cancelled || event.recurring || event.zeffyUrl ? null
-      : <RegistrationForm eventId={event.id} api={signUpApi} openUrl={openOutside} />} />
+    renderActions={event => <>
+      {manage(event)}
+      {event.cancelled || event.recurring || event.zeffyUrl ? null : <RegistrationForm eventId={event.id} api={signUpApi} openUrl={openOutside} />}
+    </>} />
 }

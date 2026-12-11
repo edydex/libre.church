@@ -7,6 +7,8 @@ import Avatar from './components/Avatar.jsx'
 import { useProfile } from './lib/profile.js'
 import { ChurchProvider, useChurchState } from './ChurchContext.jsx'
 import { CalendarPage, EventPage } from './pages/CalendarPage.jsx'
+import EventEditPage from './pages/EventEditPage.jsx'
+import SignupsPage from './pages/SignupsPage.jsx'
 import CallbackPage from './pages/CallbackPage.jsx'
 import ConnectPage from './pages/ConnectPage.jsx'
 import MePage from './pages/MePage.jsx'
@@ -93,6 +95,9 @@ function Shell() {
       {TABS.filter(tab => visited.has(tab.to)).map(({ to, Page }) => <div key={to} hidden={to !== active}><KeptTab Page={Page} /></div>)}
       {!active && <Routes>
         <Route path="/" element={<Navigate to="/calendar" replace />} />
+        <Route path="/events/new" element={<EventEditPage />} />
+        <Route path="/events/:id/edit" element={<EventEditPage />} />
+        <Route path="/events/:id/sign-ups" element={<SignupsPage />} />
         <Route path="/events/:id" element={<EventPage />} />
         <Route path="/serving/:key" element={<ServicePage />} />
         <Route path="/me" element={<MePage />} />
