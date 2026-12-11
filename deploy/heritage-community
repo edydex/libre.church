@@ -24,6 +24,10 @@ read_default() {
 export HERITAGE_INSTALL_DIR="${HERITAGE_INSTALL_DIR:-$(read_default HERITAGE_INSTALL_DIR || printf '%s' "$INSTALL_DIR")}"
 export HERITAGE_ENV_FILE="${HERITAGE_ENV_FILE:-$(read_default HERITAGE_ENV_FILE || printf '%s' "$ENV_FILE")}"
 export HERITAGE_BACKUP_DIR="${HERITAGE_BACKUP_DIR:-$(read_default HERITAGE_BACKUP_DIR || printf '/var/backups/heritage-community')}"
+# Optional "being updated" page in front of the server (deploy/cloudflare-maintenance/README.md).
+export HERITAGE_MAINTENANCE_URL="${HERITAGE_MAINTENANCE_URL:-$(read_default HERITAGE_MAINTENANCE_URL || true)}"
+export HERITAGE_MAINTENANCE_TOKEN_FILE="${HERITAGE_MAINTENANCE_TOKEN_FILE:-$(read_default HERITAGE_MAINTENANCE_TOKEN_FILE || true)}"
+export HERITAGE_MAINTENANCE_MINUTES="${HERITAGE_MAINTENANCE_MINUTES:-$(read_default HERITAGE_MAINTENANCE_MINUTES || printf '15')}"
 
 manage_tunnel_service() {
   local action=$1

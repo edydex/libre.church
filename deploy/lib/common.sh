@@ -14,6 +14,32 @@ heritage_warn() {
   printf '[heritage] WARNING: %s\n' "$*" >&2
 }
 
+# Tell the optional maintenance Worker (deploy/cloudflare-maintenance) that an update starts or
+# ended, so visitors see "being updated" with a countdown instead of a gateway error while the app
+# is stopped. Does nothing unless HERITAGE_MAINTENANCE_URL and a readable token file are set, and
+# never fails the caller: the update matters more than the notice.
+heritage_maintenance_notice() {
+  local state=$1 url=${HERITAGE_MAINTENANCE_URL:-} token_file=${HERITAGE_MAINTENANCE_TOKEN_FILE:-}
+  local minutes=${HERITAGE_MAINTENANCE_MINUTES:-15} token status body
+  [[ -n $url && -n $token_file ]] || return 0
+  if [[ ! -r $token_file ]]; then
+    heritage_warn "Maintenance notice skipped: ${token_file} is not readable."
+    return 0
+  fi
+  token=$(tr -d '[:space:]' < "$token_file")
+  [[ $minutes =~ ^[0-9]+$ ]] || minutes=15
+  if [[ $state == start ]]; then body="{\"state\":\"start\",\"minutes\":${minutes}}"; else body='{"state":"end"}'; fi
+  # The token goes to curl on stdin, never on its command line.
+  status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" | curl --silent --max-time 10 --config - \
+    -X POST -H 'Content-Type: application/json' --data "$body" -o /dev/null -w '%{http_code}' "$url" 2>/dev/null) || status=000
+  if [[ $status == 200 ]]; then
+    heritage_info "Maintenance notice: ${state}."
+  else
+    heritage_warn "Maintenance notice ${state} was not accepted (HTTP ${status}); continuing."
+  fi
+  return 0
+}
+
 heritage_die() {
   printf '[heritage] ERROR: %s\n' "$*" >&2
   exit 1

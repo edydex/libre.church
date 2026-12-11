@@ -490,6 +490,9 @@ if (( skip_build )); then
   verify_pinned_compose
 fi
 
+# Visitors who reach the site while the app is stopped see "being updated" with a countdown.
+heritage_maintenance_notice start
+
 if (( skip_backup )); then
   heritage_warn "A pre-update backup was explicitly disabled."
   if (( ! assume_yes )); then
@@ -629,5 +632,6 @@ translation_quiesced=0
 after_commit="$(git -C "${HERITAGE_INSTALL_DIR}" rev-parse HEAD)"
 cleanup_pinned_compose
 trap - ERR EXIT HUP INT TERM
+heritage_maintenance_notice end
 heritage_info "Update complete: ${before_commit} -> ${after_commit}"
 heritage_info "Safety backup: ${safety_backup}"

@@ -807,4 +807,19 @@ EOF
   pass "production Compose validates with default and optional profiles"
 fi
 
+(
+  # shellcheck source=../lib/common.sh
+  source "${DEPLOY_DIR}/lib/common.sh"
+  unset HERITAGE_MAINTENANCE_URL HERITAGE_MAINTENANCE_TOKEN_FILE
+  [[ -z $(heritage_maintenance_notice start 2>&1) ]] || fail "maintenance notice spoke without being configured"
+  printf 'secret\n' > "${TMP_ROOT}/maintenance-token"
+  HERITAGE_MAINTENANCE_URL=http://127.0.0.1:9/__heritage/maintenance HERITAGE_MAINTENANCE_TOKEN_FILE="${TMP_ROOT}/maintenance-token" \
+    heritage_maintenance_notice start 2>&1 | grep -Fq 'was not accepted' || fail "an unreachable maintenance Worker did not just warn"
+)
+pass "maintenance notice is optional and never stops an update"
+if command -v node >/dev/null 2>&1; then
+  node "${DEPLOY_DIR}/cloudflare-maintenance/worker.test.mjs" >/dev/null
+  pass "maintenance Worker answers only when the server cannot"
+fi
+
 printf '\nInstaller/operator tests passed.\n'
