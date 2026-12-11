@@ -177,6 +177,7 @@ export default function ShowControlPage() {
       <Link to="/show" className="show__back" aria-label="Back to services">‹</Link>
       <div className="show__title"><strong>{deck.title}</strong><small>{index + 1} of {deck.slides.length}{slide.group.length ? ` · ${slide.group.at(-1)}` : ''}</small></div>
       <div className="show__bar-end">
+        <Link className="button show__edit" to={`/show/${encodeURIComponent(syncId)}/edit`}>Edit</Link>
         {deck.screens.length > 1 && <div className="show__screens" role="group" aria-label="Screen">
           {deck.screens.map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
         </div>}
