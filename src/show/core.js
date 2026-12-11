@@ -1,0 +1,69 @@
+// The slide code is SyncShow's own (vendor/show-core, built by scripts/build-show-core.mjs), so a
+// slide here looks exactly as it will on the projector. It is large, so it loads only on Show pages.
+import { churchApi, currentChurch, currentSession } from '../lib/church.js'
+
+let loading = null
+export function loadShowCore() {
+  // The canvas layout must be on window before the renderer is used for a free-form slide.
+  loading ||= import('../../vendor/show-core/canvas-layout.js').then(() => Promise.all([
+    import('../../vendor/show-core/show-core.js'),
+    import('../../vendor/show-core/native-cue-renderer.js'),
+    import('../../vendor/show-core/native-scene.css'),
+  ])).then(([core]) => ({ core: core.default, renderer: window.SyncShowNativeCueRenderer }))
+  return loading
+}
+
+export const CANVAS = { width: 1920, height: 1080 }
+
+/** A service's slides, in show order, from the document the church server keeps. */
+export function deckFromDocument(core, serviceDocument) {
+  const { project } = core.parseHeritageServiceDocumentSource(serviceDocument.documentSource, { requireCanonical: false })
+  const compiled = core.compileServiceProject(project)
+  const slides = compiled.cueIds.map((id, index) => {
+    const cue = compiled.cues[id]
+    return { id, index, cue, kind: cue.kind, title: cue.title || '', group: (cue.groupPath || []).filter(Boolean) }
+  })
+  // The media screen is for singers; people choose between the audience screens.
+  const screens = project.channelIds.filter(id => id !== 'media')
+  return { syncId: serviceDocument.syncId, revision: serviceDocument.revision, title: project.title || 'Service', date: project.serviceDate || '', project, slides, screens }
+}
+
+/** One slide drawn for one screen, as SyncShow's projector would. */
+export function sceneFor(core, deck, index, screen) {
+  const slide = deck.slides[index]
+  if (!slide) return null
+  try {
+    return core.compileNativeCueScene(slide.cue, screen, { ...CANVAS, nextCue: deck.slides[index + 1]?.cue || null, presentation: deck.project.presentation })
+  } catch {
+    return { schemaVersion: 3, kind: 'syncshow-native-cue-scene', cueId: slide.id, sourceKind: slide.kind, canvas: CANVAS, layout: 'blank', background: '#000000' }
+  }
+}
+
+export const screenName = id => ({ english: 'English', russian: 'Русский', media: 'Singers' }[id] || id)
+
+/** Every picture or video a scene shows (by asset id). */
+export function sceneAssets(scene) {
+  const found = new Set()
+  JSON.stringify(scene, (_key, value) => { if (typeof value === 'string' && /^sha256:[a-f0-9]{64}$/.test(value)) found.add(value); return value })
+  return [...found]
+}
+
+// Pictures need the signed-in session, which an <img> cannot send, so they are fetched once and
+// kept as object URLs for as long as the page is open.
+const assetUrls = new Map()
+export async function assetUrl(syncId, assetId) {
+  const key = `${syncId}|${assetId}`
+  if (!assetUrls.has(key)) assetUrls.set(key, (async () => {
+    const church = currentChurch(), session = currentSession()
+    if (!church || !session) return null
+    const response = await fetch(`${church.apiBaseUrl}/community/service-documents/${encodeURIComponent(syncId)}/assets/${encodeURIComponent(assetId)}`,
+      { credentials: 'omit', headers: { Authorization: `Community ${session.token}` } })
+    return response.ok ? URL.createObjectURL(await response.blob()) : null
+  })().catch(() => null))
+  return assetUrls.get(key)
+}
+
+export async function loadDeck(syncId) {
+  const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
+  return { core, renderer, deck: deckFromDocument(core, result.serviceDocument) }
+}
