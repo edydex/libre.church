@@ -1,0 +1,3 @@
+# Each church's own Worker settings (deploy/cloudflare-maintenance/README.md).
+wrangler.toml
+.wrangler/
