@@ -89,9 +89,10 @@ function useNoting(load, pick) {
 export function CalendarPage() {
   const [load, canAdd] = useNoting(useCalendarLoad(), data => Boolean(data?.canAdd))
   const wide = useWide()
+  // New event sits in the calendar's own row of buttons (beside the title on a phone).
   return <section className="stack">
-    {canAdd && <div className="calendar__add"><Link className="button button--primary" to="/events/new">New event</Link></div>}
-    <CalendarBrowser load={load} showTimes={wide} />
+    <CalendarBrowser load={load} showTimes={wide}
+      actions={canAdd ? <Link className="button button--primary" to="/events/new">New event</Link> : null} />
   </section>
 }
 
@@ -119,9 +120,10 @@ export function EventPage() {
   const [params] = useSearchParams()
   const [load, can] = useNoting(useCalendarLoad(), data => data?.can ?? null)
   // Organizers change the event and see who signed up; "Events" changes any event.
+  // Drawn like the card's own Get directions, so they read on every page theme, light or dark.
   const manage = event => (can?.edit || can?.signups) && <div className="event-manage">
-    {can.edit && <Link className="button" to={`/events/${encodeURIComponent(event.id)}/edit`}>Edit event</Link>}
-    {can.signups && <Link className="button" to={`/events/${encodeURIComponent(event.id)}/sign-ups`}>Sign-ups</Link>}
+    {can.edit && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/edit`}>Edit event</Link>}
+    {can.signups && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/sign-ups`}>Sign-ups</Link>}
   </div>
   // Zeffy forms open on zeffy.com from the app; the website shows them inside the page.
   // Events with the church's own sign-up show the same form as the website.
