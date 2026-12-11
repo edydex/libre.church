@@ -323,8 +323,11 @@ test('Community dashboard routes service planning through the visual shared edit
   assert.match(planner, /Add reading/)
   assert.match(planner, /Open sermon publication review/)
   assert.match(planner, /role="tab".*Songs.*Media.*Scripture/s)
-  assert.match(planner, /mode: 'derive-next-text'/)
-  assert.match(planner, /channelId: 'media'/)
+  // Adding a library song (shared with the church app's Show editor) has singers follow the song.
+  const actions = readFileSync(new URL('../src/components/plannerActions.ts', import.meta.url), 'utf8')
+  assert.match(planner, /addLibrarySongToProject\(draft, librarySong/)
+  assert.match(actions, /mode: 'derive-next-text'/)
+  assert.match(actions, /channelId: 'media'/)
   assert.match(planner, /t\("Slide \{number\}", \{ number: activeSlide.number \}\)/)
   const slideText = readFileSync(new URL('../src/components/SlideText.tsx', import.meta.url), 'utf8')
   assert.match(planner, /import SlideText from '\.\/SlideText'/)
