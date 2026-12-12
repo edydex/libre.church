@@ -19,6 +19,8 @@ import { default as default_09a466818a6e4e8ad7509a2278d7389d } from '@/component
 import { default as default_638cc3a6244187b6f69e5748f348c5ef } from '@/components/SongPptxImport'
 import { default as default_efacbf2b3cb153771eef2d90d3988c93 } from '@/components/SongTitleCell'
 import { default as default_f108fb54074db7e7faa71a5bda493c40 } from '@/components/SongLyricsField'
+import { default as default_85731d8f0f7242b39d88eb97c276b7a4 } from '@/components/SongCategoryCell'
+import { default as default_716e948bd3a86094f1fda6135e8278ee } from '@/components/SongCategoryField'
 import { default as default_f9b16f304a5590964bea58d15adcf605 } from '@/components/SongChordsRow'
 import { default as default_7981ca6a0bab43e438b9c17684a0ac46 } from '@/components/SongLanguageCell'
 import { default as default_93ab3325f18916a6030901e32d709416 } from '@/components/SongListGuide'
@@ -101,6 +103,8 @@ export const importMap = {
   "@/components/SongPptxImport#default": default_638cc3a6244187b6f69e5748f348c5ef,
   "@/components/SongTitleCell#default": default_efacbf2b3cb153771eef2d90d3988c93,
   "@/components/SongLyricsField#default": default_f108fb54074db7e7faa71a5bda493c40,
+  "@/components/SongCategoryCell#default": default_85731d8f0f7242b39d88eb97c276b7a4,
+  "@/components/SongCategoryField#default": default_716e948bd3a86094f1fda6135e8278ee,
   "@/components/SongChordsRow#default": default_f9b16f304a5590964bea58d15adcf605,
   "@/components/SongLanguageCell#default": default_7981ca6a0bab43e438b9c17684a0ac46,
   "@/components/SongListGuide#default": default_93ab3325f18916a6030901e32d709416,

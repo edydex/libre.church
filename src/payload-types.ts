@@ -1062,6 +1062,7 @@ export interface Song {
    */
   lyrics?: string | null;
   authors?: string[] | null;
+  tags?: string[] | null;
   russianChordSheet?: string | null;
   chordSheet?: string | null;
   description?: string | null;
@@ -1070,7 +1071,6 @@ export interface Song {
    * The primary language when adding this song to a service. You can change it per service.
    */
   defaultSongLanguage: 'ru' | 'en';
-  tags?: ('solo' | 'choir' | 'communal')[] | null;
   key?: string | null;
   tempo?: number | null;
   choirScores?: (number | Media)[] | null;
@@ -2625,12 +2625,12 @@ export interface SongsSelect<T extends boolean = true> {
   russianLyrics?: T;
   lyrics?: T;
   authors?: T;
+  tags?: T;
   russianChordSheet?: T;
   chordSheet?: T;
   description?: T;
   alternateTitles?: T;
   defaultSongLanguage?: T;
-  tags?: T;
   key?: T;
   tempo?: T;
   choirScores?: T;

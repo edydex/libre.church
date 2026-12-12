@@ -48,7 +48,8 @@ export const sermonPresentationEndpoints: Endpoint[] = [
         sort: 'fullName', where: { and: [{ community: { equals: communityId } }, { status: { not_equals: 'inactive' } }] } })).docs.map(person => ({ id: person.id, name: person.fullName })) : []
       const preacherOf = (doc: Record<string, any>) => doc.preacher && typeof doc.preacher === 'object' ? { id: doc.preacher.id, name: doc.preacher.fullName } : null
       return json(req, { items: found.docs.map(doc => ({ syncId: doc.syncId, recordId: doc.id, title: doc.title, speaker: doc.speaker, preacher: preacherOf(doc as Record<string, any>),
-        serviceDate: String(doc.preachedAt || '').slice(0, 10), createdAt: doc.createdAt, revision: String((doc as unknown as Record<string, unknown>).syncCurrentRevision || '') })),
+        serviceDate: String(doc.preachedAt || '').slice(0, 10), createdAt: doc.createdAt, revision: String((doc as unknown as Record<string, unknown>).syncCurrentRevision || ''),
+        published: (doc as unknown as Record<string, unknown>).syncPublicationStatus === 'published' })),
         me, meName, mayChoosePreacher: permissions.has('sermons'), people })
     } catch (error) { return editorError(req, error) }
   } },
@@ -105,6 +106,7 @@ export const sermonPresentationEndpoints: Endpoint[] = [
       }
       const document = parseSermonDocument(String(sermon.syncCurrentDocumentSource))
       if (document.publication.status === 'archived') throw new SyncShowProtocolError('SERMON_ARCHIVED', 'This sermon is archived.', 409)
+      if (document.publication.status === 'published') throw new SyncShowProtocolError('SERMON_PUBLISHED', 'This sermon is on the church website. Take it off the website first (Publish sermons, in the church workspace), then change it.', 409)
       let revision
       try {
         revision = createSermonRevision({ ...document, titles: { ...document.titles, [document.defaultLanguage]: title }, speaker: { ...document.speaker, name: speaker }, serviceDate })
@@ -114,6 +116,33 @@ export const sermonPresentationEndpoints: Endpoint[] = [
       if (!updated) throw new SyncShowProtocolError('VERSION_CONFLICT', 'This sermon changed since you opened it. Open it again, then make your change.', 412)
       await renameSermonSlides(req, communityId, syncId, title, serviceDate)
       return json(req, { syncId, title, speaker, serviceDate, revision: String(updated.syncCurrentRevision) })
+    } catch (error) { return editorError(req, error) }
+  } },
+  // Archive: the sermon leaves the lists for good, and paired SyncShow computers see it archived too.
+  // Services that already include it keep their copy of its slides. "Own sermons" archives their own.
+  { path: '/community/sermon-presentations/:syncId/archive', method: 'post', handler: async req => {
+    try {
+      const context = await managerContext(req, 'write', ['sermons', 'own-sermons'])
+      const { communityId, permissions } = context
+      const syncId = String(req.routeParams?.syncId || '')
+      const sermon = await findCanonicalSermon(req, communityId, syncId)
+      if (!sermon) throw new SyncShowProtocolError('SERMON_NOT_FOUND', 'Sermon not found.', 404)
+      if (!permissions.has('sermons') && !await preachesSermon(req, context, sermon)) throw new SyncShowProtocolError('SERMON_NOT_FOUND', 'Sermon not found.', 404)
+      const input = await boundedJson(req)
+      if (Object.keys(input).join(',') !== 'baseRevision') throw new SyncShowProtocolError('INVALID_SERMON_ARCHIVE', 'Send the revision being archived.', 400)
+      if (sermon.syncArchived === true) return json(req, { syncId, archived: true })
+      if (String(input.baseRevision) !== String(sermon.syncCurrentRevision)) {
+        throw new SyncShowProtocolError('VERSION_CONFLICT', 'This sermon changed since you opened it. Open the list again, then archive it.', 412)
+      }
+      // An archived sermon can't be taken off the website any more, so that comes first.
+      if (sermon.syncPublicationStatus === 'published') {
+        throw new SyncShowProtocolError('SERMON_PUBLISHED', 'This sermon is on the church website. Take it off the website first (Publish sermons, in the church workspace), then archive it.', 409)
+      }
+      const document = parseSermonDocument(String(sermon.syncCurrentDocumentSource))
+      const revision = createSermonRevision({ ...document, publication: { status: 'archived', visibility: 'private', publishedAt: null, canonicalUrl: null } })
+      const updated = await updateSermonWithCas(req, communityId, sermon, Number(sermon.syncVersion), { syncId, revision: revision.sha256, documentSource: revision.source })
+      if (!updated) throw new SyncShowProtocolError('VERSION_CONFLICT', 'This sermon changed since you opened it. Open the list again, then archive it.', 412)
+      return json(req, { syncId, archived: true })
     } catch (error) { return editorError(req, error) }
   } },
   // "Sermons": choose or change a sermon's preacher (someone in the directory, or nobody).

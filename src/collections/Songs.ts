@@ -5,7 +5,7 @@ import { canCreate, canManage, readSongsByVisibility } from '@/access'
 import { communityContentFields } from '@/fields/communityContentFields'
 import { fillSongSlug } from '@/lib/contentAdmin'
 import { assignSongCommunity } from '@/lib/songEditor'
-import { prepareSongTags, sortSongLibrary } from '@/lib/songTags'
+import { prepareSongTags, sortSongLibrary, validateSongTags } from '@/lib/songTags'
 import { normalizeSyncDocuments } from '@/lib/syncShowProtocol'
 import { songLibraryBaseFilter } from '@/lib/songLibraryView'
 import {
@@ -25,7 +25,7 @@ export const Songs: CollectionConfig = {
     useAsTitle: 'title',
     group: 'Content',
     description: { en: 'Start with the titles, lyrics and authors. Chords and other details are optional.', ru: 'Начните с названий, текста и авторов. Аккорды и остальные сведения — по желанию.' },
-    defaultColumns: ['title', 'russianTitle', 'tags', 'defaultSongLanguage', 'songbookVisibility', 'updatedAt'],
+    defaultColumns: ['title', 'russianTitle', 'tags', 'songbookVisibility', 'updatedAt'],
     listSearchableFields: ['title', 'russianTitle', 'alternateTitles', 'authors'],
     baseFilter: ({req}) => songLibraryBaseFilter(req.query?.where),
     components: { beforeList: ['@/components/SongListGuide'], edit: {editMenuItems:['@/components/SongLibraryActions']} },
@@ -259,6 +259,9 @@ export const Songs: CollectionConfig = {
       ],
     },
     { name: 'authors', label: { en: 'Authors', ru: 'Авторы' }, type: 'text', hasMany: true, admin: { placeholder: { en: 'Type a name, then press Enter', ru: 'Введите имя и нажмите Enter' } } },
+    // Who sings it. The church names its own categories; Communal, Choir, Solo and Youth come first.
+    { name: 'tags', label: { en: 'Category', ru: 'Категория' }, type: 'text', hasMany: true, validate: validateSongTags,
+      admin: { components: { Field: '@/components/SongCategoryField', Cell: '@/components/SongCategoryCell' } } },
     {
       type: 'row', admin: { components: { Field: '@/components/SongChordsRow' } }, fields: [
         { name: 'russianChordSheet', label: { en: 'Russian chord sheet', ru: 'Аккорды на русском' }, type: 'textarea', admin: { width: '50%', components: { Field: '@/components/SongLyricsField' } } },
@@ -272,8 +275,6 @@ export const Songs: CollectionConfig = {
         { name: 'defaultSongLanguage', label: 'Default song language', type: 'select', required: true, defaultValue: 'ru',
           options: [{ label: 'Russian', value: 'ru' }, { label: 'English', value: 'en' }],
           admin: { components: { Cell: '@/components/SongLanguageCell' }, description: 'The primary language when adding this song to a service. You can change it per service.' } },
-        { name: 'tags', label: 'Tags', type: 'select', hasMany: true, index: true,
-          options: [{ label: 'Solo', value: 'solo' }, { label: 'Choir', value: 'choir' }, { label: 'Communal', value: 'communal' }] },
         { type: 'row', fields: [
           { name: 'key', label: 'Usual key', type: 'text', admin: { width: '50%' } },
           { name: 'tempo', label: 'Tempo (BPM)', type: 'number', min: 1, admin: { width: '50%' } },
