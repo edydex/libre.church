@@ -440,3 +440,9 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-home .app__main { padding-bottom: 2rem; }
 .show-home__account { display: flex; align-items: center; gap: .75rem; }
 .show-home__account .button { min-height: 2.5rem; padding: .3rem .9rem; }
+/* Typing on the slide: the places that can be typed in show it on hover, and clearly while typing. */
+.show-edit .show-editable { cursor: text; outline: 1px dashed transparent; outline-offset: 6px; border-radius: 4px; transition: outline-color .15s; }
+.show-edit .show-editable:hover, .show-edit .show-editable:focus-visible { outline-color: rgb(255 255 255 / 45%); }
+.show-edit .show-editable[contenteditable="plaintext-only"], .show-edit .show-editable[contenteditable="true"] { outline: 2px solid var(--accent); caret-color: #fff; }
+.show-edit__tip { margin: 0; font-size: .9rem; }
+.show-edit__words textarea, .show-edit__words input { width: 100%; min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; line-height: 1.45; }

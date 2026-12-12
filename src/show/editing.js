@@ -114,3 +114,25 @@ export function documentSourceFor(core, project, base) {
   next.updatedAt = new Date().toISOString()
   return core.serializeHeritageServiceDocument(core.createHeritageServiceDocument(next))
 }
+
+// ── Typing on the slide itself ───────────────────────────────────────────────────────────────────
+
+/** Every place on a drawn slide that can hold words someone typed. */
+export const REGION_SELECTOR = '.native-scene-title, .native-scene-body, .native-song-primary, .native-song-secondary, .native-song-title-text, .native-song-title-subtitle, .native-song-title-credit, .native-scene-credit'
+const bare = text => String(text || '').replace(/[\s\u2060\u00a0]+/g, '')
+
+/**
+ * Which place on the drawn slide shows each field's words. Matched by the words themselves, so it
+ * holds whatever layout the slide uses (a sermon title is drawn as the slide's body, a two-language
+ * song as two parts). Fields with no words yet, or drawn differently, are typed below the slide.
+ */
+export function matchRegions(surface, fields) {
+  const places = [...surface.querySelectorAll(REGION_SELECTOR)].filter(place => !place.querySelector('.native-song-primary'))
+  const used = new Set(), matched = new Map()
+  for (const field of fields) {
+    if (field.toggle || field.key.endsWith('|next') || !bare(field.value)) continue
+    const place = places.find(candidate => !used.has(candidate) && bare(candidate.textContent) === bare(field.value))
+    if (place) { used.add(place); matched.set(field, place) }
+  }
+  return matched
+}
