@@ -28,7 +28,7 @@ export default function FormatBar({ state }) {
       <Button label="Italic" pressed={state.italic} onClick={() => apply('italic')}><i>I</i></Button>
       <Button label="Underline" pressed={state.underline} onClick={() => apply('underline')}><u>U</u></Button>
       <Button label="Text colour" className="show-format__button show-format__button--wide" aria-expanded={open === 'foreground'}
-        onClick={() => setOpen(open === 'foreground' ? null : 'foreground')}>Colour <span className="show-format__chip" style={{ '--swatch': state.color || 'currentColor' }} /></Button>
+        onClick={() => setOpen(open === 'foreground' ? null : 'foreground')}>Colour <span className="show-format__chip" style={{ '--swatch': state.color || state.usual || 'currentColor' }} /></Button>
       <Button label="Highlight" className="show-format__button show-format__button--wide" aria-expanded={open === 'background'}
         onClick={() => setOpen(open === 'background' ? null : 'background')}>Highlight <span className="show-format__chip show-format__chip--highlight" style={{ '--swatch': state.highlight || 'transparent' }} /></Button>
       <Button label="Clear formatting" className="show-format__button show-format__button--wide" onClick={() => apply(null)}>Clear</Button>

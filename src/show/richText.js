@@ -121,7 +121,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
     onFormat({ rect: found.rect, apply,
       bold: styled(draft.spans, start, end, 'weight', base.fontWeight), italic: styled(draft.spans, start, end, 'italic', base.fontStyle === 'italic'),
       underline: styled(draft.spans, start, end, 'underline', base.textDecorationLine.includes('underline')),
-      color: colourOf(draft.spans, start, end, 'foreground'), highlight: colourOf(draft.spans, start, end, 'background') })
+      color: colourOf(draft.spans, start, end, 'foreground'), highlight: colourOf(draft.spans, start, end, 'background'), usual: base.color })
   }
   function apply(patch) {
     if (!chosen) return
