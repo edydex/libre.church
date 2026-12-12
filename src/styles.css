@@ -571,21 +571,48 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-library__filter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
 .show-library__count { margin: -.25rem 0 0; font-size: .9rem; }
 /* The songs as a table, like the church workspace's; on phones, the Russian title moves under the English one. */
-.show-songs { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.show-songs { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.show-songs thead th:first-child { border-top-left-radius: var(--radius); }
+.show-songs thead th:last-child { border-top-right-radius: var(--radius); }
+.show-songs tbody tr:last-child td:first-child { border-bottom-left-radius: var(--radius); }
+.show-songs tbody tr:last-child td:last-child { border-bottom-right-radius: var(--radius); }
 .show-songs table { width: 100%; border-collapse: collapse; }
 .show-songs th { text-align: left; font-weight: 600; font-size: .9rem; color: var(--muted); border-bottom: 1px solid var(--line); padding: 0; }
 .show-songs th button { width: 100%; min-height: 2.9rem; padding: .4rem 1rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
 .show-songs th button:hover, .show-songs th[aria-sort] button { color: var(--text); }
-.show-songs td { padding: .8rem 1rem; border-top: 1px solid var(--line); vertical-align: top; }
+.show-songs td { padding: .8rem 1rem; border-top: 1px solid var(--line); vertical-align: middle; }
 .show-songs tbody tr:first-child td { border-top: 0; }
 .show-songs tbody tr { cursor: pointer; }
 .show-songs tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .show-songs__title a { color: var(--text); font-weight: 600; text-decoration: none; }
 .show-songs tbody tr:hover .show-songs__title a { text-decoration: underline; text-underline-offset: 3px; }
 .show-songs__also { display: none; color: var(--muted); }
+/* Category and publication status change in the table; a changed row shows Save and Cancel at its end. */
+.show-songs td.show-songs__category, .show-songs td.show-songs__songbook { padding-top: .45rem; padding-bottom: .45rem; }
+.show-songs__menu { position: relative; }
+.show-songs__pick, .show-songs__status { min-height: 2.5rem; max-width: 100%; padding: .3rem .6rem; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.show-songs__pick:disabled, .show-songs__status:disabled { cursor: progress; opacity: .7; }
+.show-songs__pick { display: inline-flex; align-items: center; gap: .35rem; text-align: left; }
+.show-songs__pick svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.show-songs__status { color: var(--muted); }
+.show-songs tr:hover .show-songs__pick, .show-songs tr:hover .show-songs__status, .show-songs__pick:focus-visible, .show-songs__status:focus-visible, .show-songs__pick[aria-expanded="true"] { border-color: var(--line); background: var(--bg); color: var(--text); }
+.show-songs__pick[data-changed], .show-songs__status[data-changed], .show-songs tr:hover .show-songs__pick[data-changed], .show-songs tr:hover .show-songs__status[data-changed] { border-color: var(--accent); color: var(--text); }
+.show-songs__choices { position: absolute; z-index: 30; top: calc(100% + .3rem); left: 0; display: grid; gap: .1rem; min-width: 15rem; max-width: min(20rem, calc(100vw - 2rem)); padding: .4rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / 22%); cursor: default; }
+.show-songs__choices label { display: flex; gap: .6rem; align-items: center; min-height: 2.6rem; padding: .3rem .6rem; border-radius: 8px; cursor: pointer; }
+.show-songs__choices label:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.show-songs__choices input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.show-songs__new { display: flex; gap: .4rem; padding: .4rem .2rem .2rem; margin-top: .2rem; border-top: 1px solid var(--line); }
+.show-songs__new input { flex: 1; min-width: 0; min-height: 2.5rem; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.show-songs__new .button { min-height: 2.5rem; padding: .3rem .9rem; }
+.show-songs .show-songs__save { width: 1%; white-space: nowrap; padding-left: 0; padding-top: .45rem; padding-bottom: .45rem; }
+.show-songs__actions { display: inline-flex; gap: .4rem; }
+.show-songs__actions .button { min-height: 2.5rem; padding: .3rem .9rem; }
+.show-songs tbody tr[data-changed] { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: var(--muted); }
 @media (max-width: 900px) { .show-songs__songbook, .show-songs__updatedAt { display: none; } }
 @media (max-width: 640px) {
+  .show-songs__choices { left: auto; right: 0; }
+  .show-songs__actions { flex-direction: column; }
   .show-songs__russianTitle { display: none; }
   .show-songs__also { display: block; margin-top: .15rem; }
   .show-songs td, .show-songs th button { padding-left: .75rem; padding-right: .75rem; }
