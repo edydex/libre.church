@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
-import { MAX_CATEGORY_LENGTH, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
+import { MAX_CATEGORY_LENGTH, SONGS, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
 import { SONGBOOK } from './SongLibraryPage.jsx'
 
 const RIGHTS = [['needs-review', 'Needs review'], ['public-domain', 'Public domain'], ['licensed', 'Covered by our church license'], ['permission-granted', 'Direct permission received'],
@@ -45,8 +45,8 @@ export default function SongEditPage() {
   const [conflict, setConflict] = useState(false)
   const [message, setMessage] = useState('')
   // The categories the church's other songs use.
-  const library = useCached('show/songs', listSongs, { maxAge: 10 * 60_000 })
-  const known = (library.data || []).flatMap(song => song.categories)
+  const library = useCached(SONGS, listSongs, { maxAge: 10 * 60_000 })
+  const known = (Array.isArray(library.data) ? library.data : []).flatMap(song => song.categories || [])
 
   const current = useRef(null)
   current.current = loaded
@@ -77,7 +77,7 @@ export default function SongEditPage() {
     try {
       if (!loaded) {
         const result = await records('songs?depth=0', { method: 'POST', body: songRecord(form) })
-        refresh(cacheKey('show/songs'), listSongs).catch(() => {})
+        refresh(cacheKey(SONGS), listSongs).catch(() => {})
         setLoaded(result.doc); setForm(songForm(result.doc)); setMessage('Saved. The song can now be added to services.')
         navigate(`/songs/${result.doc.id}`, { replace: true })
         return
@@ -86,7 +86,7 @@ export default function SongEditPage() {
       const latest = await records(`songs/${encodeURIComponent(loaded.id)}?depth=0&select[updatedAt]=true`)
       if (!overwrite && latest.updatedAt !== loaded.updatedAt) { setConflict(true); return }
       const result = await records(`songs/${encodeURIComponent(loaded.id)}?depth=0`, { method: 'PATCH', body: songRecord(form, loaded) })
-      refresh(cacheKey('show/songs'), listSongs).catch(() => {})
+      refresh(cacheKey(SONGS), listSongs).catch(() => {})
       setLoaded(result.doc); setForm(songForm(result.doc)); setConflict(false); setMessage('Saved. Services get the new words when this song is added again.')
     } catch (reason) {
       // Church servers before categories keep only the first three.
@@ -98,7 +98,7 @@ export default function SongEditPage() {
     setSaving(true); setError('')
     try {
       await records(`songs/${encodeURIComponent(loaded.id)}?depth=0`, { method: 'PATCH', body: { status: 'archived' } })
-      await refresh(cacheKey('show/songs'), listSongs).catch(() => {})
+      await refresh(cacheKey(SONGS), listSongs).catch(() => {})
       navigate('/songs')
     } catch (reason) { setError(failureText(reason)); setSaving(false) }
   }
