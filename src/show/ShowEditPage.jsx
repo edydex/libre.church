@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import SlideView from './SlideView.jsx'
-import { loadShowCore, screenName } from './core.js'
-import { addPassage, addSlide, addSong, deckFor, documentSourceFor, matchRegions, prepareAdded, prepareLoaded, rowsFor, slideFields, uuid } from './editing.js'
+import CanvasEditor from './CanvasEditor.jsx'
+import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
+import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, matchRegions, newCanvasObject, prepareAdded, prepareLoaded, rowsFor, slideFields, uploadPicture, uuid, withCanvas } from './editing.js'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 
-const ADD = [['song', 'Song'], ['passage', 'Bible passage'], ['title', 'Sermon title'], ['point', 'Main point'], ['quote', 'Quote or text'], ['blank', 'Blank']]
+const ADD = [['song', 'Song'], ['passage', 'Bible passage'], ['title', 'Sermon title'], ['point', 'Main point'], ['quote', 'Quote or text'], ['picture', 'Picture'], ['other', 'Free-form slide'], ['blank', 'Blank']]
 const draftKey = syncId => `libre-show:draft:${syncId}`
 const readDraft = syncId => { try { return JSON.parse(localStorage.getItem(draftKey(syncId))) } catch { return null } }
 const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draftKey(syncId), JSON.stringify(value)) : localStorage.removeItem(draftKey(syncId)) } catch { /* storage full or off */ } }
@@ -35,6 +36,11 @@ export default function ShowEditPage() {
   const commit = useRef(null)
   // On a phone the slide's words are too small to type on, so a tap opens them in a sheet instead.
   const [sheet, setSheet] = useState(null)
+  // Pictures: for a free-form slide's object, or a whole-screen picture slide.
+  const picker = useRef(null)
+  const pictureFor = useRef(null)
+  const [uploading, setUploading] = useState(false)
+  const [canvasTools, setCanvasTools] = useState(null)
 
   const load = useCallback(async ({ keepDraft = true } = {}) => {
     const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
@@ -65,7 +71,7 @@ export default function ShowEditPage() {
   const slides = rows.filter(row => row.cue)
   const row = slides.find(item => item.id === selected) || slides[0] || null
   const deckIndex = row && deck ? deck.slides.findIndex(slide => slide.id === row.id) : -1
-  const { fields, note } = useMemo(() => core && project && row ? slideFields(core, project, row, screen) : { fields: [], note: '' }, [core, project, row, screen])
+  const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen) : { fields: [], note: '' }, [core, project, row, screen])
 
   // Typing on the slide: a click on its words turns that place into a plain editor holding the
   // words as written (no verse numbers or styling); leaving it writes them, Escape puts them back.
@@ -136,6 +142,23 @@ export default function ShowEditPage() {
     } catch (reason) { setError(failureText(reason)); return false }
   }
   commit.current = (field, text) => { if (!change(current => field.apply(current, text))) setRedraw(value => value + 1) }
+  const choosePicture = target => { pictureFor.current = target; if (picker.current) { picker.current.value = ''; picker.current.click() } }
+  const pictureChosen = async file => {
+    if (!file) return
+    const target = pictureFor.current
+    setUploading(true); setError('')
+    try {
+      const { asset, url } = await uploadPicture(file)
+      rememberAssetUrl(syncId, asset.id, url)
+      if (target === 'slide') {
+        const made = addPictureSlide(core, project, asset, row?.itemId || null)
+        if (change(() => made.project, { select: made.id })) setAdding(null)
+      } else if (row) {
+        const object = newCanvasObject('image', { assetId: asset.id, altText: asset.altText, frame: { x: 0.25, y: 0.15, width: 0.5, height: 0.7, rotation: 0 } })
+        change(current => withCanvas(core, current, row.itemId, screen, [...canvasObjects(current, row.itemId, screen), object], asset))
+      }
+    } catch (reason) { setError(failureText(reason)) } finally { setUploading(false) }
+  }
   const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setProject(last); setMessage('') }
 
   const move = step => {
@@ -190,8 +213,13 @@ export default function ShowEditPage() {
         <EditList rows={rows} selected={row?.id} onPick={setSelected} />
       </aside>
       <section className="show-edit__slide">
-        {row && deckIndex >= 0 ? <SlideView key={redraw} show={show} deck={deck} index={deckIndex} screen={screen} animate={false} onView={setSlideView} />
-          : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
+        {row && deckIndex >= 0 ? <div className="show-edit__frame">
+          <SlideView key={redraw} show={show} deck={deck} index={deckIndex} screen={screen} animate={false} onView={setSlideView} />
+          {canvas && <CanvasEditor project={project} itemId={row.itemId} screen={screen} surface={slideView?.surface} busy={uploading} tools={canvasTools}
+            onPicture={() => choosePicture('canvas')}
+            onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
+        </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
+        <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
         <div className="show-edit__actions">
           <button type="button" className="button button--primary" onClick={() => setAdding('menu')}>+ Add</button>
           <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
@@ -200,6 +228,7 @@ export default function ShowEditPage() {
           <button type="button" className="button show-edit__delete" disabled={!row} onClick={() => window.confirm(
             row.kind === 'song' && row.index === 0 ? 'Delete the whole song?' : row.readingTitle ? 'Delete the whole reading?' : 'Delete this slide?') && remove()}>Delete</button>
         </div>
+        {canvas && <div className="show-edit__canvas-tools" ref={setCanvasTools} />}
         {message && <p className="show-edit__message" role="status">{message}</p>}
         {error && <div className="error show-edit__error" role="alert"><p>{error}</p>
           {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
@@ -213,7 +242,7 @@ export default function ShowEditPage() {
     </main>
 
     {sheet && <WordsSheet field={sheet} onDone={text => { setSheet(null); if (text !== sheet.value) commit.current(sheet, text) }} onCancel={() => setSheet(null)} />}
-    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} onAdded={(made, note) => {
+    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} onPicture={() => choosePicture('slide')} onAdded={(made, note) => {
       const prepared = prepareAdded(core, project, made.project)
       if (change(() => prepared, { select: made.id, note })) setAdding(null)
     }} onError={setError} onClose={() => setAdding(null)} />}
@@ -270,7 +299,7 @@ function EditList({ rows, selected, onPick }) {
   </ol>
 }
 
-function AddSheet({ core, project, kind, setKind, selectedId, onAdded, onError, onClose }) {
+function AddSheet({ core, project, kind, setKind, selectedId, onAdded, onPicture, onError, onClose }) {
   const [busy, setBusy] = useState(false)
   const run = async work => {
     setBusy(true); onError('')
@@ -282,7 +311,8 @@ function AddSheet({ core, project, kind, setKind, selectedId, onAdded, onError, 
     {kind === 'menu' && <div className="show-edit__menu">
       {ADD.map(([key, label]) => <button key={key} type="button" className="button" disabled={busy} onClick={() => {
         if (key === 'song' || key === 'passage') setKind(key)
-        else run(async () => onAdded(addSlide(core, project, key, selectedId), key === 'blank' ? '' : 'Type the words for each language below.'))
+        else if (key === 'picture') onPicture()
+        else run(async () => onAdded(addSlide(core, project, key, selectedId), key === 'blank' ? '' : key === 'other' ? 'Add text, pictures and shapes, and place them anywhere.' : 'Type the words for each language below.'))
       }}>{label}</button>)}
     </div>}
     {kind === 'song' && <SongPicker busy={busy} onPick={syncId => run(async () => {

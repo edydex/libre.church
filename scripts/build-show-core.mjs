@@ -63,6 +63,7 @@ module.exports = {
   SERMON_TEMPLATES: templates.SERMON_TEMPLATES,
   createTemplateDraft: templates.createTemplateDraft,
   editTemplateField: templates.editTemplateField,
+  editCanvasObjects: templates.editCanvasObjects,
   insertionPoint: templates.insertionPoint,
   plannerSlides: slides.plannerSlides,
   editPlannerSlide: slides.editPlannerSlide,
