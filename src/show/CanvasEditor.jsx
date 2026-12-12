@@ -141,14 +141,14 @@ export default function CanvasEditor({ core, project, itemId, screen, surface, t
         <button type="button" className="button" onClick={() => add('brace')} disabled={objects.length >= 64}>+ Brace</button>
       </span>
       {selected && <span className="show-canvas__group">
-        {selected.type !== 'image' && <span className="show__colors" role="group" aria-label="Colour">
+        {selected.type !== 'image' && <span className="show__colors" role="group" aria-label="Color">
           {COLORS.map(([color, name]) => <button key={color} type="button" className="show__color" aria-pressed={selected.color === color} aria-label={name} title={name} style={{ '--swatch': color }}
             onClick={() => patch({ color, ...(selected.type === 'text' && selected.text ? { spans: core.applyTextStyle(selected.text, selected.spans || [], 0, selected.text.length, { foreground: undefined }) } : {}) })} />)}
         </span>}
         {selected.type === 'text' && <>
           <button type="button" className="button" aria-label="Smaller text" onClick={() => patch({ fontSize: clamp(selected.fontSize - 8, 16, 240) })}>A−</button>
           <button type="button" className="button" aria-label="Larger text" onClick={() => patch({ fontSize: clamp(selected.fontSize + 8, 16, 240) })}>A+</button>
-          {['left', 'center', 'right'].map(align => <button key={align} type="button" className="button" aria-pressed={selected.align === align} onClick={() => patch({ align })}>{{ left: 'Left', center: 'Centre', right: 'Right' }[align]}</button>)}
+          {['left', 'center', 'right'].map(align => <button key={align} type="button" className="button" aria-pressed={selected.align === align} onClick={() => patch({ align })}>{{ left: 'Left', center: 'Center', right: 'Right' }[align]}</button>)}
           <button type="button" className="button" onClick={() => startTyping(selected.id)}>Type</button>
         </>}
         {selected.type === 'circle' && <button type="button" className="button" aria-pressed={selected.filled} onClick={() => patch({ filled: !selected.filled })}>Filled</button>}

@@ -136,7 +136,7 @@ function drawMark(mark, boxes, under, over, words, dark, fresh) {
   }
   const runs = lineRuns(boxes, mark.from, mark.to)
   if (mark.tool === 'highlight') {
-    // On a dark slide the words take the colour, over a soft band; on a light one, a highlighter band.
+    // On a dark slide the words take the color, over a soft band; on a light one, a highlighter band.
     for (let index = Math.min(mark.from, mark.to); index <= Math.max(mark.from, mark.to); index++) if (dark && words[index]) words[index].style.color = color
     for (const run of runs) under.appendChild(animate(element('rect', { x: run.x - 8, y: run.y + run.h * 0.08, width: run.w + 16, height: run.h * 0.9, rx: 10,
       fill: color, 'fill-opacity': dark ? 0.2 : 0.45, class: 'show-band' })))
@@ -161,7 +161,7 @@ export function paintMarks(view, marks, seen = new Set()) {
   return seen
 }
 
-/** Whether a colour is dark (so marks colour the words instead of banding them). */
+/** Whether a color is dark (so marks color the words instead of banding them). */
 export function isDark(color) {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color || '#000000')
   if (!match) return true

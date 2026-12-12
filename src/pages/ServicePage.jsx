@@ -60,7 +60,7 @@ export default function ServicePage() {
       {at >= 0 && <button type="button" className="lead__arrow" aria-label="Previous date" disabled={at === 0} onClick={() => go(-1)}>‹</button>}
       <div className="service__title">
         <p className="service__when">{formatDay(data.date, data.timeZone)} · {formatTime(data.startsAt, data.timeZone)}</p>
-        <h1>{data.title}{data.cancelled ? ' (cancelled)' : ''}</h1>
+        <h1>{data.title}{data.cancelled ? ' (canceled)' : ''}</h1>
         {data.location && <p className="muted">{data.location}</p>}
       </div>
       {at >= 0 && <button type="button" className="lead__arrow" aria-label="Next date" disabled={at === mine.length - 1} onClick={() => go(1)}>›</button>}

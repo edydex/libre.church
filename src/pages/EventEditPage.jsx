@@ -186,7 +186,7 @@ export default function EventEditPage() {
     {chooses && organizers && <Organizers rows={organizers} setRows={setOrganizers} people={people} />}
     {adding && <p className="muted editor__hint">You will organize this event, so you see its sign-ups. You can add other organizers after saving.</p>}
 
-    {!adding && <label className="editor__check editor__cancel"><input type="checkbox" checked={form.cancelled} onChange={event => set({ cancelled: event.target.checked })} /> This event is cancelled</label>}
+    {!adding && <label className="editor__check editor__cancel"><input type="checkbox" checked={form.cancelled} onChange={event => set({ cancelled: event.target.checked })} /> This event is canceled</label>}
 
     {error && <p className="error" role="alert">{error}</p>}
     <div className="editor__actions">
