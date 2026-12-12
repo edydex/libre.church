@@ -11,7 +11,7 @@ import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 
 // What can be added, by kind, as in the church workspace.
-const CATEGORIES = [['sermon', 'Sermon'], ['song', 'Song'], ['passage', 'Bible'], ['picture', 'Picture']]
+const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A passage in each language'], ['picture', 'Picture', 'Fills the screen']]
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
   ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['other', 'Free-form slide', 'Text, pictures and shapes placed anywhere']]
 const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '' }
@@ -318,8 +318,8 @@ function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture
     </header>
     <div className="show-add__body">
       <div className="show-add__kinds" role="tablist" aria-label="Kind of slide">
-        {CATEGORIES.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={kind === key} className="show-add__kind" onClick={() => setKind(key)}>
-          <KindMark kind={key} /> {label}</button>)}
+        {CATEGORIES.map(([key, label, hint]) => <button key={key} type="button" role="tab" aria-selected={kind === key} className="show-add__kind" onClick={() => setKind(key)}>
+          <KindMark kind={key} /><span className="show-add__kind-text"><span>{label}</span><small>{hint}</small></span></button>)}
       </div>
       <button type="button" className="show-add__blank" disabled={busy} onClick={() => add('blank')}>Blank slide</button>
       <div className="show-add__pane" role="tabpanel">
