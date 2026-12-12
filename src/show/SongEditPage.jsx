@@ -1,13 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { cacheKey, refresh } from '../lib/cache.js'
+import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
-import { listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
+import { MAX_CATEGORY_LENGTH, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
 import { SONGBOOK } from './SongLibraryPage.jsx'
 
 const RIGHTS = [['needs-review', 'Needs review'], ['public-domain', 'Public domain'], ['licensed', 'Covered by our church license'], ['permission-granted', 'Direct permission received'],
   ['community-translation', 'Community or oral translation'], ['mixed', 'Mixed (explain in the notes)'], ['metadata-only', 'Listing only: no words or music included']]
-const TAGS = [['communal', 'Communal'], ['choir', 'Choir'], ['solo', 'Solo']]
+
+/** A song's categories: the church's own to tick (Communal, Choir, Solo and Youth to start), or a new one. */
+function CategoryPicker({ value, known, onChange }) {
+  const [adding, setAdding] = useState(null)
+  const names = categoryNames([...SONG_CATEGORIES, ...known, ...value])
+  const toggle = name => onChange(value.includes(name) ? value.filter(other => other !== name) : [...value, name])
+  const add = () => {
+    const [name] = categoryNames([adding || ''])
+    const existing = name && names.find(other => other.toLowerCase() === name.toLowerCase())
+    if (name && !value.includes(existing || name)) onChange([...value, existing || name])
+    setAdding(null)
+  }
+  return <fieldset className="field show-song__categories"><legend>Category</legend>
+    <div className="show-song__chips">
+      {names.map(name => <button key={name} type="button" className="show-song__chip" aria-pressed={value.includes(name)} onClick={() => toggle(name)}>{name}</button>)}
+      {adding === null
+        ? <button type="button" className="show-song__chip show-song__chip--add" onClick={() => setAdding('')}>+ New category</button>
+        : <span className="show-song__adding">
+            <input autoFocus aria-label="New category" placeholder="New category" maxLength={MAX_CATEGORY_LENGTH} value={adding} onChange={event => setAdding(event.target.value)}
+              onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add() } if (event.key === 'Escape') setAdding(null) }} />
+            <button type="button" className="button" onClick={add} disabled={!adding.trim()}>Add</button>
+            <button type="button" className="button" onClick={() => setAdding(null)}>Cancel</button>
+          </span>}
+    </div>
+  </fieldset>
+}
 
 /** One song: its titles and lyrics in both languages (blank lines separate slides), and the rest. */
 export default function SongEditPage() {
@@ -19,6 +44,9 @@ export default function SongEditPage() {
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [message, setMessage] = useState('')
+  // The categories the church's other songs use.
+  const library = useCached('show/songs', listSongs, { maxAge: 10 * 60_000 })
+  const known = (library.data || []).flatMap(song => song.categories)
 
   const current = useRef(null)
   current.current = loaded
@@ -60,7 +88,10 @@ export default function SongEditPage() {
       const result = await records(`songs/${encodeURIComponent(loaded.id)}?depth=0`, { method: 'PATCH', body: songRecord(form, loaded) })
       refresh(cacheKey('show/songs'), listSongs).catch(() => {})
       setLoaded(result.doc); setForm(songForm(result.doc)); setConflict(false); setMessage('Saved. Services get the new words when this song is added again.')
-    } catch (reason) { setError(failureText(reason)) } finally { setSaving(false) }
+    } catch (reason) {
+      // Church servers before categories keep only the first three.
+      setError(reason.path === 'tags' ? 'For now the church server saves only Communal, Choir and Solo. Other categories, like Youth, can be saved after its next update.' : failureText(reason))
+    } finally { setSaving(false) }
   }
   const archive = async () => {
     if (!window.confirm('Archive this song? It leaves the library and the songbook. Services that already have it keep their copy.')) return
@@ -102,14 +133,12 @@ export default function SongEditPage() {
           {Object.entries(SONGBOOK).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <small className="muted">{{ published: 'The church website and Heritage Songs.', members: 'Signed-in members in libre.church, and anyone with the link.', unlisted: 'Only people with the link.', private: 'Only in the church workspace and services.' }[form.songbookVisibility]}</small></label>
       </div>
+      <CategoryPicker value={form.tags} known={known} onChange={tags => set({ tags })} />
       <details className="show-song__more">
-        <summary>More: language, key, chords, source</summary>
+        <summary>More: main language, key, chords, source</summary>
         <div className="show-song__pair">
           <label className="field"><span>Main language in services</span><select value={form.defaultSongLanguage} onChange={event => set({ defaultSongLanguage: event.target.value })}>
             <option value="ru">Russian</option><option value="en">English</option></select></label>
-          <fieldset className="field show-song__tags"><legend>Sung by</legend>
-            {TAGS.map(([value, label]) => <label key={value} className="editor__check"><input type="checkbox" checked={form.tags.includes(value)}
-              onChange={event => set({ tags: event.target.checked ? [...form.tags, value] : form.tags.filter(tag => tag !== value) })} /> {label}</label>)}</fieldset>
           {field('key', 'Usual key')}
           {field('tempo', 'Tempo (BPM)', { type: 'number', min: 1, inputMode: 'numeric' })}
           {field('alternateTitles', 'Other titles people may search', { placeholder: 'Separate with commas' })}
