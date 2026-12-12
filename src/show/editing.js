@@ -35,30 +35,49 @@ export function slideFields(core, project, row, screen) {
   if (!item || !row.cue) return { fields: [], note: '' }
   const blocks = row.cue.channels?.[screen]?.blocks || []
   const shown = role => blocks.find(block => block.type === 'text' && block.role === role)?.text ?? ''
-  const template = (field, label, value, options = {}) => ({ key: `${row.itemId}|${screen}|${field}`, label, value, multiline: field !== 'heading' && field !== 'credit', ...options,
-    apply: (current, text) => core.editTemplateField(current, row.itemId, screen, field, text) })
-  if (item.sermonTemplate === 'title') return { fields: [template('heading', 'Title', item.titlesByChannel?.[screen] ?? shown('title')),
+  // Each field keeps its formatting: words typed without it (below the slide, or on a phone) keep
+  // the formatting of the words around them.
+  const template = (field, label, value, spans = [], options = {}) => ({ key: `${row.itemId}|${screen}|${field}`, label, value, spans: spans || [],
+    canFormat: field === 'heading' || field === 'body', multiline: field !== 'heading' && field !== 'credit', ...options,
+    apply: (current, text, styled) => core.editTemplateField(current, row.itemId, screen, field, text,
+      field === 'credit' || field === 'next' ? [] : styled ?? core.remapTextSpans(value, text, spans || [])) })
+  if (item.sermonTemplate === 'title') return { fields: [template('heading', 'Title', item.titlesByChannel?.[screen] ?? shown('title'), item.titleSpansByChannel?.[screen]),
     { key: `${row.itemId}|showText`, label: 'Show the title on the slide', toggle: true, value: item.sermonPresentation?.showText !== false,
       apply: (current, on) => withTitleText(current, row.itemId, on) }], note: '' }
-  if (item.sermonTemplate === 'quote') return { fields: [template('body', 'Text', item.textByChannel?.[screen] ?? shown('body')),
+  if (item.sermonTemplate === 'quote') return { fields: [template('body', 'Text', item.textByChannel?.[screen] ?? shown('body'), item.spansByChannel?.[screen]),
     template('credit', 'Source (optional)', item.quoteSourcesByChannel?.[screen] ?? '')], note: '' }
   if (item.sermonTemplate === 'point') {
     const pending = (item.pendingPointChannels || []).includes(screen)
-    return { fields: [template('heading', 'Heading (optional)', item.titlesByChannel?.[screen] ?? shown('title')),
-      pending ? template('next', 'New point', '', { placeholder: 'The point this slide adds to the outline' })
-        : template('body', 'Points', item.textByChannel?.[screen] ?? shown('body'))], note: '' }
+    return { fields: [template('heading', 'Heading (optional)', item.titlesByChannel?.[screen] ?? shown('title'), item.titleSpansByChannel?.[screen]),
+      pending ? template('next', 'New point', '', [], { placeholder: 'The point this slide adds to the outline', canFormat: false })
+        : template('body', 'Points', item.textByChannel?.[screen] ?? shown('body'), item.spansByChannel?.[screen])], note: '' }
   }
   if (item.sermonTemplate === 'other') return { fields: [], note: '', canvas: true }
-  if (item.kind === 'bible') return { fields: [], note: 'The words come from the Bible edition chosen for this passage.' }
+  if (item.kind === 'bible') {
+    // The words as shown (verse numbers included); a change is kept for this service only.
+    const fields = blocks.flatMap((block, index) => {
+      if (block.type !== 'bible') return []
+      const display = core.scriptureDisplay(block, row.cue.presetId)
+      return [{ key: `${row.id}|${screen}|${index}`, label: 'Bible text', value: display.text, spans: display.spans, canFormat: true, multiline: true,
+        apply: (current, text, styled) => {
+          const fresh = rowsFor(core, current, screen).find(other => other.id === row.id) || row
+          return core.editPlannerSlide(current, fresh, screen, index, text, styled ?? core.remapTextSpans(display.text, text, display.spans))
+        } }]
+    })
+    return { fields, note: '' }
+  }
   if (item.kind === 'blank' || item.kind === 'picture' || item.kind === 'video') return { fields: [], note: '' }
   const fields = []
   blocks.forEach((block, index) => {
     if (block.type !== 'text' || !core.editablePreviewBlock(project, row, screen, block)) return
-    fields.push({ key: `${row.id}|${screen}|${index}`, label: ROLE_LABELS[block.role] || 'Text', value: block.text, multiline: block.role !== 'title' && block.role !== 'credit',
-      apply: (current, text) => {
+    // As in the workspace, sermon and notice words can be formatted; song words cannot.
+    const canFormat = item.kind === 'sermon' || item.kind === 'notice'
+    fields.push({ key: `${row.id}|${screen}|${index}`, label: ROLE_LABELS[block.role] || 'Text', value: block.text, spans: canFormat ? block.spans || [] : [], canFormat,
+      multiline: block.role !== 'title' && block.role !== 'credit',
+      apply: (current, text, styled) => {
         // The row's cue must come from the project being changed.
         const fresh = rowsFor(core, current, screen).find(other => other.id === row.id) || row
-        return core.editPlannerSlide(current, fresh, screen, index, text)
+        return core.editPlannerSlide(current, fresh, screen, index, text, canFormat ? styled ?? core.remapTextSpans(block.text, text, block.spans || []) : undefined)
       } })
   })
   return { fields, note: item.kind === 'song' && !fields.length ? 'These words follow another screen.' : '' }
