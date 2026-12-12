@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import SlideView from './SlideView.jsx'
 import { loadShowCore, screenName } from './core.js'
-import { addPassage, addSlide, addSong, deckFor, documentSourceFor, prepareAdded, prepareLoaded, rowsFor, slideFields, uuid } from './editing.js'
+import { addPassage, addSlide, addSong, deckFor, documentSourceFor, matchRegions, prepareAdded, prepareLoaded, rowsFor, slideFields, uuid } from './editing.js'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 
@@ -28,6 +28,13 @@ export default function ShowEditPage() {
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [loadError, setLoadError] = useState('')
+  // The drawn slide, the fields typed straight on it, and a redraw after typing that changed nothing.
+  const [slideView, setSlideView] = useState(null)
+  const [onSlide, setOnSlide] = useState(() => new Set())
+  const [redraw, setRedraw] = useState(0)
+  const commit = useRef(null)
+  // On a phone the slide's words are too small to type on, so a tap opens them in a sheet instead.
+  const [sheet, setSheet] = useState(null)
 
   const load = useCallback(async ({ keepDraft = true } = {}) => {
     const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
@@ -58,6 +65,56 @@ export default function ShowEditPage() {
   const slides = rows.filter(row => row.cue)
   const row = slides.find(item => item.id === selected) || slides[0] || null
   const deckIndex = row && deck ? deck.slides.findIndex(slide => slide.id === row.id) : -1
+  const { fields, note } = useMemo(() => core && project && row ? slideFields(core, project, row, screen) : { fields: [], note: '' }, [core, project, row, screen])
+
+  // Typing on the slide: a click on its words turns that place into a plain editor holding the
+  // words as written (no verse numbers or styling); leaving it writes them, Escape puts them back.
+  useEffect(() => {
+    if (!slideView?.surface?.isConnected) { setOnSlide(new Set()); return undefined }
+    const matched = matchRegions(slideView.surface, fields)
+    const detach = []
+    for (const [field, place] of matched) {
+      let editing = false
+      place.classList.add('show-editable')
+      place.tabIndex = 0
+      place.setAttribute('role', 'textbox')
+      place.setAttribute('aria-label', `${field.label}. Click to change.`)
+      if (field.multiline) place.setAttribute('aria-multiline', 'true')
+      const begin = () => {
+        if (editing) return
+        if (parseFloat(getComputedStyle(place).fontSize) < 13) { place.blur(); setSheet(field); return }
+        editing = true
+        place.textContent = field.value
+        place.style.whiteSpace = 'pre-wrap'
+        // New lines stay in view while typing; the slide fits them again afterwards.
+        place.style.overflow = 'visible'
+        if (place.parentElement) place.parentElement.style.overflow = 'visible'
+        place.contentEditable = 'plaintext-only'
+        if (place.contentEditable !== 'plaintext-only') place.contentEditable = 'true'
+        place.focus()
+        const range = document.createRange(); range.selectNodeContents(place); range.collapse(false)
+        const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range)
+      }
+      const finish = keep => {
+        if (!editing) return
+        editing = false
+        const text = place.innerText.replace(/\n+$/, '')
+        place.contentEditable = 'false'
+        if (keep && text !== field.value) commit.current(field, text)
+        else setRedraw(value => value + 1)
+      }
+      const keys = event => {
+        if (event.key === 'Escape') { event.preventDefault(); finish(false); place.blur() }
+        else if (event.key === 'Enter' && (!field.multiline || event.metaKey || event.ctrlKey)) { event.preventDefault(); place.blur() }
+      }
+      const leave = () => finish(true)
+      place.addEventListener('focus', begin); place.addEventListener('click', begin)
+      place.addEventListener('keydown', keys); place.addEventListener('blur', leave)
+      detach.push(() => { place.removeEventListener('focus', begin); place.removeEventListener('click', begin); place.removeEventListener('keydown', keys); place.removeEventListener('blur', leave) })
+    }
+    setOnSlide(new Set([...matched.keys()].map(field => field.key)))
+    return () => { for (const off of detach) off() }
+  }, [slideView, fields])
 
   /** Every change goes through here: it must still make a valid service, or nothing changes. */
   const change = (make, { select, note = '' } = {}) => {
@@ -66,13 +123,19 @@ export default function ShowEditPage() {
       core.compileServiceProject(next, { allowEmpty: true })
       setHistory(list => [...list.slice(-29), project])
       setProject(next); setError(''); setMessage(note)
+      const nextSlides = rowsFor(core, next, screen).filter(item => item.cue)
       if (select) {
-        const first = rowsFor(core, next, screen).find(item => item.cue && (item.itemId === select || item.sectionItemId === select || item.parentId === select))
+        const first = nextSlides.find(item => item.itemId === select || item.sectionItemId === select || item.parentId === select)
         if (first) setSelected(first.id)
+      } else if (row && !nextSlides.some(item => item.id === row.id)) {
+        // Changing a song's words can renumber its slides: stay on the same one.
+        const same = nextSlides.find(item => item.itemId === row.itemId && item.index === row.index) || nextSlides[slides.indexOf(row)]
+        if (same) setSelected(same.id)
       }
       return true
     } catch (reason) { setError(failureText(reason)); return false }
   }
+  commit.current = (field, text) => { if (!change(current => field.apply(current, text))) setRedraw(value => value + 1) }
   const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setProject(last); setMessage('') }
 
   const move = step => {
@@ -107,7 +170,8 @@ export default function ShowEditPage() {
   if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
   if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
-  const { fields, note } = row ? slideFields(core, project, row, screen) : { fields: [], note: '' }
+  // Below the slide: only what can't be typed on it (words not on the slide yet, a new point, a switch).
+  const below = slideView ? fields.filter(field => !onSlide.has(field.key)) : []
   return <div className="show show-edit">
     <header className="show__bar">
       <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
@@ -126,7 +190,7 @@ export default function ShowEditPage() {
         <EditList rows={rows} selected={row?.id} onPick={setSelected} />
       </aside>
       <section className="show-edit__slide">
-        {row && deckIndex >= 0 ? <SlideView show={show} deck={deck} index={deckIndex} screen={screen} animate={false} />
+        {row && deckIndex >= 0 ? <SlideView key={redraw} show={show} deck={deck} index={deckIndex} screen={screen} animate={false} onView={setSlideView} />
           : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
         <div className="show-edit__actions">
           <button type="button" className="button button--primary" onClick={() => setAdding('menu')}>+ Add</button>
@@ -141,16 +205,30 @@ export default function ShowEditPage() {
           {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
         </div>}
         {row && <div className="show-edit__fields">
-          {fields.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
+          {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them.</p>}
+          {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
           {note && <p className="muted">{note}</p>}
         </div>}
       </section>
     </main>
 
+    {sheet && <WordsSheet field={sheet} onDone={text => { setSheet(null); if (text !== sheet.value) commit.current(sheet, text) }} onCancel={() => setSheet(null)} />}
     {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} onAdded={(made, note) => {
       const prepared = prepareAdded(core, project, made.project)
       if (change(() => prepared, { select: made.id, note })) setAdding(null)
     }} onError={setError} onClose={() => setAdding(null)} />}
+  </div>
+}
+
+/** A slide's words, large enough to type on a phone. */
+function WordsSheet({ field, onDone, onCancel }) {
+  const [text, setText] = useState(field.value)
+  return <div className="show__sheet show-edit__words" role="dialog" aria-label={field.label}>
+    <div className="show__sheet-head"><strong>{field.label}</strong>
+      <span className="editor__actions"><button type="button" className="button" onClick={onCancel}>Cancel</button>
+        <button type="button" className="button button--primary" onClick={() => onDone(text)}>Done</button></span></div>
+    {field.multiline ? <textarea autoFocus rows={Math.min(10, Math.max(4, text.split('\n').length + 1))} value={text} onChange={event => setText(event.target.value)} />
+      : <input autoFocus value={text} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') onDone(text) }} />}
   </div>
 }
 
