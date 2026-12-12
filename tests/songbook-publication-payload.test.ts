@@ -56,6 +56,9 @@ test('real songbook publishing, serving, withdrawal, and tenant boundaries', { s
     assert.equal(publication.memberShareReceiptId, null)
     assert.ok((await getCatalog()).items.some((item: { id: string }) => item.id === String(song.id)))
     assert.ok((await loadPublicSongs()).some(item => item.id === String(song.id)))
+    // Its categories are listed with it, for the apps' filters.
+    await payload.update({ collection: 'songs', id: song.id, user: admin, overrideAccess: false, data: { tags: ['youth', 'Choir'] } })
+    assert.deepEqual((await getCatalog()).items.find((item: { id: string }) => item.id === String(song.id)).categories, ['Youth', 'Choir'])
     let served = await getContent(song.id)
     assert.match(served.headers.get('cache-control') || '', /no-store/)
     let words = await served.json()

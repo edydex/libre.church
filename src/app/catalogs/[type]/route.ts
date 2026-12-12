@@ -1,6 +1,7 @@
 import {canReadBook} from '../../../../packages/book-readalong/index.js'
 import {communityRequestAccess} from '@/lib/communityMemberRequest'
 import { memberSongContent, publishedSongContent, songbookVisibility } from '@/lib/songPublication'
+import { normalizeSongTags } from '@/lib/songTags'
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
@@ -56,7 +57,8 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
   const docs = type === 'songs' ? records.flatMap<Record<string, any>>(doc => {
     const raw = doc as unknown as Record<string, unknown>
     const content = songAccess?.authenticated ? memberSongContent(raw) : publishedSongContent(raw)
-    if (songLevels.includes(songbookVisibility(raw)) && content) return [{ ...content, id: doc.id }]
+    // The song's categories come from the song itself, so the apps' filters follow a change at once.
+    if (songLevels.includes(songbookVisibility(raw)) && content) return [{ ...content, id: doc.id, categories: normalizeSongTags(raw.tags) }]
     return []
   }) : type==='books' ? records.filter(doc=>canReadBook(doc,bookAccess)) : records
 
@@ -75,6 +77,7 @@ export async function GET(request: Request, context: { params: Promise<{ type: s
         authors: 'authors' in doc ? doc.authors : undefined,
         alternateTitle: 'russianTitle' in doc ? doc.russianTitle : undefined,
         russianTitle: 'russianTitle' in doc ? doc.russianTitle : undefined,
+        ...(type === 'songs' ? { categories: Array.isArray(doc.categories) ? doc.categories : [] } : {}),
         rightsStatus:
           type !== 'songs' && 'rightsStatus' in doc
             ? doc.rightsStatus
