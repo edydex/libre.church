@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { finishSignIn } from '../lib/church.js'
+import { handoffRequest } from '../lib/handoff.js'
 import { appLink, isNativeApp } from '../lib/native.js'
 import { useChurchState } from '../ChurchContext.jsx'
 
@@ -17,7 +18,7 @@ export default function CallbackPage() {
     if (choice !== 'here' || started.current) return
     started.current = true
     finishSignIn({ server: params.get('server'), token: params.get('token') })
-      .then(() => { refresh(); navigate('/serving', { replace: true }) })
+      .then(() => { refresh(); navigate(handoffRequest('') ? '/handoff' : '/serving', { replace: true }) })
       .catch(reason => setError(reason.status === 401 ? 'This sign-in link has expired or was already used. Request a new one.' : reason.message))
   }, [choice, params, refresh, navigate])
   if (!choice) return <section className="card stack">

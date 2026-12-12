@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { SHOW_HOME, servicePath } from './paths.js'
+import SlideView from './SlideView.jsx'
+import { loadShowCore, screenName } from './core.js'
+import { addPassage, addSlide, addSong, deckFor, documentSourceFor, prepareAdded, prepareLoaded, rowsFor, slideFields, uuid } from './editing.js'
+import { churchApi } from '../lib/church.js'
+import { failureText } from '../lib/toast.js'
+
+const ADD = [['song', 'Song'], ['passage', 'Bible passage'], ['title', 'Sermon title'], ['point', 'Main point'], ['quote', 'Quote or text'], ['blank', 'Blank']]
+const draftKey = syncId => `libre-show:draft:${syncId}`
+const readDraft = syncId => { try { return JSON.parse(localStorage.getItem(draftKey(syncId))) } catch { return null } }
+const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draftKey(syncId), JSON.stringify(value)) : localStorage.removeItem(draftKey(syncId)) } catch { /* storage full or off */ } }
+
+/** Change a service: add songs, passages and sermon slides, type on slides, reorder, delete, save. */
+export default function ShowEditPage() {
+  const { syncId } = useParams()
+  const [show, setShow] = useState(null)
+  const [envelope, setEnvelope] = useState(null)
+  const [saved, setSaved] = useState(null)
+  const [project, setProject] = useState(null)
+  const [history, setHistory] = useState([])
+  const [selected, setSelected] = useState(null)
+  const [screen, setScreen] = useState('english')
+  const [adding, setAdding] = useState(null)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [conflict, setConflict] = useState(false)
+  const [loadError, setLoadError] = useState('')
+
+  const load = useCallback(async ({ keepDraft = true } = {}) => {
+    const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
+    const document = result.serviceDocument
+    const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
+    const local = keepDraft ? readDraft(syncId) : null
+    setShow({ core, renderer }); setEnvelope(document); setSaved(server); setConflict(false); setHistory([])
+    if (local?.baseRevision === document.revision && local.project) { setProject(local.project); setMessage('Your unsaved changes on this device are back.') }
+    else {
+      if (local) setMessage('This service was changed elsewhere since your unsaved changes here, so it opens as saved.')
+      writeDraft(syncId, null); setProject(server)
+    }
+  }, [syncId])
+
+  useEffect(() => { load().catch(reason => setLoadError(failureText(reason))) }, [load])
+
+  const core = show?.core
+  const dirty = Boolean(project && saved && project !== saved)
+  useEffect(() => { if (project && envelope && dirty) writeDraft(syncId, { baseRevision: envelope.revision, project }) }, [project, envelope, dirty, syncId])
+  useEffect(() => {
+    const warn = event => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const rows = useMemo(() => core && project ? rowsFor(core, project, screen) : [], [core, project, screen])
+  const deck = useMemo(() => core && project ? deckFor(core, project, syncId) : null, [core, project, syncId])
+  const slides = rows.filter(row => row.cue)
+  const row = slides.find(item => item.id === selected) || slides[0] || null
+  const deckIndex = row && deck ? deck.slides.findIndex(slide => slide.id === row.id) : -1
+
+  /** Every change goes through here: it must still make a valid service, or nothing changes. */
+  const change = (make, { select, note = '' } = {}) => {
+    try {
+      const next = make(project)
+      core.compileServiceProject(next, { allowEmpty: true })
+      setHistory(list => [...list.slice(-29), project])
+      setProject(next); setError(''); setMessage(note)
+      if (select) {
+        const first = rowsFor(core, next, screen).find(item => item.cue && (item.itemId === select || item.sectionItemId === select || item.parentId === select))
+        if (first) setSelected(first.id)
+      }
+      return true
+    } catch (reason) { setError(failureText(reason)); return false }
+  }
+  const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setProject(last); setMessage('') }
+
+  const move = step => {
+    if (!row) return
+    const index = slides.indexOf(row), target = slides[index + step]
+    if (!target) return
+    change(current => core.movePlannerSlide(current, row, target, step > 0))
+  }
+  const remove = () => {
+    if (!row) return
+    const index = slides.indexOf(row)
+    if (change(current => core.deletePlannerSlide(current, row))) setSelected(slides[index + 1]?.id || slides[index - 1]?.id || null)
+  }
+
+  const save = async () => {
+    if (!dirty || saving) return
+    setSaving(true); setError('')
+    try {
+      const result = await churchApi(`community/service-documents/${encodeURIComponent(syncId)}`, { method: 'PUT', body: {
+        schemaVersion: 1, requestId: uuid(), syncId, baseSyncVersion: envelope.syncVersion, baseRevision: envelope.revision,
+        documentSource: documentSourceFor(core, project, saved), status: 'planning', saveKind: 'manual' } })
+      const document = result.serviceDocument
+      const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
+      writeDraft(syncId, null)
+      setEnvelope(document); setSaved(server); setProject(server); setHistory([]); setMessage('Saved. SyncShow and the Show screens get it on their next load.')
+    } catch (reason) {
+      if (reason.status === 412 || reason.status === 409) setConflict(true)
+      setError(reason.status === 412 || reason.status === 409 ? 'Someone saved this service elsewhere while you were editing.' : failureText(reason))
+    } finally { setSaving(false) }
+  }
+
+  if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
+  if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
+
+  const { fields, note } = row ? slideFields(core, project, row, screen) : { fields: [], note: '' }
+  return <div className="show show-edit">
+    <header className="show__bar">
+      <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
+      <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
+      <div className="show__bar-end">
+        <div className="show__screens" role="group" aria-label="Language">
+          {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
+        </div>
+        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
+        <button type="button" className="button button--primary" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
+      </div>
+    </header>
+
+    <main className="show-edit__stage">
+      <aside className="show-edit__list" aria-label="Slides">
+        <EditList rows={rows} selected={row?.id} onPick={setSelected} />
+      </aside>
+      <section className="show-edit__slide">
+        {row && deckIndex >= 0 ? <SlideView show={show} deck={deck} index={deckIndex} screen={screen} animate={false} />
+          : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
+        <div className="show-edit__actions">
+          <button type="button" className="button button--primary" onClick={() => setAdding('menu')}>+ Add</button>
+          <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
+          <button type="button" className="button" onClick={() => move(1)} disabled={!row || slides.indexOf(row) === slides.length - 1} aria-label="Move down">↓</button>
+          <button type="button" className="button" onClick={undo} disabled={!history.length}>Undo</button>
+          <button type="button" className="button show-edit__delete" disabled={!row} onClick={() => window.confirm(
+            row.kind === 'song' && row.index === 0 ? 'Delete the whole song?' : row.readingTitle ? 'Delete the whole reading?' : 'Delete this slide?') && remove()}>Delete</button>
+        </div>
+        {message && <p className="show-edit__message" role="status">{message}</p>}
+        {error && <div className="error show-edit__error" role="alert"><p>{error}</p>
+          {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
+        </div>}
+        {row && <div className="show-edit__fields">
+          {fields.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
+          {note && <p className="muted">{note}</p>}
+        </div>}
+      </section>
+    </main>
+
+    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} onAdded={(made, note) => {
+      const prepared = prepareAdded(core, project, made.project)
+      if (change(() => prepared, { select: made.id, note })) setAdding(null)
+    }} onError={setError} onClose={() => setAdding(null)} />}
+  </div>
+}
+
+/** A field that writes to the slide when you pause typing or leave it. */
+function TextField({ field, onCommit }) {
+  if (field.toggle) return <label className="editor__check"><input type="checkbox" checked={field.value} onChange={event => onCommit(event.target.checked)} /> {field.label}</label>
+  return <TypedField field={field} onCommit={onCommit} />
+}
+
+function TypedField({ field, onCommit }) {
+  const [text, setText] = useState(field.value)
+  const timer = useRef(null)
+  const last = useRef(field.value)
+  const input = useRef(null)
+  // Undo, another language or a saved copy changes the slide: show it, unless this field is being typed in.
+  useEffect(() => {
+    if (document.activeElement === input.current || field.value === last.current) return
+    last.current = field.value; setText(field.value)
+  }, [field.value])
+  const commit = value => { clearTimeout(timer.current); if (value === last.current || (field.key.endsWith('|next') && !value.trim())) return; last.current = value; onCommit(value) }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const props = { ref: input, value: text, placeholder: field.placeholder || '', onBlur: () => commit(text),
+    onChange: event => { const value = event.target.value; setText(value); clearTimeout(timer.current); if (!field.key.endsWith('|next')) timer.current = setTimeout(() => commit(value), 700) } }
+  return <label className="field">
+    <span>{field.label}</span>
+    {field.multiline ? <textarea rows={Math.min(8, Math.max(3, text.split('\n').length + 1))} {...props} /> : <input {...props} />}
+    {field.key.endsWith('|next') && <button type="button" className="button" onClick={() => { commit(text); setText('') }} disabled={!text.trim()}>Add point</button>}
+  </label>
+}
+
+function EditList({ rows, selected, onPick }) {
+  const list = useRef(null)
+  useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [selected])
+  return <ol className="show__slides" ref={list}>
+    {rows.map(row => row.cue
+      ? <li key={row.id}><button type="button" aria-current={row.id === selected} onClick={() => onPick(row.id)} style={{ paddingLeft: `${0.5 + Math.min(row.depth, 3) * 0.9}rem` }}>
+          <span className="show__number">{row.number}</span><span>{row.title || row.kind}</span></button></li>
+      : <li key={row.id}><span className="show__group">{row.title}</span></li>)}
+  </ol>
+}
+
+function AddSheet({ core, project, kind, setKind, selectedId, onAdded, onError, onClose }) {
+  const [busy, setBusy] = useState(false)
+  const run = async work => {
+    setBusy(true); onError('')
+    try { await work() } catch (reason) { onError(failureText(reason)) } finally { setBusy(false) }
+  }
+  return <div className="show__sheet" role="dialog" aria-label="Add">
+    <div className="show__sheet-head"><strong>{kind === 'song' ? 'Add a song' : kind === 'passage' ? 'Add a Bible passage' : 'Add after this slide'}</strong>
+      <button type="button" className="button" onClick={onClose}>Close</button></div>
+    {kind === 'menu' && <div className="show-edit__menu">
+      {ADD.map(([key, label]) => <button key={key} type="button" className="button" disabled={busy} onClick={() => {
+        if (key === 'song' || key === 'passage') setKind(key)
+        else run(async () => onAdded(addSlide(core, project, key, selectedId), key === 'blank' ? '' : 'Type the words for each language below.'))
+      }}>{label}</button>)}
+    </div>}
+    {kind === 'song' && <SongPicker busy={busy} onPick={syncId => run(async () => {
+      const made = await addSong(core, project, syncId, selectedId)
+      onAdded(made, made.unaligned ? 'Added. One translation doesn’t follow the same verses, so its screen shows the main language for now.' : '')
+    })} />}
+    {kind === 'passage' && <PassagePicker busy={busy} onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />}
+  </div>
+}
+
+function SongPicker({ busy, onPick }) {
+  const [songs, setSongs] = useState(null)
+  const [search, setSearch] = useState('')
+  useEffect(() => { churchApi('community/service-documents/library/songs').then(result => setSongs(result.items), () => setSongs([])) }, [])
+  const words = search.trim().toLowerCase()
+  const shown = (songs || []).filter(song => !words || `${song.title} ${song.russianTitle || ''}`.toLowerCase().includes(words)).slice(0, 40)
+  return <>
+    <label className="field"><span className="sr-only">Find a song</span><input type="search" autoFocus placeholder="Find a song" value={search} onChange={event => setSearch(event.target.value)} /></label>
+    {songs === null ? <p className="muted">Loading the song library…</p> : <ul className="show-edit__songs">
+      {shown.map(song => <li key={song.syncId}><button type="button" disabled={busy} onClick={() => onPick(song.syncId)}>
+        <strong>{song.title}</strong>{song.russianTitle && song.russianTitle !== song.title && <span className="muted">{song.russianTitle}</span>}</button></li>)}
+      {!shown.length && <li className="muted">{songs.length ? 'No song matches.' : 'The song library is empty.'}</li>}
+    </ul>}
+  </>
+}
+
+function PassagePicker({ busy, onAdd }) {
+  const [catalog, setCatalog] = useState(null)
+  const [reference, setReference] = useState('')
+  const [english, setEnglish] = useState('')
+  const [russian, setRussian] = useState('')
+  const [sermon, setSermon] = useState(false)
+  useEffect(() => {
+    churchApi('community/service-documents/library/bible-passage').then(result => {
+      setCatalog(result)
+      const first = language => result.translations.find(edition => edition.language === language)?.id || result.translations[0]?.id || ''
+      setEnglish(value => value || first('en')); setRussian(value => value || first('ru'))
+    }, () => setCatalog({ translations: [], books: [] }))
+  }, [])
+  if (!catalog) return <p className="muted">Loading the Bible list…</p>
+  const editions = language => catalog.translations.filter(edition => !edition.language || edition.language === language)
+  return <form className="stack" onSubmit={event => { event.preventDefault(); onAdd({ reference, catalog, english, russian, sermon }) }}>
+    <label className="field"><span>Passage</span><input autoFocus value={reference} placeholder="John 3:16-18" onChange={event => setReference(event.target.value)} /></label>
+    <div className="editor__row">
+      <label className="field"><span>English</span><select value={english} onChange={event => setEnglish(event.target.value)}>
+        {editions('en').map(edition => <option key={edition.id} value={edition.id}>{edition.name || edition.id}</option>)}</select></label>
+      <label className="field"><span>Русский</span><select value={russian} onChange={event => setRussian(event.target.value)}>
+        {editions('ru').map(edition => <option key={edition.id} value={edition.id}>{edition.name || edition.id}</option>)}</select></label>
+    </div>
+    <label className="editor__check"><input type="checkbox" checked={sermon} onChange={event => setSermon(event.target.checked)} /> Part of the sermon (no reading title or blank after it)</label>
+    <button type="submit" className="button button--primary" disabled={busy || !reference.trim()}>{busy ? 'Adding…' : 'Add passage'}</button>
+  </form>
+}

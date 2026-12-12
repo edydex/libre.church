@@ -20,7 +20,7 @@ button { font: inherit; }
 .app__church { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app__church small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
 .app__main { width: 100%; max-width: 900px; margin: 0 auto; padding: 1rem 1rem 6rem; }
-.app__nav { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(var(--tabs, 3), 1fr); background: var(--surface);
+.app__nav { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 .app__nav a { display: grid; justify-items: center; gap: .1rem; padding: .55rem .25rem; color: var(--muted); text-decoration: none; font-size: .8rem; }
 .app__nav a.current { color: var(--accent); font-weight: 700; }
@@ -379,3 +379,64 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-screen__wait p { margin: 0; }
 .show-screen__tip { font-size: .9rem; color: #8a948f; }
 .show-slide__note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #9aa39f; font-size: .9rem; }
+/* Show editor: the slide and what can be typed on it, the slide list beside it on wider screens. */
+.show__edit { min-height: 2.5rem; padding: .3rem .9rem; }
+.show-list__new { justify-self: start; }
+.show-list__form { padding: 1rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.show-list__item { display: flex; gap: .5rem; align-items: stretch; }
+.show-list__item > a:first-child { flex: 1; min-width: 0; }
+.show-list__edit { align-self: center; min-height: 2.5rem; padding: .3rem .9rem; }
+.show-edit__stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem; align-content: start; }
+.show-edit__list { order: 2; border-top: 1px solid var(--line); padding-top: .5rem; }
+.show-edit__slide { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.show-edit__slide > * { flex: none; }
+.show-edit__empty { display: grid; place-items: center; color: #9aa39f; text-align: center; padding: 1rem; }
+.show-edit__empty p { margin: 0; }
+.show-edit__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.show-edit__actions .button { min-height: 2.75rem; padding: .4rem .9rem; }
+.show-edit__delete { color: var(--danger); margin-left: auto; }
+.show-edit__message { margin: 0; color: var(--accent); font-size: .92rem; }
+.show-edit__error p { margin: 0 0 .5rem; }
+.show-edit__fields { display: grid; gap: .8rem; }
+.show-edit__fields .field > span { font-weight: 600; font-size: .95rem; }
+.show-edit__fields textarea, .show-edit__fields input:not([type="checkbox"]), .show__sheet .field input, .show__sheet .field select { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.show-edit__fields textarea { resize: vertical; line-height: 1.45; }
+.show-edit__fields .field .button { justify-self: start; margin-top: .3rem; }
+.show-edit__menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.show-edit__menu .button { min-height: 3.25rem; }
+.show-edit__songs { list-style: none; margin: 0; padding: 0; display: grid; max-height: 50dvh; overflow-y: auto; border-top: 1px solid var(--line); }
+.show-edit__songs li { border-bottom: 1px solid var(--line); }
+.show-edit__songs button { display: grid; width: 100%; padding: .6rem .3rem; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.show-edit__songs li.muted { padding: .6rem .3rem; }
+@media (min-width: 1000px) {
+  .show-edit__stage { grid-template-columns: 17rem minmax(0, 1fr); align-items: start; height: calc(100dvh - 4rem); }
+  .show-edit__list { order: 0; border-top: 0; padding-top: 0; overflow-y: auto; max-height: 100%; border-right: 1px solid var(--line); padding-right: .5rem; }
+  .show-edit__slide { max-width: 60rem; overflow-y: auto; max-height: 100%; }
+  .show__sheet { left: 50%; right: auto; width: min(40rem, 100vw); transform: translateX(-50%); }
+}
+/* A phone: the title on one row, the language, Present and Save on the next. */
+@media (max-width: 430px) {
+  .show__bar-end { width: 100%; flex-wrap: nowrap; }
+  .show__bar-end .button { min-height: 2.5rem; padding: .3rem .75rem; }
+  .show__screens button { padding: .2rem .6rem; }
+  .show-edit .show__bar-end .button--primary { margin-left: auto; }
+}
+/* A phone held sideways: the slide on the left, the buttons and its words on the right. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .show-edit__stage { padding: .5rem 1rem; }
+  .show-edit__slide { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .6rem 1rem; align-items: start; }
+  .show-edit__slide > .show-slide { grid-column: 1; grid-row: 1 / span 4; }
+  .show-edit__slide > :not(.show-slide) { grid-column: 2; }
+  .show-edit__actions .button { padding: .3rem .6rem; }
+}
+/* libre.show's own pages: the welcome, and the account corner. */
+.show-welcome { max-width: 34rem; margin: 0 auto; padding: max(3rem, env(safe-area-inset-top)) 1.25rem 3rem; display: grid; gap: 1rem; justify-items: start; }
+.show-welcome h1 { font-size: 2rem; margin: 0; }
+.show-welcome p { margin: 0; }
+.show-welcome__lead { font-size: 1.1rem; }
+.show-welcome__more { display: grid; gap: .5rem; margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.show-welcome__more h2 { font-size: 1rem; margin: 0; }
+.show-home .app__main { padding-bottom: 2rem; }
+.show-home__account { display: flex; align-items: center; gap: .75rem; }
+.show-home__account .button { min-height: 2.5rem; padding: .3rem .9rem; }

@@ -35,11 +35,13 @@ export default function SlideView({ show, deck, index, screen, marks = [], draft
       }
       container.replaceChildren(built.element)
       // A slide in a hidden box (the next-slide preview on a sideways phone) has nothing to fit yet.
-      const relayout = () => { try { built.relayout() } catch { /* no size yet; the next resize fits it */ } }
+      const relayout = () => { try { built.relayout(); return true } catch { return false /* no size yet; the next resize fits it */ } }
       await built.prepare().catch(() => {})
       await document.fonts?.ready
       if (!live) return
-      relayout()
+      // A box that is still being laid out (a page that just changed) gets a few frames to take its size.
+      for (let frame = 0; frame < 30 && live && !relayout(); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+      if (!live) return
       const surface = built.element.querySelector('.native-scene-surface')
       const words = indexWords(surface)
       const under = markLayer(surface, CANVAS, true), over = markLayer(surface, CANVAS, false)
@@ -55,6 +57,7 @@ export default function SlideView({ show, deck, index, screen, marks = [], draft
       setView(measure())
       observer = new ResizeObserver(() => { if (!live) return; relayout(); setView(measure()) })
       observer.observe(container)
+      observer.observe(built.element)
     })()
     return () => { live = false; observer?.disconnect(); built?.destroy?.(); container.replaceChildren() }
   }, [scene, renderer, deck.syncId])
