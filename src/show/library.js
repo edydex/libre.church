@@ -18,6 +18,7 @@ export async function records(path, { method = 'GET', body } = {}) {
       : field?.message ? `${field.label || field.path}: ${field.message}` : first?.message || result.message || 'Something went wrong. Please try again.'
     const error = new Error(message)
     error.status = response.status
+    error.path = field?.path
     throw error
   }
   return result
@@ -25,7 +26,27 @@ export async function records(path, { method = 'GET', body } = {}) {
 
 // ── Songs ────────────────────────────────────────────────────────────────────────────────────────
 
-const LISTED = ['title', 'russianTitle', 'authors', 'songbookVisibility', 'updatedAt']
+const LISTED = ['title', 'russianTitle', 'authors', 'tags', 'songbookVisibility', 'updatedAt']
+
+// A song's categories: who sings it. Each church names its own; these four come first. Church servers
+// before categories stored only the first three, in lowercase, and still expect them that way.
+export const SONG_CATEGORIES = ['Communal', 'Choir', 'Solo', 'Youth']
+const STORED = { communal: 'communal', choir: 'choir', solo: 'solo' }
+export const MAX_CATEGORY_LENGTH = 40
+
+/** Categories as people read them: tidied, a starting one in its usual spelling, each once. */
+export function categoryNames(values) {
+  const seen = new Set(), names = []
+  for (const value of Array.isArray(values) ? values : []) {
+    if (typeof value !== 'string') continue
+    const typed = value.replace(/\s+/g, ' ').trim()
+    const name = SONG_CATEGORIES.find(known => known.toLowerCase() === typed.toLowerCase()) ?? typed
+    if (!name || seen.has(name.toLowerCase())) continue
+    seen.add(name.toLowerCase()); names.push(name)
+  }
+  return names
+}
+const storedCategory = name => STORED[name.toLowerCase()] ?? name
 export const SONG_FIELDS = ['title', 'russianTitle', 'lyrics', 'russianLyrics', 'authors', 'chordSheet', 'russianChordSheet', 'songbookVisibility', 'defaultSongLanguage',
   'tags', 'key', 'tempo', 'alternateTitles', 'description', 'rightsStatus', 'ccliNumber', 'copyright', 'rightsNotes', 'sourceUrl']
 
@@ -33,7 +54,8 @@ export const SONG_FIELDS = ['title', 'russianTitle', 'lyrics', 'russianLyrics', 
 export async function listSongs() {
   const select = LISTED.map(field => `select[${field}]=true`).join('&')
   const result = await records(`songs?depth=0&limit=2000&sort=title&where[status][not_equals]=archived&${select}`)
-  return result.docs.map(song => ({ id: song.id, title: song.title, russianTitle: song.russianTitle || '', authors: song.authors || [], songbook: song.songbookVisibility, updatedAt: song.updatedAt }))
+  return result.docs.map(song => ({ id: song.id, title: song.title, russianTitle: song.russianTitle || '', authors: song.authors || [], categories: categoryNames(song.tags),
+    songbook: song.songbookVisibility, updatedAt: song.updatedAt }))
 }
 
 export const readSong = id => records(`songs/${encodeURIComponent(id)}?depth=0`)
@@ -44,7 +66,7 @@ export function songForm(song = {}) {
   for (const field of SONG_FIELDS) form[field] = song[field] ?? ''
   form.authors = (song.authors || []).join(', ')
   form.alternateTitles = (song.alternateTitles || []).join(', ')
-  form.tags = song.tags || []
+  form.tags = categoryNames(song.tags)
   form.songbookVisibility = song.songbookVisibility || 'members'
   form.defaultSongLanguage = song.defaultSongLanguage || 'ru'
   form.rightsStatus = song.rightsStatus || 'needs-review'
@@ -56,7 +78,8 @@ const list = text => String(text || '').split(/[,\n]/).map(part => part.trim()).
 
 /** What the server stores for the form (only what changed since the stored song `before`, if given). */
 export function songRecord(form, before = null) {
-  const record = { ...form, authors: list(form.authors), alternateTitles: list(form.alternateTitles), tempo: form.tempo === '' ? null : Number(form.tempo) }
+  const record = { ...form, authors: list(form.authors), alternateTitles: list(form.alternateTitles), tempo: form.tempo === '' ? null : Number(form.tempo),
+    tags: categoryNames(form.tags).map(storedCategory) }
   for (const field of ['title', 'russianTitle']) record[field] = String(record[field] || '').trim()
   if (!before) return record
   const old = songRecord(songForm(before))
@@ -85,6 +108,10 @@ export function saveSermonDetails(item, { title, speaker, serviceDate }) {
 /** Someone from the directory as the preacher, or nobody. */
 export const setSermonPreacher = (syncId, personId) => churchApi(`community/sermon-presentations/${encodeURIComponent(syncId)}/preacher`,
   { method: 'POST', body: { personId: personId ? Number(personId) : null } })
+
+/** A sermon leaves the lists for good (services that include it keep their slides). */
+export const archiveSermon = item => churchApi(`community/sermon-presentations/${encodeURIComponent(item.syncId)}/archive`,
+  { method: 'POST', body: { baseRevision: item.revision } })
 
 /** A sermon's slides: made on first opening, then edited like a service. */
 export async function openSermonSlides(syncId) {

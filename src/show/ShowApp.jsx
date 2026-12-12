@@ -64,7 +64,7 @@ function SignedIn({ children }) {
 // The tabs along the top, each shown to those whose permissions reach it.
 const TABS = [
   { to: '/', label: 'Services', may: () => true, icon: 'M4 5h16v11H4zM8 20h8M12 16v4', Page: ShowPage },
-  { to: '/songs', label: 'Songs', may: permissions => permissions.includes('songs'), icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', Page: SongLibraryPage },
+  { to: '/songs', label: 'Songs', may: permissions => permissions.includes('songs'), icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', Page: SongLibraryPage, wide: true },
   { to: '/sermons', label: 'Sermons', may: permissions => permissions.includes('sermons') || permissions.includes('own-sermons'), icon: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5zm8 1v14', Page: SermonsPage },
 ]
 
@@ -78,7 +78,7 @@ function Home({ tab = '/' }) {
   }
   const permissions = profile?.permissions || []
   const tabs = TABS.filter(item => item.may(permissions))
-  const { Page } = TABS.find(item => item.to === tab) || TABS[0]
+  const { Page, wide } = TABS.find(item => item.to === tab) || TABS[0]
   return <div className="app show-home">
     <header className="app__header">
       <span className="app__church">{church?.name}<small>libre.show</small></span>
@@ -89,7 +89,7 @@ function Home({ tab = '/' }) {
       {tabs.map(item => <NavLink key={item.to} to={item.to} end className="show-tabs__tab">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} /></svg>{item.label}</NavLink>)}
     </nav>}
-    <main className="app__main"><Page /></main>
+    <main className={wide ? 'app__main show-home__wide' : 'app__main'}><Page /></main>
   </div>
 }
 
