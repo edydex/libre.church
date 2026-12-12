@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { SHOW_HOME, servicePath } from './paths.js'
 import SlideView from './SlideView.jsx'
 import { loadShowCore, screenName } from './core.js'
 import { addPassage, addSlide, addSong, deckFor, documentSourceFor, prepareAdded, prepareLoaded, rowsFor, slideFields, uuid } from './editing.js'
@@ -103,19 +104,19 @@ export default function ShowEditPage() {
     } finally { setSaving(false) }
   }
 
-  if (loadError) return <div className="show show--message"><Link to="/show">← Services</Link><p className="error" role="alert">{loadError}</p></div>
-  if (!core || !project) return <div className="show show--message"><Link to="/show">← Services</Link><p className="muted">Loading the service…</p></div>
+  if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
+  if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
   const { fields, note } = row ? slideFields(core, project, row, screen) : { fields: [], note: '' }
   return <div className="show show-edit">
     <header className="show__bar">
-      <Link to="/show" className="show__back" aria-label="Back to services">‹</Link>
+      <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
       <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
       <div className="show__bar-end">
         <div className="show__screens" role="group" aria-label="Language">
           {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
         </div>
-        <Link className="button" to={`/show/${encodeURIComponent(syncId)}`} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
+        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
         <button type="button" className="button button--primary" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
     </header>

@@ -20,7 +20,7 @@ button { font: inherit; }
 .app__church { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app__church small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
 .app__main { width: 100%; max-width: 900px; margin: 0 auto; padding: 1rem 1rem 6rem; }
-.app__nav { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(var(--tabs, 3), 1fr); background: var(--surface);
+.app__nav { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 .app__nav a { display: grid; justify-items: center; gap: .1rem; padding: .55rem .25rem; color: var(--muted); text-decoration: none; font-size: .8rem; }
 .app__nav a.current { color: var(--accent); font-weight: 700; }
@@ -430,3 +430,13 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   .show-edit__slide > :not(.show-slide) { grid-column: 2; }
   .show-edit__actions .button { padding: .3rem .6rem; }
 }
+/* libre.show's own pages: the welcome, and the account corner. */
+.show-welcome { max-width: 34rem; margin: 0 auto; padding: max(3rem, env(safe-area-inset-top)) 1.25rem 3rem; display: grid; gap: 1rem; justify-items: start; }
+.show-welcome h1 { font-size: 2rem; margin: 0; }
+.show-welcome p { margin: 0; }
+.show-welcome__lead { font-size: 1.1rem; }
+.show-welcome__more { display: grid; gap: .5rem; margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.show-welcome__more h2 { font-size: 1rem; margin: 0; }
+.show-home .app__main { padding-bottom: 2rem; }
+.show-home__account { display: flex; align-items: center; gap: .75rem; }
+.show-home__account .button { min-height: 2.5rem; padding: .3rem .9rem; }
