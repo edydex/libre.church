@@ -50,6 +50,10 @@ const storedCategory = name => STORED[name.toLowerCase()] ?? name
 export const SONG_FIELDS = ['title', 'russianTitle', 'lyrics', 'russianLyrics', 'authors', 'chordSheet', 'russianChordSheet', 'songbookVisibility', 'defaultSongLanguage',
   'tags', 'key', 'tempo', 'alternateTitles', 'description', 'rightsStatus', 'ccliNumber', 'copyright', 'rightsNotes', 'sourceUrl']
 
+// The saved copy of the song list. Its name changes whenever what a listed song holds changes, so a
+// copy saved by an earlier libre.show is never read as the new kind.
+export const SONGS = 'show/songs-v2'
+
 /** Every song of the church that isn't archived, by title. */
 export async function listSongs() {
   const select = LISTED.map(field => `select[${field}]=true`).join('&')
