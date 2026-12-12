@@ -5,7 +5,9 @@ import { useProfile } from '../lib/profile.js'
 import { SONGS, listSongs } from './library.js'
 import PageHead from './PageHead.jsx'
 
-export const SONGBOOK = { published: 'On the website', members: 'Members', unlisted: 'Link only', private: 'Not in the songbook' }
+// Who can see a song, in the church workspace's words, from the most public to the least.
+export const PUBLICATION = { published: 'Published', members: 'Members', unlisted: 'Unlisted', private: 'Private' }
+const LEVEL = Object.keys(PUBLICATION)
 
 const updated = value => value ? new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''
 // Each column, and what it sorts by (songs without a category sort last).
@@ -13,7 +15,7 @@ const COLUMNS = [
   ['title', 'English title', song => song.title],
   ['russianTitle', 'Russian title', song => song.russianTitle],
   ['category', 'Category', song => song.categories.join(', ') || '￿'],
-  ['songbook', 'Songbook', song => SONGBOOK[song.songbook] || ''],
+  ['songbook', 'Publication status', song => String(LEVEL.includes(song.songbook) ? LEVEL.indexOf(song.songbook) : LEVEL.length)],
   ['updatedAt', 'Updated', song => song.updatedAt || ''],
 ]
 
@@ -68,7 +70,7 @@ export default function SongLibraryPage() {
             {song.russianTitle && song.russianTitle !== song.title && <span className="show-songs__also">{song.russianTitle}</span>}</td>
           <td className="show-songs__russianTitle">{song.russianTitle}</td>
           <td className="show-songs__category">{song.categories.join(', ')}</td>
-          <td className="show-songs__songbook">{SONGBOOK[song.songbook]}</td>
+          <td className="show-songs__songbook">{PUBLICATION[song.songbook]}</td>
           <td className="show-songs__updatedAt">{updated(song.updatedAt)}</td>
         </tr>)}</tbody>
       </table>

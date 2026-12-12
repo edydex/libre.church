@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
 import { MAX_CATEGORY_LENGTH, SONGS, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
-import { SONGBOOK } from './SongLibraryPage.jsx'
+import { PUBLICATION } from './SongLibraryPage.jsx'
 
 const RIGHTS = [['needs-review', 'Needs review'], ['public-domain', 'Public domain'], ['licensed', 'Covered by our church license'], ['permission-granted', 'Direct permission received'],
   ['community-translation', 'Community or oral translation'], ['mixed', 'Mixed (explain in the notes)'], ['metadata-only', 'Listing only: no words or music included']]
@@ -129,8 +129,8 @@ export default function SongEditPage() {
       </div>
       <div className="show-song__pair">
         {field('authors', 'Authors', { placeholder: 'Separate names with commas' })}
-        <label className="field"><span>Songbook</span><select value={form.songbookVisibility} onChange={event => set({ songbookVisibility: event.target.value })}>
-          {Object.entries(SONGBOOK).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <label className="field"><span>Publication status</span><select value={form.songbookVisibility} onChange={event => set({ songbookVisibility: event.target.value })}>
+          {Object.entries(PUBLICATION).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <small className="muted">{{ published: 'The church website and Heritage Songs.', members: 'Signed-in members in libre.church, and anyone with the link.', unlisted: 'Only people with the link.', private: 'Only in the church workspace and services.' }[form.songbookVisibility]}</small></label>
       </div>
       <CategoryPicker value={form.tags} known={known} onChange={tags => set({ tags })} />
