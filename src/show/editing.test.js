@@ -49,3 +49,19 @@ describe('the Show editor builds services with the planner’s own steps', () =>
     expect(Object.keys(parsed.items)).toHaveLength(2)
   })
 })
+
+describe('typing on the slide finds each field’s words where the slide draws them', () => {
+  test('by the words themselves, whatever the layout and line breaks', async () => {
+    const { matchRegions } = await import('./editing.js')
+    const surface = document.createElement('div')
+    surface.innerHTML = `<div class="native-scene-title">Strong in the Lord</div>
+      <div class="native-scene-body"><div class="native-song-primary">Славен Господь\nнаш</div><div class="native-song-secondary">Glory to God</div></div>
+      <div class="native-scene-credit">— Paul</div>`
+    const field = (key, value, extra = {}) => ({ key, value, label: key, ...extra })
+    const fields = [field('heading', 'Strong in the Lord'), field('ru', 'Славен Господь наш'), field('en', 'Glory\nto God'), field('credit', '— Paul'),
+      field('empty', ''), field('x|next', 'New point'), field('show', true, { toggle: true }), field('missing', 'Not on this slide')]
+    const matched = matchRegions(surface, fields)
+    const where = Object.fromEntries([...matched].map(([item, place]) => [item.key, place.className]))
+    expect(where).toEqual({ heading: 'native-scene-title', ru: 'native-song-primary', en: 'native-song-secondary', credit: 'native-scene-credit' })
+  })
+})
