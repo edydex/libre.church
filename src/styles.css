@@ -486,7 +486,9 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
 .show-add__kind { display: grid; justify-items: center; gap: .15rem; min-height: 3.4rem; padding: .35rem .2rem; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
 .show-add__kind[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.show-add__mark { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.show-add__mark { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.show-add__kind-text { display: grid; text-align: center; }
+.show-add__kind-text small { display: none; }
 .show-add__blank { grid-area: blank; justify-self: start; min-height: 2.6rem; padding: 0 .2rem; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .show-add__pane { grid-area: pane; min-width: 0; }
 .show-add__pane .show-edit__songs { max-height: none; }
@@ -515,11 +517,38 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__picture p { margin: 0; }
 .show-add__picture .button { justify-self: start; }
 .show-add__picture .show-add__sketch { max-width: 20rem; }
-@media (min-width: 600px) { .show-add__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .show-add__kinds { max-width: 36rem; } }
-@media (min-width: 900px) {
-  .show-add__body { grid-template-columns: 11rem minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "kinds pane" "blank pane"; column-gap: 2rem; row-gap: .5rem; padding-top: 1.5rem; }
-  .show-add__kinds { grid-template-columns: none; align-content: start; position: sticky; top: 5rem; }
-  .show-add__kind { display: flex; justify-content: flex-start; align-items: center; gap: .55rem; min-height: 2.6rem; padding: 0 .8rem; border: 0; border-radius: 10px; font-size: 1rem; }
-  .show-add__kind:not([aria-selected="true"]):hover { background: var(--line); }
-  .show-add__blank { align-self: start; padding-left: .8rem; }
+/* From tablets up the page uses its space: the sketches are two by two, as large as the window
+   allows in both directions (--card is one sketch's width), and the words grow with them. */
+@media (min-width: 600px) {
+  .show-add__body { --card: clamp(12rem, min(calc((100dvh - 25rem) / 2 * 16 / 9), calc((100vw - 3.5rem) / 2)), 40rem);
+    width: min(100%, calc(2 * var(--card) + 3.5rem)); gap: 1.25rem; padding-top: 1.5rem; }
+  .show-add__kinds { gap: .5rem; }
+  .show-add__kind { min-height: 4rem; font-size: 1.05rem; }
+  .show-add__mark { width: 1.45rem; height: 1.45rem; }
+  .show-add__cards { gap: 1.5rem; }
+  .show-add__card strong { font-size: 1.2rem; margin-top: .5rem; }
+  .show-add__card .muted { font-size: 1rem; }
+  .show-add__blank { font-size: 1.05rem; }
+  .show-add__pane .field input, .show-add__pane .field select { min-height: 3.25rem; font-size: 1.1rem; }
+  .show-add__pane .field span, .show-add__pane .editor__check { font-size: 1.05rem; }
+  .show-add__pane .show-edit__songs button { padding: .85rem .4rem; font-size: 1.1rem; }
+  .show-add__pane form { max-width: 44rem; }
+  .show-add__pane form .button { min-height: 3.25rem; font-size: 1.05rem; }
+  .show-add__picture { max-width: calc(var(--card) * 1.2); font-size: 1.05rem; }
+  .show-add__picture .show-add__sketch { max-width: none; }
+  .show-add__picture .button { min-height: 3.25rem; font-size: 1.05rem; }
 }
+@media (min-width: 900px) {
+  /* The kinds take a wide column of their own, each with a line saying what it holds. */
+  .show-add__body { --card: clamp(14rem, min(calc((100dvh - 19rem) / 2 * 16 / 9), calc((100vw - 25rem) / 2)), 40rem);
+    width: min(100%, calc(2 * var(--card) + 25rem)); grid-template-columns: 19rem minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "kinds pane" "blank pane"; column-gap: 2.5rem; row-gap: 1rem; }
+  .show-add__kinds { grid-template-columns: none; align-content: start; gap: .6rem; position: sticky; top: 5.5rem; }
+  .show-add__kind { display: flex; justify-content: flex-start; align-items: center; gap: 1rem; min-height: 5rem; padding: .7rem 1.1rem; border: 1px solid var(--line); border-radius: 14px; font-size: 1.3rem; }
+  .show-add__kind[aria-selected="true"] { border-color: var(--accent); }
+  .show-add__kind:not([aria-selected="true"]):hover { background: var(--line); }
+  .show-add__mark { width: 1.8rem; height: 1.8rem; }
+  .show-add__kind-text { text-align: left; line-height: 1.25; }
+  .show-add__kind-text small { display: block; font-size: .95rem; opacity: .8; margin-top: .15rem; }
+  .show-add__blank { align-self: start; padding-left: 1.1rem; font-size: 1.15rem; }
+}
+.show-add__bar .show__title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
