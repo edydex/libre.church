@@ -446,3 +446,19 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit .show-editable[contenteditable="plaintext-only"], .show-edit .show-editable[contenteditable="true"] { outline: 2px solid var(--accent); caret-color: #fff; }
 .show-edit__tip { margin: 0; font-size: .9rem; }
 .show-edit__words textarea, .show-edit__words input { width: 100%; min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; line-height: 1.45; }
+/* Free-form slides: a layer over the drawn slide shows each object; the chosen one gets handles. */
+.show-edit__frame { position: relative; }
+.show-canvas { position: absolute; inset: 0; touch-action: none; }
+.show-canvas--typing { pointer-events: none; }
+.show-canvas__object { position: absolute; transform-origin: center; cursor: grab; outline: 1px dashed rgb(255 255 255 / 25%); outline-offset: 2px; touch-action: none; }
+@media (hover: hover) { .show-canvas__object:hover { outline-color: rgb(255 255 255 / 55%); } }
+.show-canvas__object.show-canvas__object--selected { outline: 2px solid #5fb8ff; cursor: move; }
+.show-canvas__handle { position: absolute; width: 18px; height: 18px; background: #5fb8ff; border: 2px solid #fff; touch-action: none; }
+.show-canvas__handle--resize { right: -10px; bottom: -10px; border-radius: 4px; cursor: nwse-resize; }
+.show-canvas__handle--rotate { left: calc(50% - 9px); top: -30px; border-radius: 50%; cursor: grab; }
+@media (pointer: coarse) { .show-canvas__handle { width: 26px; height: 26px; } .show-canvas__handle--resize { right: -14px; bottom: -14px; } .show-canvas__handle--rotate { left: calc(50% - 13px); top: -40px; } }
+.show-edit__canvas-tools { display: grid; gap: .5rem; }
+.show-canvas__tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.show-canvas__group { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.show-canvas__group .button { min-height: 2.5rem; padding: .3rem .8rem; }
+.show-canvas__group .button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }

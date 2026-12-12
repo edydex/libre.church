@@ -64,6 +64,9 @@ export async function assetUrl(syncId, assetId) {
   return assetUrls.get(key)
 }
 
+/** A picture just uploaded from this device shows from the device until the service is saved. */
+export function rememberAssetUrl(syncId, assetId, url) { assetUrls.set(`${syncId}|${assetId}`, Promise.resolve(url)) }
+
 export async function loadDeck(syncId) {
   const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
   return { core, renderer, deck: deckFromDocument(core, result.serviceDocument) }

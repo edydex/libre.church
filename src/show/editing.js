@@ -1,6 +1,6 @@
 // Editing a service in the Show editor, with the workspace planner's own steps (bundled in
 // vendor/show-core), so a service built here is the same as one built in the workspace.
-import { churchApi } from '../lib/church.js'
+import { churchApi, currentChurch, currentSession } from '../lib/church.js'
 
 export const uuid = () => globalThis.crypto.randomUUID()
 const copy = value => JSON.parse(JSON.stringify(value))
@@ -48,7 +48,7 @@ export function slideFields(core, project, row, screen) {
       pending ? template('next', 'New point', '', { placeholder: 'The point this slide adds to the outline' })
         : template('body', 'Points', item.textByChannel?.[screen] ?? shown('body'))], note: '' }
   }
-  if (item.sermonTemplate === 'other') return { fields: [], note: 'Pictures and shapes on this slide are arranged in the church workspace.' }
+  if (item.sermonTemplate === 'other') return { fields: [], note: '', canvas: true }
   if (item.kind === 'bible') return { fields: [], note: 'The words come from the Bible edition chosen for this passage.' }
   if (item.kind === 'blank' || item.kind === 'picture' || item.kind === 'video') return { fields: [], note: '' }
   const fields = []
@@ -70,6 +70,59 @@ function withTitleText(project, itemId, on) {
   next.items[itemId].sermonPresentation = { ...next.items[itemId].sermonPresentation, showText: Boolean(on) }
   next.items[itemId].updatedAt = new Date().toISOString()
   return next
+}
+
+// ── Pictures and free-form slides ────────────────────────────────────────────────────────────────
+
+const PICTURE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+
+/** Sends a picture to the church server (kept by its SHA-256, as the planner does) and describes it. */
+export async function uploadPicture(file) {
+  if (!PICTURE_TYPES[file?.type]) throw new Error('Choose a PNG, JPEG or WebP picture.')
+  if (file.size < 1 || file.size > 75 * 1024 * 1024) throw new Error('Choose a picture no larger than 75 MB.')
+  const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(value => value.toString(16).padStart(2, '0')).join('')
+  const assetId = `sha256:${sha256}`
+  const church = currentChurch(), session = currentSession()
+  const response = await fetch(`${church.apiBaseUrl}/community/service-documents/assets/${encodeURIComponent(assetId)}`, { method: 'PUT', credentials: 'omit', cache: 'no-store',
+    headers: { Accept: 'application/json', 'Content-Type': file.type, Authorization: `Community ${session.token}` }, body: file })
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result?.asset) throw new Error(result?.error || `The picture did not upload (${response.status}).`)
+  const name = (file.name || '').normalize('NFC').replace(/[\\/\p{Cc}]/gu, '-').trim().slice(0, 180)
+  const metadata = result.asset
+  return { url: URL.createObjectURL(file), asset: { id: assetId, kind: 'image', mediaType: metadata.mediaType, fileName: name || `picture.${PICTURE_TYPES[file.type]}`,
+    storedName: `${sha256}.${PICTURE_TYPES[metadata.mediaType] || PICTURE_TYPES[file.type]}`, size: metadata.size, sha256, createdAt: new Date().toISOString(),
+    width: metadata.width, height: metadata.height, orientation: metadata.orientation, altText: name.replace(/\.[^.]+$/u, ''), attribution: '' } }
+}
+
+/** A whole-screen picture slide after the selected one. */
+export function addPictureSlide(core, project, asset, selectedId) {
+  const id = `picture-${uuid()}`
+  const now = new Date().toISOString()
+  const next = copy(project)
+  next.assets[asset.id] = asset
+  const { parentId, index } = core.insertionPoint(project, selectedId)
+  next.items[id] = { id, kind: 'picture', title: asset.altText || 'Picture', operatorNotes: '', createdAt: now, updatedAt: now,
+    assetIdsByChannel: Object.fromEntries(next.channelIds.map(channelId => [channelId, asset.id])), fit: 'fit', focalPoint: { x: 0.5, y: 0.5 },
+    altText: asset.altText || '', attribution: '', presetId: 'picture-fullscreen' }
+  if (parentId) next.items[parentId].childIds.splice(index, 0, id)
+  else next.rootItemIds.splice(index, 0, id)
+  return { id, project: next }
+}
+
+/** A new object for a free-form slide, as the workspace makes them. */
+export function newCanvasObject(type, extra = {}) {
+  return { id: `object-${uuid()}`, type, frame: { x: 0.15, y: 0.2, width: type === 'brace' ? 0.1 : type === 'circle' ? 0.225 : 0.4, height: type === 'text' ? 0.24 : 0.4, rotation: 0 },
+    ...(type === 'text' ? { text: 'Text', spans: [], fontSize: 64, align: 'left', color: '#ffffff' } : type === 'image' ? {} : { color: '#ffc000', lineWidth: 4, filled: false }), ...extra }
+}
+
+/** A free-form slide's objects for one screen. */
+const NO_OBJECTS = Object.freeze([])
+export const canvasObjects = (project, itemId, screen) => project.items[itemId]?.objectsByChannel?.[screen] || NO_OBJECTS
+
+/** Writes a free-form slide's objects (and any new picture) for one screen. */
+export function withCanvas(core, project, itemId, screen, objects, asset = null) {
+  const next = asset ? { ...copy(project), assets: { ...project.assets, [asset.id]: asset } } : project
+  return core.editCanvasObjects(next, itemId, screen, objects)
 }
 
 /** A new slide after the selected one: a sermon title, main point, quote, or a blank. */
