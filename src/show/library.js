@@ -47,6 +47,18 @@ export function categoryNames(values) {
   return names
 }
 const storedCategory = name => STORED[name.toLowerCase()] ?? name
+// What a church server before categories answers, in words, when given another one.
+export const OLDER_SERVER_CATEGORIES = 'For now the church server saves only Communal, Choir and Solo. Other categories, like Youth, can be saved after its next update.'
+
+const sameCategories = (a, b) => JSON.stringify(categoryNames(a).map(name => name.toLowerCase()).sort()) === JSON.stringify(categoryNames(b).map(name => name.toLowerCase()).sort())
+
+/** What saving a row of the songs table sends: its categories and publication status, only if they changed. */
+export function songRowChange(song, draft) {
+  const change = {}
+  if (!sameCategories(song.categories, draft.categories)) change.tags = categoryNames(draft.categories).map(storedCategory)
+  if (draft.songbook && draft.songbook !== song.songbook) change.songbookVisibility = draft.songbook
+  return change
+}
 export const SONG_FIELDS = ['title', 'russianTitle', 'lyrics', 'russianLyrics', 'authors', 'chordSheet', 'russianChordSheet', 'songbookVisibility', 'defaultSongLanguage',
   'tags', 'key', 'tempo', 'alternateTitles', 'description', 'rightsStatus', 'ccliNumber', 'copyright', 'rightsNotes', 'sourceUrl']
 
