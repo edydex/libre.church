@@ -1,9 +1,9 @@
 // Typing on the slide with formatting. Words are kept as plain text plus "spans": ranges with
-// bold, italic, underline, a text colour or a highlight, exactly as the church workspace saves
+// bold, italic, underline, a text color or a highlight, exactly as the church workspace saves
 // them. While a place is being edited it shows those spans; selecting words offers the format bar.
 
-/** The workspace's slide colours, so both editors offer the same ones. */
-export const TEXT_COLORS = [['#ffffff', 'White'], ['#111827', 'Black'], ['#808080', 'Grey'], ['#ef4444', 'Red'], ['#f97316', 'Orange'],
+/** The workspace's slide colors, so both editors offer the same ones. */
+export const TEXT_COLORS = [['#ffffff', 'White'], ['#111827', 'Black'], ['#808080', 'Gray'], ['#ef4444', 'Red'], ['#f97316', 'Orange'],
   ['#eab308', 'Yellow'], ['#16a34a', 'Green'], ['#0d9488', 'Teal'], ['#2563eb', 'Blue'], ['#9333ea', 'Purple']]
 
 /** Draws words with their spans into a place on the slide. */
@@ -83,7 +83,7 @@ function styled(spans, start, end, key, fallback) {
   return true
 }
 
-function colourOf(spans, start, end, key) {
+function colorOf(spans, start, end, key) {
   const cuts = [...new Set([start, end, ...spans.flatMap(span => [span.start, span.end]).filter(at => at > start && at < end)])].sort((a, b) => a - b)
   const found = new Set(cuts.slice(0, -1).map((at, index) => spans.find(span => span.start <= at && span.end >= cuts[index + 1])?.[key] || ''))
   return found.size === 1 ? [...found][0] : null
@@ -121,7 +121,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
     onFormat({ rect: found.rect, apply,
       bold: styled(draft.spans, start, end, 'weight', base.fontWeight), italic: styled(draft.spans, start, end, 'italic', base.fontStyle === 'italic'),
       underline: styled(draft.spans, start, end, 'underline', base.textDecorationLine.includes('underline')),
-      color: colourOf(draft.spans, start, end, 'foreground'), highlight: colourOf(draft.spans, start, end, 'background'), usual: base.color })
+      color: colorOf(draft.spans, start, end, 'foreground'), highlight: colorOf(draft.spans, start, end, 'background'), usual: base.color })
   }
   function apply(patch) {
     if (!chosen) return

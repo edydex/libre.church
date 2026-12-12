@@ -72,7 +72,7 @@ h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .song__qr h2 { font-size: 1.1rem; }
 .song__qr svg { display: block; width: 100%; height: auto; border-radius: .5rem; }
 .song__qr p { margin: .6rem 0; }
-/* Shared calendar on the app's colours. Event chips mix their colour into the page surface, so in dark mode
+/* Shared calendar on the app's colors. Event chips mix their color into the page surface, so in dark mode
    they are dark with light words instead of pale with light words. */
 .church-calendar, .church-event { --cal-muted: var(--muted); --cal-background: var(--surface); }
 .connect__about { border-top: 1px solid var(--line); padding-top: 1rem; }
@@ -233,7 +233,7 @@ div.order__open { padding-right: 1rem; }
 body:has(.church-event--themed) { background: transparent; }
 /* Organizers: add and change events, and see who signed up. Plain fields, sections split by a thin line. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* The calendar's own styles make its links inherit the text colour; New event keeps its button colours. */
+/* The calendar's own styles make its links inherit the text color; New event keeps its button colors. */
 .church-calendar__actions .button--primary { color: var(--accent-text); font-weight: 600; }
 .church-calendar__actions .button { min-height: 2.75rem; padding: .4rem 1rem; }
 .event-manage { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
@@ -403,8 +403,6 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
 .show-edit__fields textarea { resize: vertical; line-height: 1.45; }
 .show-edit__fields .field .button { justify-self: start; margin-top: .3rem; }
-.show-edit__menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
-.show-edit__menu .button { min-height: 3.25rem; }
 .show-edit__songs { list-style: none; margin: 0; padding: 0; display: grid; max-height: 50dvh; overflow-y: auto; border-top: 1px solid var(--line); }
 .show-edit__songs li { border-bottom: 1px solid var(--line); }
 .show-edit__songs button { display: grid; width: 100%; padding: .6rem .3rem; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
@@ -462,7 +460,7 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-canvas__group { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .show-canvas__group .button { min-height: 2.5rem; padding: .3rem .8rem; }
 .show-canvas__group .button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-/* The bar over selected words: bold, italic, underline, colour, highlight, clear. */
+/* The bar over selected words: bold, italic, underline, color, highlight, clear. */
 .show-format { position: fixed; z-index: 30; display: grid; gap: .4rem; padding: .4rem; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px #0003; }
 .show-format__row { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
 .show-format__button { min-width: 2.4rem; min-height: 2.4rem; padding: 0 .55rem; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
@@ -480,3 +478,54 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__rich--lines { min-height: 7rem; max-height: 45dvh; overflow-y: auto; }
 .show-edit__rich:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 430px) { .show-format__row { gap: .15rem; } .show-format__button { min-width: 2.25rem; padding: 0 .4rem; font-size: .95rem; } .show-format__button--wide { gap: .25rem; } }
+
+/* Adding a slide: kinds on the side (four tabs across on phones), small sketches of each slide. */
+.show-add { gap: .9rem; }
+.show-add__title { display: grid; line-height: 1.3; }
+.show-add__title small { font-size: .85rem; }
+.show-add__body { display: grid; grid-template-areas: "kinds" "pane" "blank"; gap: .9rem; min-height: 0; }
+.show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
+.show-add__kind { display: grid; justify-items: center; gap: .15rem; min-height: 3.4rem; padding: .35rem .2rem; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
+.show-add__kind[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.show-add__mark { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.show-add__blank { grid-area: blank; justify-self: start; min-height: 2.6rem; padding: 0 .2rem; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.show-add__pane { grid-area: pane; min-width: 0; }
+.show-add__cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem .8rem; }
+.show-add__cards > li { min-width: 0; }
+.show-add__card { display: grid; gap: .2rem; width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.show-add__card strong { margin-top: .35rem; }
+.show-add__card .muted { font-size: .85rem; line-height: 1.35; }
+.show-add__card:hover .show-add__sketch, .show-add__card:focus-visible .show-add__sketch { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The sketch is a container, so its inner slide's words scale with the card. */
+.show-add__sketch { aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden; border-radius: 8px; background: #000; }
+.show-add__slide { position: relative; height: 100%; display: flex; flex-direction: column; gap: .25em; padding: 5cqw 6cqw; color: #fff; font: 6.5cqw/1.2 Arial, Helvetica, sans-serif; }
+.show-add__slide b { color: #ffc000; text-align: center; font-size: .95em; }
+.show-add__sketch--title { background: #24302c; }
+.show-add__sketch--title .show-add__slide { justify-content: center; align-items: center; }
+.show-add__sketch--title b { color: #fff; font-size: 1.5em; }
+.show-add__sketch--title span { font-size: .8em; opacity: .8; }
+.show-add__indent { padding-left: 1.1em; }
+.show-add__source { align-self: flex-end; font-size: .85em; }
+.show-add__free { position: absolute; left: 12%; top: 38%; font-size: 1.3em; }
+.show-add__slide svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ffc000; stroke-width: 2.2; }
+.show-add__sketch--picture { background: #24302c; }
+.show-add__sketch--picture svg { stroke: none; fill: #3f5a51; }
+.show-add__sketch--picture svg circle { fill: #d9cfa8; }
+.show-add__picture { display: grid; gap: .7rem; max-width: 26rem; }
+.show-add__picture p { margin: 0; }
+.show-add__picture .button { justify-self: start; }
+.show-add__picture .show-add__sketch { max-width: 20rem; }
+@media (min-width: 600px) and (max-width: 899px) { .show-add__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .show-add__kinds { max-width: 36rem; } }
+@media (min-width: 900px) {
+  /* The same height for every kind, so switching doesn't make the dialog jump; the list scrolls inside. */
+  .show-add { left: 50%; right: auto; bottom: 1.5rem; width: min(880px, calc(100vw - 2rem)); height: min(35rem, 85dvh); transform: translateX(-50%); border: 1px solid var(--line); border-radius: 16px; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  .show-add__body { grid-template-columns: 10.5rem minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "kinds pane" "blank pane"; column-gap: 1.2rem; row-gap: .5rem; min-height: 0; }
+  .show-add__pane { overflow-y: auto; padding-right: .3rem; }
+  .show-add__pane .show-edit__songs { max-height: none; }
+  .show-add__kinds { grid-template-columns: none; align-content: start; }
+  .show-add__kind { display: flex; justify-content: flex-start; align-items: center; gap: .55rem; min-height: 2.6rem; padding: 0 .8rem; border: 0; border-radius: 10px; font-size: 1rem; }
+  .show-add__kind:not([aria-selected="true"]):hover { background: var(--line); }
+  .show-add__blank { align-self: end; padding-left: .8rem; }
+  .show-add__pane { border-left: 1px solid var(--line); padding-left: 1.2rem; }
+  .show-add__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
