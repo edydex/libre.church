@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
-import { listSongs } from './library.js'
+import { SONGS, listSongs } from './library.js'
 import PageHead from './PageHead.jsx'
 
 export const SONGBOOK = { published: 'On the website', members: 'Members', unlisted: 'Link only', private: 'Not in the songbook' }
@@ -22,11 +22,13 @@ export default function SongLibraryPage() {
   const { profile } = useProfile()
   const navigate = useNavigate()
   const may = profile?.permissions?.includes('songs')
-  const songs = useCached(may ? 'show/songs' : null, listSongs, { maxAge: 0 })
+  const songs = useCached(may ? SONGS : null, listSongs, { maxAge: 0 })
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState({ by: 'title', down: false })
-  const all = useMemo(() => songs.data || [], [songs.data])
+  // Anything missing reads as empty, so an odd copy can't take the page down.
+  const all = useMemo(() => (Array.isArray(songs.data) ? songs.data : []).map(song => ({ ...song, title: song.title || '', russianTitle: song.russianTitle || '',
+    authors: Array.isArray(song.authors) ? song.authors : [], categories: Array.isArray(song.categories) ? song.categories : [] })), [songs.data])
   const categories = useMemo(() => {
     const counts = new Map()
     for (const song of all) for (const name of song.categories) counts.set(name, (counts.get(name) || 0) + 1)
