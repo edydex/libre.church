@@ -51,6 +51,7 @@ const templates = require(${from(heritage, 'src/components/plannerTemplates.ts')
 const slides = require(${from(heritage, 'src/components/plannerSlides.ts')})
 const reference = require(${from(heritage, 'packages/bible-reference/range.js')})
 const presentation = require(${from(heritage, 'src/components/plannerPresentation.ts')})
+const formatting = require(${from(heritage, 'packages/service-core/node/services/project/SlideFormatting.js')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   serializeHeritageServiceDocument: core.serializeHeritageServiceDocument,
@@ -72,6 +73,9 @@ module.exports = {
   deletePlannerSlide: slides.deletePlannerSlide,
   passageReferenceChoices: reference.passageReferenceChoices,
   preparePlannerPresentation: presentation.preparePlannerPresentation,
+  applyTextStyle: formatting.applyTextStyle,
+  remapTextSpans: formatting.remapTextSpans,
+  scriptureDisplay: formatting.scriptureDisplay,
 }
 `
 await build({

@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import SlideView from './SlideView.jsx'
 import CanvasEditor from './CanvasEditor.jsx'
+import FormatBar from './FormatBar.jsx'
+import { editInPlace } from './richText.js'
 import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
 import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, matchRegions, newCanvasObject, prepareAdded, prepareLoaded, rowsFor, slideFields, uploadPicture, uuid, withCanvas } from './editing.js'
 import { churchApi } from '../lib/church.js'
@@ -41,6 +43,8 @@ export default function ShowEditPage() {
   const pictureFor = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [canvasTools, setCanvasTools] = useState(null)
+  // The bar over selected words (bold, colour, highlight…) while typing on the slide.
+  const [formatBar, setFormatBar] = useState(null)
 
   const load = useCallback(async ({ keepDraft = true } = {}) => {
     const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
@@ -73,14 +77,14 @@ export default function ShowEditPage() {
   const deckIndex = row && deck ? deck.slides.findIndex(slide => slide.id === row.id) : -1
   const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen) : { fields: [], note: '' }, [core, project, row, screen])
 
-  // Typing on the slide: a click on its words turns that place into a plain editor holding the
-  // words as written (no verse numbers or styling); leaving it writes them, Escape puts them back.
+  // Typing on the slide: a click on its words turns that place into an editor holding the words as
+  // written, with their formatting; leaving it writes them, Escape puts them back.
   useEffect(() => {
     if (!slideView?.surface?.isConnected) { setOnSlide(new Set()); return undefined }
     const matched = matchRegions(slideView.surface, fields)
     const detach = []
     for (const [field, place] of matched) {
-      let editing = false
+      let editing = null
       place.classList.add('show-editable')
       place.tabIndex = 0
       place.setAttribute('role', 'textbox')
@@ -89,38 +93,19 @@ export default function ShowEditPage() {
       const begin = () => {
         if (editing) return
         if (parseFloat(getComputedStyle(place).fontSize) < 13) { place.blur(); setSheet(field); return }
-        editing = true
-        place.textContent = field.value
-        place.style.whiteSpace = 'pre-wrap'
         // New lines stay in view while typing; the slide fits them again afterwards.
         place.style.overflow = 'visible'
         if (place.parentElement) place.parentElement.style.overflow = 'visible'
-        place.contentEditable = 'plaintext-only'
-        if (place.contentEditable !== 'plaintext-only') place.contentEditable = 'true'
-        place.focus()
-        const range = document.createRange(); range.selectNodeContents(place); range.collapse(false)
-        const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range)
+        editing = editInPlace(place, { core, text: field.value, spans: field.spans, multiline: field.multiline, canFormat: field.canFormat, onFormat: setFormatBar,
+          onCommit: (text, spans) => { editing = null; commit.current(field, text, spans) },
+          onCancel: () => { editing = null; setRedraw(value => value + 1) } })
       }
-      const finish = keep => {
-        if (!editing) return
-        editing = false
-        const text = place.innerText.replace(/\n+$/, '')
-        place.contentEditable = 'false'
-        if (keep && text !== field.value) commit.current(field, text)
-        else setRedraw(value => value + 1)
-      }
-      const keys = event => {
-        if (event.key === 'Escape') { event.preventDefault(); finish(false); place.blur() }
-        else if (event.key === 'Enter' && (!field.multiline || event.metaKey || event.ctrlKey)) { event.preventDefault(); place.blur() }
-      }
-      const leave = () => finish(true)
       place.addEventListener('focus', begin); place.addEventListener('click', begin)
-      place.addEventListener('keydown', keys); place.addEventListener('blur', leave)
-      detach.push(() => { place.removeEventListener('focus', begin); place.removeEventListener('click', begin); place.removeEventListener('keydown', keys); place.removeEventListener('blur', leave) })
+      detach.push(() => { place.removeEventListener('focus', begin); place.removeEventListener('click', begin); editing?.finish(false) })
     }
     setOnSlide(new Set([...matched.keys()].map(field => field.key)))
     return () => { for (const off of detach) off() }
-  }, [slideView, fields])
+  }, [slideView, fields, core])
 
   /** Every change goes through here: it must still make a valid service, or nothing changes. */
   const change = (make, { select, note = '' } = {}) => {
@@ -141,7 +126,7 @@ export default function ShowEditPage() {
       return true
     } catch (reason) { setError(failureText(reason)); return false }
   }
-  commit.current = (field, text) => { if (!change(current => field.apply(current, text))) setRedraw(value => value + 1) }
+  commit.current = (field, text, spans) => { if (!change(current => field.apply(current, text, spans))) setRedraw(value => value + 1) }
   const choosePicture = target => { pictureFor.current = target; if (picker.current) { picker.current.value = ''; picker.current.click() } }
   const pictureChosen = async file => {
     if (!file) return
@@ -215,7 +200,7 @@ export default function ShowEditPage() {
       <section className="show-edit__slide">
         {row && deckIndex >= 0 ? <div className="show-edit__frame">
           <SlideView key={redraw} show={show} deck={deck} index={deckIndex} screen={screen} animate={false} onView={setSlideView} />
-          {canvas && <CanvasEditor project={project} itemId={row.itemId} screen={screen} surface={slideView?.surface} busy={uploading} tools={canvasTools}
+          {canvas && <CanvasEditor core={core} project={project} itemId={row.itemId} screen={screen} surface={slideView?.surface} busy={uploading} tools={canvasTools} onFormat={setFormatBar}
             onPicture={() => choosePicture('canvas')}
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
         </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
@@ -234,14 +219,15 @@ export default function ShowEditPage() {
           {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
         </div>}
         {row && <div className="show-edit__fields">
-          {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them.</p>}
+          {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.has(field.key)) ? '; select words to make them bold, coloured or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
           {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
           {note && <p className="muted">{note}</p>}
         </div>}
       </section>
     </main>
 
-    {sheet && <WordsSheet field={sheet} onDone={text => { setSheet(null); if (text !== sheet.value) commit.current(sheet, text) }} onCancel={() => setSheet(null)} />}
+    {sheet && <WordsSheet core={core} field={sheet} onFormat={setFormatBar} onDone={(text, spans) => { setSheet(null); commit.current(sheet, text, spans) }} onCancel={() => { setSheet(null); setRedraw(value => value + 1) }} />}
+    <FormatBar state={formatBar} />
     {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} onPicture={() => choosePicture('slide')} onAdded={(made, note) => {
       const prepared = prepareAdded(core, project, made.project)
       if (change(() => prepared, { select: made.id, note })) setAdding(null)
@@ -249,15 +235,23 @@ export default function ShowEditPage() {
   </div>
 }
 
-/** A slide's words, large enough to type on a phone. */
-function WordsSheet({ field, onDone, onCancel }) {
-  const [text, setText] = useState(field.value)
+/** A slide's words, large enough to type (and format) on a phone. */
+function WordsSheet({ core, field, onFormat, onDone, onCancel }) {
+  const box = useRef(null)
+  const editor = useRef(null)
+  useEffect(() => {
+    editor.current = editInPlace(box.current, { core, text: field.value, spans: field.spans, multiline: field.multiline, canFormat: field.canFormat, commitOnBlur: false,
+      onFormat, onCommit: onDone, onCancel })
+    return () => editor.current?.finish(false)
+    // The sheet is made again for each field, so this runs once per field.
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const keep = event => event.preventDefault()
   return <div className="show__sheet show-edit__words" role="dialog" aria-label={field.label}>
     <div className="show__sheet-head"><strong>{field.label}</strong>
-      <span className="editor__actions"><button type="button" className="button" onClick={onCancel}>Cancel</button>
-        <button type="button" className="button button--primary" onClick={() => onDone(text)}>Done</button></span></div>
-    {field.multiline ? <textarea autoFocus rows={Math.min(10, Math.max(4, text.split('\n').length + 1))} value={text} onChange={event => setText(event.target.value)} />
-      : <input autoFocus value={text} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') onDone(text) }} />}
+      <span className="editor__actions"><button type="button" className="button" onPointerDown={keep} onMouseDown={keep} onClick={() => editor.current.finish(false)}>Cancel</button>
+        <button type="button" className="button button--primary" onPointerDown={keep} onMouseDown={keep} onClick={() => editor.current.finish(true)}>Done</button></span></div>
+    <div ref={box} className={`show-edit__rich${field.multiline ? ' show-edit__rich--lines' : ''}`} role="textbox" aria-multiline={field.multiline} aria-label={field.label} />
+    {field.canFormat && <p className="muted">Select words to make them bold, coloured or highlighted.</p>}
   </div>
 }
 
