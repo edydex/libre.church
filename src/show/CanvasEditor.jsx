@@ -100,7 +100,7 @@ export default function CanvasEditor({ core, project, itemId, screen, surface, t
 
   useEffect(() => {
     const keys = event => {
-      if (!selected || typing || document.querySelector('.show__sheet') || event.target.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return
+      if (!selected || typing || document.querySelector('.show__sheet, .show-add') || event.target.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return
       // Removing and typing only from the slide itself, so a key pressed after a toolbar button does nothing unexpected.
       const onSlide = event.target === document.body || Boolean(event.target.closest?.('.show-canvas'))
       const step = event.shiftKey ? 0.01 : 0.002
