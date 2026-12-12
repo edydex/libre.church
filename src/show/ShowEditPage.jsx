@@ -10,7 +10,11 @@ import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor,
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 
-const ADD = [['song', 'Song'], ['passage', 'Bible passage'], ['title', 'Sermon title'], ['point', 'Main point'], ['quote', 'Quote or text'], ['picture', 'Picture'], ['other', 'Free-form slide'], ['blank', 'Blank']]
+// What can be added, by kind, as in the church workspace.
+const CATEGORIES = [['sermon', 'Sermon'], ['song', 'Song'], ['passage', 'Bible'], ['picture', 'Picture']]
+const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
+  ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['other', 'Free-form slide', 'Text, pictures and shapes placed anywhere']]
+const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '' }
 const draftKey = syncId => `libre-show:draft:${syncId}`
 const readDraft = syncId => { try { return JSON.parse(localStorage.getItem(draftKey(syncId))) } catch { return null } }
 const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draftKey(syncId), JSON.stringify(value)) : localStorage.removeItem(draftKey(syncId)) } catch { /* storage full or off */ } }
@@ -43,7 +47,7 @@ export default function ShowEditPage() {
   const pictureFor = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [canvasTools, setCanvasTools] = useState(null)
-  // The bar over selected words (bold, colour, highlight…) while typing on the slide.
+  // The bar over selected words (bold, color, highlight…) while typing on the slide.
   const [formatBar, setFormatBar] = useState(null)
 
   const load = useCallback(async ({ keepDraft = true } = {}) => {
@@ -206,7 +210,7 @@ export default function ShowEditPage() {
         </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
         <div className="show-edit__actions">
-          <button type="button" className="button button--primary" onClick={() => setAdding('menu')}>+ Add</button>
+          <button type="button" className="button button--primary" onClick={() => setAdding('sermon')}>+ Add</button>
           <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
           <button type="button" className="button" onClick={() => move(1)} disabled={!row || slides.indexOf(row) === slides.length - 1} aria-label="Move down">↓</button>
           <button type="button" className="button" onClick={undo} disabled={!history.length}>Undo</button>
@@ -219,7 +223,7 @@ export default function ShowEditPage() {
           {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
         </div>}
         {row && <div className="show-edit__fields">
-          {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.has(field.key)) ? '; select words to make them bold, coloured or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
+          {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
           {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
           {note && <p className="muted">{note}</p>}
         </div>}
@@ -228,7 +232,7 @@ export default function ShowEditPage() {
 
     {sheet && <WordsSheet core={core} field={sheet} onFormat={setFormatBar} onDone={(text, spans) => { setSheet(null); commit.current(sheet, text, spans) }} onCancel={() => { setSheet(null); setRedraw(value => value + 1) }} />}
     <FormatBar state={formatBar} />
-    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} onPicture={() => choosePicture('slide')} onAdded={(made, note) => {
+    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} after={row ? `${row.number} · ${row.title || row.kind}` : ''} busyPicture={uploading} onPicture={() => choosePicture('slide')} onAdded={(made, note) => {
       const prepared = prepareAdded(core, project, made.project)
       if (change(() => prepared, { select: made.id, note })) setAdding(null)
     }} onError={setError} onClose={() => setAdding(null)} />}
@@ -251,7 +255,7 @@ function WordsSheet({ core, field, onFormat, onDone, onCancel }) {
       <span className="editor__actions"><button type="button" className="button" onPointerDown={keep} onMouseDown={keep} onClick={() => editor.current.finish(false)}>Cancel</button>
         <button type="button" className="button button--primary" onPointerDown={keep} onMouseDown={keep} onClick={() => editor.current.finish(true)}>Done</button></span></div>
     <div ref={box} className={`show-edit__rich${field.multiline ? ' show-edit__rich--lines' : ''}`} role="textbox" aria-multiline={field.multiline} aria-label={field.label} />
-    {field.canFormat && <p className="muted">Select words to make them bold, coloured or highlighted.</p>}
+    {field.canFormat && <p className="muted">Select words to make them bold, colored or highlighted.</p>}
   </div>
 }
 
@@ -293,28 +297,63 @@ function EditList({ rows, selected, onPick }) {
   </ol>
 }
 
-function AddSheet({ core, project, kind, setKind, selectedId, onAdded, onPicture, onError, onClose }) {
+/** Adding after the chosen slide: a sermon slide, a song, a Bible passage, a picture or a blank. */
+function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture, onAdded, onPicture, onError, onClose }) {
   const [busy, setBusy] = useState(false)
   const run = async work => {
     setBusy(true); onError('')
     try { await work() } catch (reason) { onError(failureText(reason)) } finally { setBusy(false) }
   }
-  return <div className="show__sheet" role="dialog" aria-label="Add">
-    <div className="show__sheet-head"><strong>{kind === 'song' ? 'Add a song' : kind === 'passage' ? 'Add a Bible passage' : 'Add after this slide'}</strong>
-      <button type="button" className="button" onClick={onClose}>Close</button></div>
-    {kind === 'menu' && <div className="show-edit__menu">
-      {ADD.map(([key, label]) => <button key={key} type="button" className="button" disabled={busy} onClick={() => {
-        if (key === 'song' || key === 'passage') setKind(key)
-        else if (key === 'picture') onPicture()
-        else run(async () => onAdded(addSlide(core, project, key, selectedId), key === 'blank' ? '' : key === 'other' ? 'Add text, pictures and shapes, and place them anywhere.' : 'Type the words for each language below.'))
-      }}>{label}</button>)}
-    </div>}
-    {kind === 'song' && <SongPicker busy={busy} onPick={syncId => run(async () => {
-      const made = await addSong(core, project, syncId, selectedId)
-      onAdded(made, made.unaligned ? 'Added. One translation doesn’t follow the same verses, so its screen shows the main language for now.' : '')
-    })} />}
-    {kind === 'passage' && <PassagePicker busy={busy} onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />}
+  const add = key => run(async () => onAdded(addSlide(core, project, key, selectedId), ADDED_NOTE[key] ?? 'Type the words for each language on the slide.'))
+  return <div className="show__sheet show-add" role="dialog" aria-label="Add a slide">
+    <div className="show__sheet-head">
+      <div className="show-add__title"><strong>Add a slide</strong>{after && <small className="muted">After {after}</small>}</div>
+      <button type="button" className="button" onClick={onClose}>Close</button>
+    </div>
+    <div className="show-add__body">
+      <div className="show-add__kinds" role="tablist" aria-label="Kind of slide">
+        {CATEGORIES.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={kind === key} className="show-add__kind" onClick={() => setKind(key)}>
+          <KindMark kind={key} /> {label}</button>)}
+      </div>
+      <button type="button" className="show-add__blank" disabled={busy} onClick={() => add('blank')}>Blank slide</button>
+      <div className="show-add__pane" role="tabpanel">
+        {kind === 'sermon' && <ul className="show-add__cards">
+          {SERMON_SLIDES.map(([key, label, hint]) => <li key={key}><button type="button" className="show-add__card" disabled={busy} aria-label={label} onClick={() => add(key)}>
+            <SlideSketch kind={key} /><strong>{label}</strong><span className="muted">{hint}</span></button></li>)}
+        </ul>}
+        {kind === 'song' && <SongPicker busy={busy} onPick={syncId => run(async () => {
+          const made = await addSong(core, project, syncId, selectedId)
+          onAdded(made, made.unaligned ? 'Added. One translation doesn’t follow the same verses, so its screen shows the main language for now.' : '')
+        })} />}
+        {kind === 'passage' && <PassagePicker busy={busy} onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />}
+        {kind === 'picture' && <div className="show-add__picture">
+          <SlideSketch kind="picture" />
+          <p>A picture that fills the screen, on every language’s screen. PNG, JPEG or WebP.</p>
+          <button type="button" className="button button--primary" disabled={busyPicture} onClick={onPicture}>{busyPicture ? 'Uploading…' : 'Choose a picture'}</button>
+          <p className="muted">To place pictures with words or shapes, add a free-form slide under Sermon.</p>
+        </div>}
+      </div>
+    </div>
   </div>
+}
+
+/** A small line mark for each kind of slide. */
+function KindMark({ kind }) {
+  const path = { sermon: 'M5 5h14M5 10h10M5 15h14M5 20h8', song: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+    passage: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5Zm8 1v14', picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01' }[kind]
+  return <svg className="show-add__mark" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
+}
+
+/** What each kind of slide looks like, drawn small (sample words, not the service’s). */
+function SlideSketch({ kind }) {
+  return <div className={`show-add__sketch show-add__sketch--${kind}`} aria-hidden="true"><div className="show-add__slide">
+    {kind === 'title' && <><b>Walk in the light</b><span>1 John 1:5–7</span></>}
+    {kind === 'point' && <><b>From darkness to light</b><span>I. Walk in the light</span><span className="show-add__indent">A. Know the truth</span></>}
+    {kind === 'quote' && <><b>I. Walk in the light</b><span>“The truth will set you free.”</span><span className="show-add__source">John 8:32</span></>}
+    {kind === 'other' && <><span className="show-add__free">Your text</span>
+      <svg viewBox="0 0 160 90" preserveAspectRatio="none"><path d="M112 24c10 0 10 4 10 14v4c0 4 6 6 12 6-6 0-12 2-12 6v4c0 10 0 14-10 14" /><circle cx="140" cy="62" r="12" /></svg></>}
+    {kind === 'picture' && <svg viewBox="0 0 160 90"><path d="M0 70 45 38l30 22 25-16 60 34v12H0Z" /><circle cx="118" cy="24" r="9" /></svg>}
+  </div></div>
 }
 
 function SongPicker({ busy, onPick }) {
