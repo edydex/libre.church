@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import PageHead from './PageHead.jsx'
 import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
 import { useCached } from '../lib/cache.js'
@@ -10,14 +11,12 @@ const PLANS = ['services', 'sermons', 'own-sermons']
 export const maySeeShow = profile => Boolean(profile?.permissions?.some(permission => PLANS.includes(permission)))
 
 /** A new, empty service: its title and date, then straight into the editor. */
-function NewService() {
+function NewService({ onCancel }) {
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('Sunday Morning Service')
   const [date, setDate] = useState(() => { const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); return next.toISOString().slice(0, 10) })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  if (!open) return <button type="button" className="button button--primary show-list__new" onClick={() => setOpen(true)}>New service</button>
   const create = async event => {
     event.preventDefault()
     setBusy(true); setError('')
@@ -34,7 +33,7 @@ function NewService() {
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="editor__actions"><button type="submit" className="button button--primary" disabled={busy || !title.trim()}>{busy ? 'Creating…' : 'Create and edit'}</button>
-      <button type="button" className="button" onClick={() => setOpen(false)}>Cancel</button></div>
+      <button type="button" className="button" onClick={onCancel}>Cancel</button></div>
   </form>
 }
 
@@ -45,8 +44,9 @@ export default function ShowPage() {
   const { profile } = useProfile()
   const services = profile?.permissions?.includes('services')
   const saved = useCached(services ? 'community/service-documents' : null, () => churchApi('community/service-documents'), { maxAge: 60_000 })
-  if (!profile) return <section className="stack"><h1>Services</h1><p className="muted">Sign in to present your church’s services.</p></section>
-  if (!services) return <section className="stack"><h1>Services</h1><p className="muted">Preparing and presenting services needs the “Service slides” permission. Ask your church’s administrator.</p></section>
+  const [adding, setAdding] = useState(false)
+  if (!profile) return <section className="stack"><PageHead title="Services">Sign in to present your church’s services.</PageHead></section>
+  if (!services) return <section className="stack"><PageHead title="Services">Preparing and presenting services needs the “Service slides” permission. Ask your church’s administrator.</PageHead></section>
   const today = new Date().toISOString().slice(0, 10)
   const items = [...(saved.data?.items ?? [])].filter(item => item.status !== 'archived' && item.status !== 'cancelled')
   const upcoming = items.filter(item => (item.serviceDate || '') >= today).sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
@@ -55,8 +55,9 @@ export default function ShowPage() {
     <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
     <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link></li>
   return <section className="stack show-list">
-    <div><h1>Services</h1><p className="muted">Prepare and present a service from this phone, tablet or computer, and mark the slides as you go. This is a first version for trying out.</p></div>
-    <NewService />
+    <PageHead title="Services" action={!adding && <button type="button" className="button button--primary" onClick={() => setAdding(true)}>New service</button>}>
+      Prepare and present a service from this phone, tablet or computer, and mark the slides as you go.</PageHead>
+    {adding && <NewService onCancel={() => setAdding(false)} />}
     {saved.error && !saved.data && <p className="error" role="alert">{saved.error}</p>}
     {!saved.data && !saved.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}

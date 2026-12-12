@@ -36,6 +36,8 @@ function save() {
   } catch { /* storage full or off: the copy in memory still works */ }
 }
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(save, 250) }
+// Leaving or reloading the page right after a change still keeps it.
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save() } })
 
 /** The church and member the copies belong to: "https://church.example|member-id" or "…|public". */
 export function cacheScope() {
