@@ -50,6 +50,53 @@ describe('the Show editor builds services with the planner’s own steps', () =>
   })
 })
 
+describe('formatting and Bible words', () => {
+  const reading = project => {
+    const now = '2027-01-01T00:00:00.000Z'
+    const passage = { type: 'bible', reference: 'John 3:16-17', translationId: 'BSB', attribution: '(BSB)', spans: [],
+      verses: [{ number: 16, text: 'For God so loved the world' }, { number: 17, text: 'For God did not send His Son' }] }
+    project.items['bible-1'] = { id: 'bible-1', kind: 'bible', title: 'John 3:16-17', presetId: 'wotbc-sermon-scripture', createdAt: now, updatedAt: now, operatorNotes: '',
+      range: { bookId: 'John', start: { chapter: 3, verse: 16 }, end: { chapter: 3, verse: 17 } },
+      passagesByChannel: { english: { ...passage }, russian: { ...passage }, media: { ...passage } } }
+    project.rootItemIds.push('bible-1')
+    return prepareLoaded(core, project)
+  }
+
+  test('Bible words can be changed and formatted, for this service only', () => {
+    let project = reading(blank())
+    const row = rowsFor(core, project, 'english').find(item => item.itemId === 'bible-1' && item.cue)
+    const [field] = slideFields(core, project, row, 'english').fields
+    expect(field).toMatchObject({ label: 'Bible text', canFormat: true })
+    expect(field.value).toContain('¹⁶\u2060For God so loved the world')
+    const start = field.value.indexOf('loved'), end = start + 'loved'.length
+    const spans = core.applyTextStyle(field.value, field.spans, start, end, { weight: '700', foreground: '#ef4444' })
+    project = field.apply(project, field.value.replace('the world', 'the whole world'), core.remapTextSpans(field.value, field.value.replace('the world', 'the whole world'), spans))
+    const english = project.items['bible-1'].passagesByChannel.english
+    expect(english.displayText).toContain('the whole world')
+    expect(english.displaySpans).toContainEqual(expect.objectContaining({ start, end, weight: '700', foreground: '#ef4444' }))
+    expect(project.items['bible-1'].passagesByChannel.russian.displayText).toBeUndefined()
+    expect(deckFor(core, project, 'service-test').slides.length).toBeGreaterThan(0)
+  })
+
+  test('typing without formatting keeps the formatting around it', () => {
+    let { id, project } = addSlide(core, blank(), 'title', null)
+    const row = () => rowsFor(core, project, 'english').find(item => item.itemId === id)
+    const title = () => slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Title')
+    project = title().apply(project, 'Strong in the Lord', [{ start: 0, end: 6, weight: '700' }])
+    expect(title()).toMatchObject({ canFormat: true, spans: [{ start: 0, end: 6, weight: '700' }] })
+    project = title().apply(project, 'Strong in the Lord today')
+    expect(project.items[id].titleSpansByChannel.english).toEqual([{ start: 0, end: 6, weight: '700' }])
+  })
+
+  test('song words cannot be formatted; sermon words can', () => {
+    const { id, project } = addSlide(core, blank(), 'quote', null)
+    const row = rowsFor(core, project, 'english').find(item => item.itemId === id)
+    const fields = slideFields(core, project, row, 'english').fields
+    expect(fields.find(field => field.label === 'Text').canFormat).toBe(true)
+    expect(fields.find(field => field.label === 'Source (optional)').canFormat).toBe(false)
+  })
+})
+
 describe('free-form slides and pictures', () => {
   const picture = { id: `sha256:${'a'.repeat(64)}`, kind: 'image', mediaType: 'image/png', fileName: 'cross.png', storedName: `${'a'.repeat(64)}.png`, size: 140,
     sha256: 'a'.repeat(64), createdAt: '2027-01-01T00:00:00.000Z', width: 64, height: 36, orientation: 1, altText: 'cross', attribution: '' }

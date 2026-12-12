@@ -462,3 +462,20 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-canvas__group { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .show-canvas__group .button { min-height: 2.5rem; padding: .3rem .8rem; }
 .show-canvas__group .button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* The bar over selected words: bold, italic, underline, colour, highlight, clear. */
+.show-format { position: fixed; z-index: 30; display: grid; gap: .4rem; padding: .4rem; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px #0003; }
+.show-format__row { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
+.show-format__button { min-width: 2.4rem; min-height: 2.4rem; padding: 0 .55rem; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.show-format__button:hover { background: var(--line); }
+.show-format__button[aria-pressed="true"], .show-format__button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.show-format__chip { width: 1rem; height: 1rem; border-radius: 4px; border: 1px solid var(--line); background: var(--swatch); }
+.show-format__chip--highlight { background: linear-gradient(var(--swatch), var(--swatch)), repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.show-format__swatches { display: flex; gap: .35rem; flex-wrap: wrap; padding: .1rem; }
+.show-format__swatch { width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid var(--line); background: var(--swatch); cursor: pointer; padding: 0; color: var(--text); font-weight: 700; }
+.show-format__swatch[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--surface) inset; }
+.show-format__swatch--none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--danger) 50%, transparent calc(50% + 1px)), var(--surface); }
+.show-format__swatch--usual { background: var(--surface); }
+/* The phone sheet's typing box shows the words with their formatting on the slide's dark ground. */
+.show-edit__rich { min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: #000; color: #fff; font-size: 1.15rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.show-edit__rich--lines { min-height: 7rem; max-height: 45dvh; overflow-y: auto; }
+.show-edit__rich:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
