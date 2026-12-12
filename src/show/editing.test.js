@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest'
-import { addSlide, deckFor, documentSourceFor, prepareLoaded, rowsFor, slideFields } from './editing.js'
+import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, newCanvasObject, prepareLoaded, rowsFor, slideFields, withCanvas } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -47,6 +47,37 @@ describe('the Show editor builds services with the planner’s own steps', () =>
     const parsed = core.parseHeritageServiceDocumentSource(source).project
     expect(parsed.revision).toBe(2)
     expect(Object.keys(parsed.items)).toHaveLength(2)
+  })
+})
+
+describe('free-form slides and pictures', () => {
+  const picture = { id: `sha256:${'a'.repeat(64)}`, kind: 'image', mediaType: 'image/png', fileName: 'cross.png', storedName: `${'a'.repeat(64)}.png`, size: 140,
+    sha256: 'a'.repeat(64), createdAt: '2027-01-01T00:00:00.000Z', width: 64, height: 36, orientation: 1, altText: 'cross', attribution: '' }
+
+  test('a free-form slide is edited on the slide, each language on its own', () => {
+    let { id, project } = addSlide(core, blank(), 'other', null)
+    const row = rowsFor(core, project, 'english').find(item => item.itemId === id)
+    expect(slideFields(core, project, row, 'english')).toMatchObject({ fields: [], canvas: true })
+    const text = newCanvasObject('text', { text: 'Be strong' })
+    project = withCanvas(core, project, id, 'english', [text, newCanvasObject('circle', { filled: true })])
+    expect(canvasObjects(project, id, 'english').map(object => object.type)).toEqual(['text', 'circle'])
+    expect(canvasObjects(project, id, 'russian')).toEqual([])
+    expect(canvasObjects(project, 'gone', 'english')).toBe(canvasObjects(project, 'gone', 'russian'))
+    const moved = { ...text, frame: { ...text.frame, x: 0.5, rotation: 30 } }
+    project = withCanvas(core, project, id, 'english', [moved])
+    expect(canvasObjects(project, id, 'english')).toMatchObject([{ text: 'Be strong', frame: { x: 0.5, rotation: 30 } }])
+    expect(deckFor(core, project, 'service-test').slides.length).toBeGreaterThan(0)
+  })
+
+  test('a picture is added to the service with its object, or as its own slide', () => {
+    let { id, project } = addSlide(core, blank(), 'other', null)
+    project = withCanvas(core, project, id, 'english', [newCanvasObject('image', { assetId: picture.id, altText: 'cross' })], picture)
+    expect(project.assets[picture.id]).toMatchObject({ kind: 'image', width: 64 })
+    expect(canvasObjects(project, id, 'english')[0]).toMatchObject({ type: 'image', assetId: picture.id })
+    const slide = addPictureSlide(core, project, picture, id)
+    expect(slide.project.items[slide.id]).toMatchObject({ kind: 'picture', assetIdsByChannel: { english: picture.id, russian: picture.id } })
+    expect(slide.project.rootItemIds).toEqual([id, slide.id])
+    expect(() => documentSourceFor(core, slide.project)).not.toThrow()
   })
 })
 
