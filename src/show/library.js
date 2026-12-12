@@ -76,6 +76,16 @@ export function createSermon({ title, speaker, language, serviceDate, preacherId
     requestId: globalThis.crypto.randomUUID(), ...(preacherId ? { preacherId: Number(preacherId) } : {}) } })
 }
 
+/** A sermon's title, speaker and date, changed against the revision that was listed. */
+export function saveSermonDetails(item, { title, speaker, serviceDate }) {
+  return churchApi(`community/sermon-presentations/${encodeURIComponent(item.syncId)}`, { method: 'PATCH',
+    body: { title: title.trim(), speaker: speaker.trim(), serviceDate, baseRevision: item.revision } })
+}
+
+/** Someone from the directory as the preacher, or nobody. */
+export const setSermonPreacher = (syncId, personId) => churchApi(`community/sermon-presentations/${encodeURIComponent(syncId)}/preacher`,
+  { method: 'POST', body: { personId: personId ? Number(personId) : null } })
+
 /** A sermon's slides: made on first opening, then edited like a service. */
 export async function openSermonSlides(syncId) {
   await churchApi(`community/sermon-presentations/${encodeURIComponent(syncId)}`, { method: 'POST', body: {} })
