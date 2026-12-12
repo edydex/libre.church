@@ -923,7 +923,7 @@ async function recordSermonChange(
   })
 }
 
-async function updateSermonWithCas(
+export async function updateSermonWithCas(
   req: PayloadRequest,
   communityId: number,
   sermon: RequestDoc,

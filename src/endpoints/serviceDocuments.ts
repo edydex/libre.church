@@ -482,10 +482,11 @@ const songLibraryList: Endpoint = {
   handler: async req => {
     try {
       const { communityId } = await managerContext(req)
+      // Every song: a church's library is longer than one page.
       const found = await req.payload.find({
         collection: 'songs',
         depth: 0,
-        limit: 100,
+        pagination: false,
         sort: ['title', 'id'],
         overrideAccess: true,
         showHiddenFields: true,
