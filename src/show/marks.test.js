@@ -19,7 +19,7 @@ describe('marks belong to words', () => {
     expect(lineRuns(boxes, 4, 1)).toEqual(lineRuns(boxes, 1, 4))
     expect(lineRuns(boxes, 2, 2)).toEqual([{ x: 280, y: 100, w: 90, h: 50 }])
   })
-  test('dark slides colour the words; light ones get a band', () => {
+  test('dark slides color the words; light ones get a band', () => {
     expect(isDark('#000000')).toBe(true)
     expect(isDark('#0a0a15')).toBe(true)
     expect(isDark('#ffffff')).toBe(false)

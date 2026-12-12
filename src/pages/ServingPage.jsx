@@ -103,7 +103,7 @@ export default function ServingPage() {
         return <article key={first.service || first.id} className={`card slot${first.cancelled ? ' slot--cancelled' : ''}`}>
           <SlotLink service={first.service}>
             <span className="slot__when">{formatShortDay(first.date, first.timeZone)}{first.startsAt ? ` · ${formatTime(first.startsAt, first.timeZone)}` : ''}</span>
-            <strong>{first.title}{first.cancelled ? ' (cancelled)' : ''}</strong>
+            <strong>{first.title}{first.cancelled ? ' (canceled)' : ''}</strong>
             {rows.map(row => <span key={row.id} className={`slot__role slot__role--${row.status}`}>
               <StatusMark status={row.status} />{row.position}<span className="muted">{row.team}</span>
             </span>)}

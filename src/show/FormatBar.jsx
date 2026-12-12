@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { TEXT_COLORS } from './richText.js'
 
-// The bar over selected words: bold, italic, underline, text colour, highlight and clear, as in
+// The bar over selected words: bold, italic, underline, text color, highlight and clear, as in
 // the church workspace. Pressing its buttons keeps the words selected, so several can be applied.
 const keep = event => event.preventDefault()
 
@@ -28,15 +28,15 @@ export default function FormatBar({ state }) {
       <Button label="Bold" pressed={state.bold} onClick={() => apply('bold')}><b>B</b></Button>
       <Button label="Italic" pressed={state.italic} onClick={() => apply('italic')}><i>I</i></Button>
       <Button label="Underline" pressed={state.underline} onClick={() => apply('underline')}><u>U</u></Button>
-      <Button label="Text colour" className="show-format__button show-format__button--wide" aria-expanded={open === 'foreground'}
-        onClick={() => setOpen(open === 'foreground' ? null : 'foreground')}>Colour <span className="show-format__chip" style={{ '--swatch': state.color || state.usual || 'currentColor' }} /></Button>
+      <Button label="Text color" className="show-format__button show-format__button--wide" aria-expanded={open === 'foreground'}
+        onClick={() => setOpen(open === 'foreground' ? null : 'foreground')}>Color <span className="show-format__chip" style={{ '--swatch': state.color || state.usual || 'currentColor' }} /></Button>
       <Button label="Highlight" className="show-format__button show-format__button--wide" aria-expanded={open === 'background'}
         onClick={() => setOpen(open === 'background' ? null : 'background')}>Highlight <span className="show-format__chip show-format__chip--highlight" style={{ '--swatch': state.highlight || 'transparent' }} /></Button>
       <Button label="Clear formatting" className="show-format__button show-format__button--wide" onClick={() => apply(null)}>Clear</Button>
     </div>
-    {open && <div className="show-format__swatches" role="group" aria-label={open === 'foreground' ? 'Text colour' : 'Highlight'}>
+    {open && <div className="show-format__swatches" role="group" aria-label={open === 'foreground' ? 'Text color' : 'Highlight'}>
       {open === 'foreground'
-        ? <Button label="Usual colour" pressed={current === ''} className="show-format__swatch show-format__swatch--usual" onClick={() => choose('foreground', undefined)}>A</Button>
+        ? <Button label="Usual color" pressed={current === ''} className="show-format__swatch show-format__swatch--usual" onClick={() => choose('foreground', undefined)}>A</Button>
         : <Button label="No highlight" pressed={current === ''} className="show-format__swatch show-format__swatch--none" onClick={() => choose('background', undefined)} />}
       {TEXT_COLORS.map(([color, name]) => <Button key={color} label={name} pressed={current === color} className="show-format__swatch"
         style={{ '--swatch': color }} onClick={() => choose(open, color)} />)}

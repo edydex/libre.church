@@ -7,7 +7,7 @@ import { failureText, showToast } from '../lib/toast.js'
 // and move a sign-up to the waitlist or cancel it. Kept off the device's saved copies, since it
 // holds other people's details.
 
-const STATUSES = [['confirmed', 'Signed up'], ['waitlisted', 'Waitlist'], ['cancelled', 'Cancelled']]
+const STATUSES = [['confirmed', 'Signed up'], ['waitlisted', 'Waitlist'], ['cancelled', 'Canceled']]
 
 export const money = (cents, currency = 'USD') => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format((Number(cents) || 0) / 100)
 const people = count => `${count} ${count === 1 ? 'person' : 'people'}`
