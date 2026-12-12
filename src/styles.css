@@ -381,7 +381,6 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-slide__note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #9aa39f; font-size: .9rem; }
 /* Show editor: the slide and what can be typed on it, the slide list beside it on wider screens. */
 .show__edit { min-height: 2.5rem; padding: .3rem .9rem; }
-.show-list__new { justify-self: start; }
 .show-list__form { padding: 1rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .show-list__item { display: flex; gap: .5rem; align-items: stretch; }
 .show-list__item > a:first-child { flex: 1; min-width: 0; }
@@ -437,6 +436,7 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-welcome__more h2 { font-size: 1rem; margin: 0; }
 .show-home { grid-template-rows: auto auto 1fr; }
 .show-home .app__main { padding-bottom: 2rem; }
+.show-home .show-home__wide { max-width: 1200px; }
 .show-home__account { display: flex; align-items: center; gap: .75rem; }
 .show-home__account .button { min-height: 2.5rem; padding: .3rem .9rem; }
 /* Typing on the slide: the places that can be typed in show it on hover, and clearly while typing. */
@@ -563,16 +563,33 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 @media (max-width: 430px) { .show-tabs { justify-content: space-around; padding: 0; } .show-tabs__tab { flex: 1; justify-content: center; padding: 0 .4rem; } }
 
 /* Songs: the library. */
-.show-library__head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.show-library__head h1 { margin: 0; }
+.show-library__find { display: grid; gap: .75rem; }
+.show-library__find .field input { width: 100%; max-width: 34rem; }
+.show-library__filter { display: flex; flex-wrap: wrap; gap: .4rem; }
+.show-library__filter button { min-height: 2.4rem; padding: .3rem .95rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.show-library__filter button span { color: var(--muted); margin-left: .25rem; font-size: .9em; }
+.show-library__filter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
 .show-library__count { margin: -.25rem 0 0; font-size: .9rem; }
-.show-library__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.show-library__list li { border-bottom: 1px solid var(--line); }
-.show-library__list a { display: grid; gap: .15rem; padding: .75rem .25rem; color: var(--text); text-decoration: none; }
-.show-library__list a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.show-library__titles { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
-.show-library__titles span { color: var(--muted); }
-.show-library__meta { font-size: .9rem; }
+/* The songs as a table, like the church workspace's; on phones, the Russian title moves under the English one. */
+.show-songs { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.show-songs table { width: 100%; border-collapse: collapse; }
+.show-songs th { text-align: left; font-weight: 600; font-size: .9rem; color: var(--muted); border-bottom: 1px solid var(--line); padding: 0; }
+.show-songs th button { width: 100%; min-height: 2.9rem; padding: .4rem 1rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.show-songs th button:hover, .show-songs th[aria-sort] button { color: var(--text); }
+.show-songs td { padding: .8rem 1rem; border-top: 1px solid var(--line); vertical-align: top; }
+.show-songs tbody tr:first-child td { border-top: 0; }
+.show-songs tbody tr { cursor: pointer; }
+.show-songs tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.show-songs__title a { color: var(--text); font-weight: 600; text-decoration: none; }
+.show-songs tbody tr:hover .show-songs__title a { text-decoration: underline; text-underline-offset: 3px; }
+.show-songs__also { display: none; color: var(--muted); }
+td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: var(--muted); }
+@media (max-width: 900px) { .show-songs__songbook, .show-songs__updatedAt { display: none; } }
+@media (max-width: 640px) {
+  .show-songs__russianTitle { display: none; }
+  .show-songs__also { display: block; margin-top: .15rem; }
+  .show-songs td, .show-songs th button { padding-left: .75rem; padding-right: .75rem; }
+}
 
 /* A song: both languages side by side on wider screens, one after the other on phones. */
 .show-song { min-height: 100dvh; background: var(--bg); }
@@ -586,8 +603,14 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-song__more { border-top: 1px solid var(--line); padding-top: .9rem; display: grid; gap: 1rem; }
 .show-song__more summary { cursor: pointer; font-weight: 600; min-height: 2.4rem; display: flex; align-items: center; }
 .show-song__more[open] summary { margin-bottom: .5rem; }
-.show-song__tags { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: center; }
-.show-song__tags legend { padding: 0; margin-bottom: .3rem; width: 100%; }
+.show-song__categories { border: 0; padding: 0; margin: 0; min-width: 0; }
+.show-song__categories legend { padding: 0; margin-bottom: .45rem; }
+.show-song__chips { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.show-song__chip { min-height: 2.75rem; padding: .4rem 1.1rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.show-song__chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.show-song__chip--add { border-style: dashed; color: var(--muted); }
+.show-song__adding { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.show-song .show-song__adding input { width: 14rem; max-width: 100%; }
 .show-song__end { border-top: 1px solid var(--line); padding-top: 1rem; }
 
 /* Sermons: each opens its slides. */
@@ -595,5 +618,19 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-sermons__open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .field input[type="checkbox"], .field input[type="radio"], .show-song .field input[type="checkbox"] { width: auto; min-height: 0; padding: 0; }
 .show-sermons__item { display: grid; gap: .5rem; }
+/* A tab's heading, with its "New …" button at the top right. */
+.show-head { display: grid; gap: .35rem; }
+.show-head__row { display: flex; justify-content: space-between; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; }
+.show-head__row h1 { margin: 0; }
+.show-head__lead { margin: 0; max-width: 46rem; }
+/* "⋯" at the end of a row: the row's other actions. */
+.show-menu { position: relative; display: flex; align-items: center; }
+.show-menu__button { width: 2.9rem; height: 2.9rem; min-height: 0; padding: 0; }
+.show-menu__button svg { width: 1.3rem; height: 1.3rem; fill: currentColor; }
+.show-menu__list { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 30; display: grid; min-width: 15rem; max-width: min(20rem, calc(100vw - 2rem)); padding: .35rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / 22%); }
+.show-menu__list [role="menuitem"] { display: block; width: 100%; padding: .7rem .85rem; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.show-menu__list [role="menuitem"]:hover:not([disabled]), .show-menu__list [role="menuitem"]:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
+.show-menu__list [role="menuitem"][disabled] { color: var(--muted); cursor: default; }
+.show-menu__note { margin: .25rem .85rem .5rem; font-size: .85rem; color: var(--muted); line-height: 1.45; }
 .show-sermons__details { padding: .75rem 0 1rem; border-top: 0; }
 .show-sermons__date { max-width: 16rem; }
