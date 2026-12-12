@@ -4,8 +4,12 @@ import { churchApi, currentChurch, currentSession } from '../lib/church.js'
 
 let loading = null
 export function loadShowCore() {
-  // The canvas layout must be on window before the renderer is used for a free-form slide.
-  loading ||= import('../../vendor/show-core/canvas-layout.js').then(() => Promise.all([
+  // The canvas layout must be on window before the renderer is used for a free-form slide. Loaded as a
+  // plain script it puts itself there; in the built site it is a module that exports itself instead.
+  loading ||= import('../../vendor/show-core/canvas-layout.js').then(layout => {
+    window.SyncShowCanvasLayout ||= layout.default?.BRACE_PATH ? layout.default : layout.BRACE_PATH ? layout : undefined
+    if (!window.SyncShowCanvasLayout) throw new Error('The free-form slide code did not load.')
+  }).then(() => Promise.all([
     import('../../vendor/show-core/show-core.js'),
     import('../../vendor/show-core/native-cue-renderer.js'),
     import('../../vendor/show-core/native-scene.css'),
