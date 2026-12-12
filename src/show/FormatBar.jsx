@@ -15,8 +15,9 @@ export default function FormatBar({ state }) {
   const [open, setOpen] = useState(null)
   if (!state) return null
   const { rect, apply } = state
-  // Above the words, or below them on touch screens, where the phone's own menu sits above.
-  const below = window.matchMedia?.('(pointer: coarse)').matches || rect.top < 70
+  // Above the words, or below them on touch screens (where the phone's own menu sits above) and
+  // in the words sheet (where above would cover its Done button).
+  const below = window.matchMedia?.('(pointer: coarse)').matches || rect.top < 70 || Boolean(document.querySelector('.show-edit__words'))
   const width = Math.min(window.innerWidth - 16, 420)
   const style = { left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)), width,
     ...(below ? { top: Math.min(rect.bottom + 10, window.innerHeight - 120) } : { bottom: window.innerHeight - rect.top + 10 }) }
