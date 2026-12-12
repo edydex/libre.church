@@ -32,7 +32,7 @@ button { font: inherit; }
 .button--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .button:disabled { opacity: .6; cursor: default; }
 .field { display: grid; gap: .3rem; }
-.field input { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.field input, .field select, .field textarea { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 h1 { font-size: 1.6rem; margin: .2rem 0 .8rem; }
@@ -435,6 +435,7 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-welcome__lead { font-size: 1.1rem; }
 .show-welcome__more { display: grid; gap: .5rem; margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .show-welcome__more h2 { font-size: 1rem; margin: 0; }
+.show-home { grid-template-rows: auto auto 1fr; }
 .show-home .app__main { padding-bottom: 2rem; }
 .show-home__account { display: flex; align-items: center; gap: .75rem; }
 .show-home__account .button { min-height: 2.5rem; padding: .3rem .9rem; }
@@ -552,3 +553,44 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   .show-add__blank { align-self: start; padding-left: 1.1rem; font-size: 1.15rem; }
 }
 .show-add__bar .show__title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* libre.show's tabs along the top: Services, Songs, Sermons. */
+.show-tabs { display: flex; gap: .25rem; justify-content: center; padding: 0 1rem; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; scrollbar-width: none; }
+.show-tabs__tab { display: inline-flex; align-items: center; gap: .5rem; min-height: 3.25rem; padding: 0 1.1rem; color: var(--muted); text-decoration: none; font-size: 1.05rem; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.show-tabs__tab svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.show-tabs__tab:hover { color: var(--text); }
+.show-tabs__tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+@media (max-width: 430px) { .show-tabs { justify-content: space-around; padding: 0; } .show-tabs__tab { flex: 1; justify-content: center; padding: 0 .4rem; } }
+
+/* Songs: the library. */
+.show-library__head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.show-library__head h1 { margin: 0; }
+.show-library__count { margin: -.25rem 0 0; font-size: .9rem; }
+.show-library__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.show-library__list li { border-bottom: 1px solid var(--line); }
+.show-library__list a { display: grid; gap: .15rem; padding: .75rem .25rem; color: var(--text); text-decoration: none; }
+.show-library__list a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.show-library__titles { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
+.show-library__titles span { color: var(--muted); }
+.show-library__meta { font-size: .9rem; }
+
+/* A song: both languages side by side on wider screens, one after the other on phones. */
+.show-song { min-height: 100dvh; background: var(--bg); }
+.show-song__body { width: min(1200px, 100%); margin: 0 auto; padding: 1.25rem 1rem 4rem; display: grid; gap: 1.1rem; }
+.show-song__pair { display: grid; gap: 1rem; }
+@media (min-width: 760px) { .show-song__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.show-song .field input, .show-song .field select, .show-song .field textarea { width: 100%; min-width: 0; min-height: 2.9rem; padding: .55rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; }
+.show-song .show-song__lyrics textarea { min-height: 22rem; line-height: 1.55; resize: vertical; }
+.show-song__chords textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95rem; line-height: 1.5; }
+.show-song__hint { margin: 0 0 -.4rem; }
+.show-song__more { border-top: 1px solid var(--line); padding-top: .9rem; display: grid; gap: 1rem; }
+.show-song__more summary { cursor: pointer; font-weight: 600; min-height: 2.4rem; display: flex; align-items: center; }
+.show-song__more[open] summary { margin-bottom: .5rem; }
+.show-song__tags { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: center; }
+.show-song__tags legend { padding: 0; margin-bottom: .3rem; width: 100%; }
+.show-song__end { border-top: 1px solid var(--line); padding-top: 1rem; }
+
+/* Sermons: each opens its slides. */
+.show-sermons__open { display: grid; gap: .1rem; width: 100%; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.show-sermons__open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.field input[type="checkbox"], .field input[type="radio"], .show-song .field input[type="checkbox"] { width: auto; min-height: 0; padding: 0; }
