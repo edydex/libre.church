@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { ChurchProvider, useChurchState } from '../ChurchContext.jsx'
 import Toast from '../components/Toast.jsx'
 import { forgetSession } from '../lib/church.js'
@@ -9,6 +9,9 @@ import ShowPage from './ShowPage.jsx'
 import ShowControlPage from './ShowControlPage.jsx'
 import ShowEditPage from './ShowEditPage.jsx'
 import ShowScreenPage from './ShowScreenPage.jsx'
+import SongLibraryPage from './SongLibraryPage.jsx'
+import SongEditPage from './SongEditPage.jsx'
+import SermonsPage from './SermonsPage.jsx'
 
 // libre.show: prepare and present a church's services. It is its own site in the same family as
 // libre.church, and signs in with libre.church (see lib/handoff.js).
@@ -58,7 +61,14 @@ function SignedIn({ children }) {
   return church && session ? children : <Welcome />
 }
 
-function Home() {
+// The tabs along the top, each shown to those whose permissions reach it.
+const TABS = [
+  { to: '/', label: 'Services', may: () => true, icon: 'M4 5h16v11H4zM8 20h8M12 16v4', Page: ShowPage },
+  { to: '/songs', label: 'Songs', may: permissions => permissions.includes('songs'), icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', Page: SongLibraryPage },
+  { to: '/sermons', label: 'Sermons', may: permissions => permissions.includes('sermons') || permissions.includes('own-sermons'), icon: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5zm8 1v14', Page: SermonsPage },
+]
+
+function Home({ tab = '/' }) {
   const { church, refresh } = useChurchState()
   const { profile } = useProfile()
   const signOut = () => {
@@ -66,13 +76,20 @@ function Home() {
     try { localStorage.removeItem(RETURNING) } catch { /* storage off */ }
     refresh()
   }
+  const permissions = profile?.permissions || []
+  const tabs = TABS.filter(item => item.may(permissions))
+  const { Page } = TABS.find(item => item.to === tab) || TABS[0]
   return <div className="app show-home">
     <header className="app__header">
       <span className="app__church">{church?.name}<small>libre.show</small></span>
       <span className="show-home__account">{profile?.name && <span className="muted">{profile.name}</span>}
         <button type="button" className="button" onClick={signOut}>Sign out</button></span>
     </header>
-    <main className="app__main"><ShowPage /></main>
+    {tabs.length > 1 && <nav className="show-tabs" aria-label="libre.show">
+      {tabs.map(item => <NavLink key={item.to} to={item.to} end className="show-tabs__tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} /></svg>{item.label}</NavLink>)}
+    </nav>}
+    <main className="app__main"><Page /></main>
   </div>
 }
 
@@ -81,6 +98,10 @@ export default function ShowApp() {
     <Toast />
     <Routes>
       <Route path="/handoff" element={<Handoff />} />
+      <Route path="/songs" element={<SignedIn><Home tab="/songs" /></SignedIn>} />
+      <Route path="/sermons" element={<SignedIn><Home tab="/sermons" /></SignedIn>} />
+      <Route path="/songs/new" element={<SignedIn><div className="app app--show"><SongEditPage /></div></SignedIn>} />
+      <Route path="/songs/:id" element={<SignedIn><div className="app app--show"><SongEditPage /></div></SignedIn>} />
       <Route path="/:syncId/screen" element={<SignedIn><div className="app app--show"><ShowScreenPage /></div></SignedIn>} />
       <Route path="/:syncId/edit" element={<SignedIn><div className="app app--show"><ShowEditPage /></div></SignedIn>} />
       <Route path="/:syncId" element={<SignedIn><div className="app app--show"><ShowControlPage /></div></SignedIn>} />

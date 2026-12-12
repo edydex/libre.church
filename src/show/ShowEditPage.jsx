@@ -22,6 +22,8 @@ const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draft
 /** Change a service: add songs, passages and sermon slides, type on slides, reorder, delete, save. */
 export default function ShowEditPage() {
   const { syncId } = useParams()
+  // A sermon's own slides (prepared under Sermons) open here too.
+  const sermon = syncId.startsWith('slides-')
   const [show, setShow] = useState(null)
   const [envelope, setEnvelope] = useState(null)
   const [saved, setSaved] = useState(null)
@@ -186,7 +188,7 @@ export default function ShowEditPage() {
   const below = slideView ? fields.filter(field => !onSlide.has(field.key)) : []
   return <div className="show show-edit">
     <header className="show__bar">
-      <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
+      <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
       <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
       <div className="show__bar-end">
         <div className="show__screens" role="group" aria-label="Language">
