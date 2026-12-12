@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { categoryNames, slideCount, songForm, songRecord } from './library.js'
+import { categoryNames, slideCount, songForm, songRecord, songRowChange } from './library.js'
 
 describe('the song form', () => {
   test('a stored song becomes a form, and only what changed is sent back', () => {
@@ -23,6 +23,14 @@ describe('the song form', () => {
     expect(form.tags).toEqual(['Choir', 'Youth'])
     expect(songRecord({ ...form, tags: ['Solo', 'Youth', 'Men’s group'] }, song)).toEqual({ tags: ['solo', 'Youth', 'Men’s group'] })
     expect(songRecord(songForm({ id: 9, title: 'Old', tags: ['solo'] }), { id: 9, title: 'Old', tags: ['solo'] })).toEqual({})
+  })
+
+  test('a row of the songs table sends only what changed', () => {
+    const song = { id: 3, categories: ['Choir', 'Youth'], songbook: 'members' }
+    expect(songRowChange(song, { categories: ['Youth', 'choir'], songbook: 'members' })).toEqual({})
+    expect(songRowChange(song, { categories: ['Choir'], songbook: 'members' })).toEqual({ tags: ['choir'] })
+    expect(songRowChange(song, { categories: ['Choir', 'Youth'], songbook: 'published' })).toEqual({ songbookVisibility: 'published' })
+    expect(songRowChange(song, { categories: [], songbook: 'private' })).toEqual({ tags: [], songbookVisibility: 'private' })
   })
 
   test('blank lines separate slides', () => {
