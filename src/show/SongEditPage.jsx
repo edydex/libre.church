@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
-import { MAX_CATEGORY_LENGTH, SONGS, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
+import { MAX_CATEGORY_LENGTH, OLDER_SERVER_CATEGORIES, SONGS, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
 import { PUBLICATION } from './SongLibraryPage.jsx'
 
 const RIGHTS = [['needs-review', 'Needs review'], ['public-domain', 'Public domain'], ['licensed', 'Covered by our church license'], ['permission-granted', 'Direct permission received'],
@@ -90,7 +90,7 @@ export default function SongEditPage() {
       setLoaded(result.doc); setForm(songForm(result.doc)); setConflict(false); setMessage('Saved. Services get the new words when this song is added again.')
     } catch (reason) {
       // Church servers before categories keep only the first three.
-      setError(reason.path === 'tags' ? 'For now the church server saves only Communal, Choir and Solo. Other categories, like Youth, can be saved after its next update.' : failureText(reason))
+      setError(reason.path === 'tags' ? OLDER_SERVER_CATEGORIES : failureText(reason))
     } finally { setSaving(false) }
   }
   const archive = async () => {
