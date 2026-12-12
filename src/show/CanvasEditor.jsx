@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canvasObjects, newCanvasObject } from './editing.js'
+import { editInPlace } from './richText.js'
 
 // A free-form slide: text, pictures, circles and braces placed anywhere. Each object is drawn by
 // the projector's renderer underneath; this layer only shows where they are and lets them be
@@ -15,7 +16,7 @@ function inside(frame) {
   return { ...frame, width, height, x: clamp(frame.x, 0, 1 - width), y: clamp(frame.y, 0, 1 - height) }
 }
 
-export default function CanvasEditor({ project, itemId, screen, surface, tools, onChange, onPicture, busy }) {
+export default function CanvasEditor({ core, project, itemId, screen, surface, tools, onChange, onPicture, onFormat, busy }) {
   const saved = canvasObjects(project, itemId, screen)
   const [objects, setObjects] = useState(saved)
   const [selectedId, setSelectedId] = useState(null)
@@ -78,30 +79,15 @@ export default function CanvasEditor({ project, itemId, screen, surface, tools, 
     write(objects.map(object => object.id === g.id ? { ...object, frame: g.current } : object))
   }
 
-  /** Typing in a text box: the renderer's box takes the words as written, and keeps them on leaving. */
+  /** Typing in a text box: the renderer's box takes the words, with their formatting, and keeps them on leaving. */
   const startTyping = id => {
     const object = objects.find(item => item.id === id)
     const node = nodeOf(id)
     if (!object || object.type !== 'text' || !node) return
     setTyping(id)
-    node.textContent = object.text
-    node.style.whiteSpace = 'pre-wrap'
-    node.contentEditable = 'plaintext-only'
-    if (node.contentEditable !== 'plaintext-only') node.contentEditable = 'true'
-    node.focus()
-    const range = document.createRange(); range.selectNodeContents(node); range.collapse(false)
-    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range)
-    const finish = keep => {
-      node.removeEventListener('blur', leave); node.removeEventListener('keydown', keys)
-      node.contentEditable = 'false'
-      setTyping(null)
-      const text = node.innerText.replace(/\n+$/, '')
-      if (keep && text !== object.text) write(objects.map(item => item.id === id ? { ...item, text, spans: [] } : item))
-      else onChange(objects, { redraw: true })
-    }
-    const leave = () => finish(true)
-    const keys = event => { if (event.key === 'Escape') { event.preventDefault(); finish(false) } }
-    node.addEventListener('blur', leave); node.addEventListener('keydown', keys)
+    editInPlace(node, { core, text: object.text, spans: object.spans || [], multiline: true, canFormat: true, onFormat,
+      onCommit: (text, spans) => { setTyping(null); write(objects.map(item => item.id === id ? { ...item, text, spans } : item)) },
+      onCancel: () => { setTyping(null); onChange(objects, { redraw: true }) } })
   }
 
   const add = (type, extra) => { const object = newCanvasObject(type, extra); write([...objects, object]); setSelectedId(object.id) }
@@ -157,7 +143,7 @@ export default function CanvasEditor({ project, itemId, screen, surface, tools, 
       {selected && <span className="show-canvas__group">
         {selected.type !== 'image' && <span className="show__colors" role="group" aria-label="Colour">
           {COLORS.map(([color, name]) => <button key={color} type="button" className="show__color" aria-pressed={selected.color === color} aria-label={name} title={name} style={{ '--swatch': color }}
-            onClick={() => patch({ color, ...(selected.type === 'text' ? { spans: [] } : {}) })} />)}
+            onClick={() => patch({ color, ...(selected.type === 'text' && selected.text ? { spans: core.applyTextStyle(selected.text, selected.spans || [], 0, selected.text.length, { foreground: undefined }) } : {}) })} />)}
         </span>}
         {selected.type === 'text' && <>
           <button type="button" className="button" aria-label="Smaller text" onClick={() => patch({ fontSize: clamp(selected.fontSize - 8, 16, 240) })}>A−</button>
@@ -171,7 +157,7 @@ export default function CanvasEditor({ project, itemId, screen, surface, tools, 
         <button type="button" className="button show-edit__delete" onClick={remove}>Remove</button>
       </span>}
     </div>
-    <p className="muted show-edit__tip">{selected ? (selected.type === 'text' ? 'Drag to move, the corner to resize, the dot to turn. Tap the text again (or double-click) to type.' : 'Drag to move, the corner to resize, the dot to turn.') : 'Choose an object on the slide, or add one.'} Each language has its own layout.</p>
+    <p className="muted show-edit__tip">{selected ? (selected.type === 'text' ? 'Drag to move, the corner to resize, the dot to turn. Tap the text again (or double-click) to type; select words to format them.' : 'Drag to move, the corner to resize, the dot to turn.') : 'Choose an object on the slide, or add one.'} Each language has its own layout.</p>
     </>, tools)}
   </>
 }
