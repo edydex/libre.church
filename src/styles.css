@@ -594,3 +594,6 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-sermons__open { display: grid; gap: .1rem; width: 100%; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .show-sermons__open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .field input[type="checkbox"], .field input[type="radio"], .show-song .field input[type="checkbox"] { width: auto; min-height: 0; padding: 0; }
+.show-sermons__item { display: grid; gap: .5rem; }
+.show-sermons__details { padding: .75rem 0 1rem; border-top: 0; }
+.show-sermons__date { max-width: 16rem; }
