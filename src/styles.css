@@ -479,18 +479,18 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__rich:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 430px) { .show-format__row { gap: .15rem; } .show-format__button { min-width: 2.25rem; padding: 0 .4rem; font-size: .95rem; } .show-format__button--wide { gap: .25rem; } }
 
-/* Adding a slide: kinds on the side (four tabs across on phones), small sketches of each slide. */
-.show-add { gap: .9rem; }
-.show-add__title { display: grid; line-height: 1.3; }
-.show-add__title small { font-size: .85rem; }
-.show-add__body { display: grid; grid-template-areas: "kinds" "pane" "blank"; gap: .9rem; min-height: 0; }
+/* Adding a slide: a page of its own over the editor. Kinds on the side (four tabs across on
+   phones and tablets), small sketches of each slide. The page scrolls as a whole. */
+.show-add { position: fixed; inset: 0; z-index: 20; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.show-add__body { display: grid; grid-template-areas: "kinds" "pane" "blank"; gap: 1rem; width: min(1100px, 100%); margin: 0 auto; padding: 1rem 1rem max(2rem, env(safe-area-inset-bottom)); }
 .show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
 .show-add__kind { display: grid; justify-items: center; gap: .15rem; min-height: 3.4rem; padding: .35rem .2rem; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
 .show-add__kind[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .show-add__mark { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .show-add__blank { grid-area: blank; justify-self: start; min-height: 2.6rem; padding: 0 .2rem; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .show-add__pane { grid-area: pane; min-width: 0; }
-.show-add__cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem .8rem; }
+.show-add__pane .show-edit__songs { max-height: none; }
+.show-add__cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem .8rem; }
 .show-add__cards > li { min-width: 0; }
 .show-add__card { display: grid; gap: .2rem; width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .show-add__card strong { margin-top: .35rem; }
@@ -515,17 +515,11 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__picture p { margin: 0; }
 .show-add__picture .button { justify-self: start; }
 .show-add__picture .show-add__sketch { max-width: 20rem; }
-@media (min-width: 600px) and (max-width: 899px) { .show-add__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .show-add__kinds { max-width: 36rem; } }
+@media (min-width: 600px) { .show-add__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .show-add__kinds { max-width: 36rem; } }
 @media (min-width: 900px) {
-  /* The same height for every kind, so switching doesn't make the dialog jump; the list scrolls inside. */
-  .show-add { left: 50%; right: auto; bottom: 1.5rem; width: min(880px, calc(100vw - 2rem)); height: min(35rem, 85dvh); transform: translateX(-50%); border: 1px solid var(--line); border-radius: 16px; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-  .show-add__body { grid-template-columns: 10.5rem minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "kinds pane" "blank pane"; column-gap: 1.2rem; row-gap: .5rem; min-height: 0; }
-  .show-add__pane { overflow-y: auto; padding-right: .3rem; }
-  .show-add__pane .show-edit__songs { max-height: none; }
-  .show-add__kinds { grid-template-columns: none; align-content: start; }
+  .show-add__body { grid-template-columns: 11rem minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "kinds pane" "blank pane"; column-gap: 2rem; row-gap: .5rem; padding-top: 1.5rem; }
+  .show-add__kinds { grid-template-columns: none; align-content: start; position: sticky; top: 5rem; }
   .show-add__kind { display: flex; justify-content: flex-start; align-items: center; gap: .55rem; min-height: 2.6rem; padding: 0 .8rem; border: 0; border-radius: 10px; font-size: 1rem; }
   .show-add__kind:not([aria-selected="true"]):hover { background: var(--line); }
-  .show-add__blank { align-self: end; padding-left: .8rem; }
-  .show-add__pane { border-left: 1px solid var(--line); padding-left: 1.2rem; }
-  .show-add__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .show-add__blank { align-self: start; padding-left: .8rem; }
 }

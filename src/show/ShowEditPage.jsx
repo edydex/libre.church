@@ -305,11 +305,17 @@ function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture
     try { await work() } catch (reason) { onError(failureText(reason)) } finally { setBusy(false) }
   }
   const add = key => run(async () => onAdded(addSlide(core, project, key, selectedId), ADDED_NOTE[key] ?? 'Type the words for each language on the slide.'))
-  return <div className="show__sheet show-add" role="dialog" aria-label="Add a slide">
-    <div className="show__sheet-head">
-      <div className="show-add__title"><strong>Add a slide</strong>{after && <small className="muted">After {after}</small>}</div>
-      <button type="button" className="button" onClick={onClose}>Close</button>
-    </div>
+  // A page of its own, over the editor: Escape or Cancel goes back without adding anything.
+  useEffect(() => {
+    const keys = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [onClose])
+  return <div className="show-add" role="dialog" aria-modal="true" aria-label="Add a slide">
+    <header className="show__bar show-add__bar">
+      <button type="button" className="button" onClick={onClose}>Cancel</button>
+      <div className="show__title"><strong>Add a slide</strong>{after && <small>After {after}</small>}</div>
+    </header>
     <div className="show-add__body">
       <div className="show-add__kinds" role="tablist" aria-label="Kind of slide">
         {CATEGORIES.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={kind === key} className="show-add__kind" onClick={() => setKind(key)}>
