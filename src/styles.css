@@ -52,6 +52,7 @@ h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .card > p, .card h2 { margin-top: 0; margin-bottom: 0; }
 .songs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .songs a { display: grid; gap: .1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-decoration: none; }
+.songs__categories { color: var(--accent); font-size: .85rem; }
 .song__views { display: flex; flex-wrap: wrap; gap: .5rem; }
 .song__text { white-space: pre-wrap; font: 1.05rem/1.6 system-ui, sans-serif; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin: 0; overflow-x: auto; }
 .song__text--chords { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .95rem; white-space: pre; }
@@ -565,10 +566,10 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 /* Songs: the library. */
 .show-library__find { display: grid; gap: .75rem; }
 .show-library__find .field input { width: 100%; max-width: 34rem; }
-.show-library__filter { display: flex; flex-wrap: wrap; gap: .4rem; }
-.show-library__filter button { min-height: 2.4rem; padding: .3rem .95rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
-.show-library__filter button span { color: var(--muted); margin-left: .25rem; font-size: .9em; }
-.show-library__filter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+.show-library__filter, .songs-filter { display: flex; flex-wrap: wrap; gap: .4rem; }
+.show-library__filter button, .songs-filter button { min-height: 2.4rem; padding: .3rem .95rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.show-library__filter button span, .songs-filter button span { color: var(--muted); margin-left: .25rem; font-size: .9em; }
+.show-library__filter button[aria-pressed="true"], .songs-filter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
 .show-library__count { margin: -.25rem 0 0; font-size: .9rem; }
 /* The songs as a table, like the church workspace's; on phones, the Russian title moves under the English one. */
 .show-songs { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

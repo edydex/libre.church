@@ -8,24 +8,41 @@ const SONGS_FRESH_FOR = 10 * 60_000
 
 const plain = value => String(value || '').toLocaleLowerCase()
 
-/** The church's published songs, searchable by title, other titles and authors. */
+const categoriesOf = song => Array.isArray(song.categories) ? song.categories.filter(name => typeof name === 'string' && name) : []
+
+/** The church's published songs, searchable by title, other titles and authors, and filtered by category
+ * (Communal, Choir, Youth…) once the church server lists them. */
 export function SongsPage() {
   const catalog = useCached('content:/catalogs/songs', () => churchContent('/catalogs/songs'), { maxAge: SONGS_FRESH_FOR })
   const songs = catalog.data ? (Array.isArray(catalog.data.items) ? catalog.data.items : []) : null
   const error = songs ? '' : catalog.error
   const [query, setQuery] = useState('')
-  const shown = useMemo(() => (songs || []).filter(song => !query.trim()
-    || plain([song.title, song.alternateTitle, ...(song.authors || [])].join(' ')).includes(plain(query.trim())))
-    .sort((a, b) => String(a.title).localeCompare(String(b.title))), [songs, query])
+  const [chosen, setChosen] = useState('')
+  const categories = useMemo(() => {
+    const counts = new Map()
+    for (const song of songs || []) for (const name of categoriesOf(song)) counts.set(name, (counts.get(name) || 0) + 1)
+    return [...counts].sort(([a], [b]) => a.localeCompare(b))
+  }, [songs])
+  // A category no song has any more shows every song again.
+  const category = categories.some(([name]) => name === chosen) ? chosen : ''
+  const shown = useMemo(() => (songs || []).filter(song => (!category || categoriesOf(song).includes(category)) && (!query.trim()
+    || plain([song.title, song.alternateTitle, ...(song.authors || [])].join(' ')).includes(plain(query.trim()))))
+    .sort((a, b) => String(a.title).localeCompare(String(b.title))), [songs, query, category])
   return <section className="stack">
     <h1>Songs</h1>
     <label className="field">Search<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Title or author" /></label>
+    {categories.length > 0 && <div className="songs-filter" role="group" aria-label="Category">
+      <button type="button" aria-pressed={!category} onClick={() => setChosen('')}>All</button>
+      {categories.map(([name, count]) => <button key={name} type="button" aria-pressed={category === name} onClick={() => setChosen(category === name ? '' : name)}>
+        {name} <span>{count}</span></button>)}
+    </div>}
     {error && <p className="error" role="alert">{error}</p>}
     {!songs && !error && <p className="muted" role="status">Loading…</p>}
-    {songs && !shown.length && <p className="muted">{songs.length ? 'No songs match your search.' : 'Your church has not published any songs yet.'}</p>}
+    {songs && !shown.length && <p className="muted">{songs.length ? (category && !query.trim() ? `No ${category} songs.` : 'No songs match your search.') : 'Your church has not published any songs yet.'}</p>}
     <ul className="songs">{shown.map(song => <li key={song.id}><Link to={`/songs/${encodeURIComponent(song.id)}`}>
       <strong>{song.title}</strong>{song.alternateTitle && <span className="muted"> · {song.alternateTitle}</span>}
       {song.authors?.length > 0 && <small className="muted">{song.authors.join(', ')}</small>}
+      {categoriesOf(song).length > 0 && <small className="songs__categories">{categoriesOf(song).join(' · ')}</small>}
     </Link></li>)}</ul>
   </section>
 }
