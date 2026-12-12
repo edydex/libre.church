@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
 import { useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
@@ -23,7 +24,7 @@ function NewService() {
     try {
       const syncId = `service-${date}-${globalThis.crypto.randomUUID().slice(0, 8)}`
       const result = await churchApi('community/service-documents', { method: 'POST', body: { schemaVersion: 1, requestId: globalThis.crypto.randomUUID(), syncId, title: title.trim(), serviceDate: date } })
-      navigate(`/show/${encodeURIComponent(result.serviceDocument?.syncId || syncId)}/edit`)
+      navigate(servicePath(result.serviceDocument?.syncId || syncId, 'edit'))
     } catch (reason) { setError(failureText(reason)); setBusy(false) }
   }
   return <form className="stack show-list__form" onSubmit={create}>
@@ -44,17 +45,17 @@ export default function ShowPage() {
   const { profile } = useProfile()
   const services = profile?.permissions?.includes('services')
   const saved = useCached(services ? 'community/service-documents' : null, () => churchApi('community/service-documents'), { maxAge: 60_000 })
-  if (!profile) return <section className="stack"><h1>Show</h1><p className="muted">Sign in to present your church’s services.</p></section>
-  if (!services) return <section className="stack"><h1>Show</h1><p className="muted">Presenting a whole service needs the “Service slides” permission.</p></section>
+  if (!profile) return <section className="stack"><h1>Services</h1><p className="muted">Sign in to present your church’s services.</p></section>
+  if (!services) return <section className="stack"><h1>Services</h1><p className="muted">Preparing and presenting services needs the “Service slides” permission. Ask your church’s administrator.</p></section>
   const today = new Date().toISOString().slice(0, 10)
   const items = [...(saved.data?.items ?? [])].filter(item => item.status !== 'archived' && item.status !== 'cancelled')
   const upcoming = items.filter(item => (item.serviceDate || '') >= today).sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
   const past = items.filter(item => (item.serviceDate || '') < today).sort((a, b) => (b.serviceDate || '').localeCompare(a.serviceDate || ''))
   const row = item => <li key={item.syncId} className="show-list__item">
-    <Link to={`/show/${encodeURIComponent(item.syncId)}`}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
-    <Link className="button show-list__edit" to={`/show/${encodeURIComponent(item.syncId)}/edit`} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link></li>
+    <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
+    <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link></li>
   return <section className="stack show-list">
-    <div><h1>Show</h1><p className="muted">Prepare and present a service from this phone, tablet or computer, and mark the slides as you go. This is a first version for trying out.</p></div>
+    <div><h1>Services</h1><p className="muted">Prepare and present a service from this phone, tablet or computer, and mark the slides as you go. This is a first version for trying out.</p></div>
     <NewService />
     {saved.error && !saved.data && <p className="error" role="alert">{saved.error}</p>}
     {!saved.data && !saved.error && <p className="muted">Loading…</p>}

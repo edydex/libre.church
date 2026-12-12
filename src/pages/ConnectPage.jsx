@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { chooseChurch, findChurch } from '../lib/church.js'
+import { handoffRequest } from '../lib/handoff.js'
 import { useChurchState } from '../ChurchContext.jsx'
 
 /** First run: which church? Its address is on the church website or in an invitation email. */
@@ -16,7 +17,8 @@ export default function ConnectPage() {
     setBusy(true); setError(''); setFound(null)
     try { setFound(await findChurch(address)) } catch (reason) { setError(reason.message) } finally { setBusy(false) }
   }
-  const choose = () => { chooseChurch(found); refresh(); navigate('/calendar') }
+  // On the way to libre.show, carry on there once the church is chosen.
+  const choose = () => { chooseChurch(found); refresh(); navigate(handoffRequest('') ? '/handoff' : '/calendar') }
   return <section className="stack connect">
     <div>
       <h1>Welcome</h1>
