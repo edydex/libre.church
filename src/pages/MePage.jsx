@@ -79,6 +79,10 @@ export default function MePage() {
       <a className="button" href={church?.origin} target="_blank" rel="noopener noreferrer">Church website ↗</a>
       {session && profile?.workspaceUrl && <a className="button" href={profile.workspaceUrl} target="_blank" rel="noopener noreferrer">Church workspace ↗</a>}
       {session && profile?.workspaceUrl && <p className="muted me__hint">Plan services and edit songs, events and people in the workspace.</p>}
+      {session && profile?.permissions?.some(permission => ['services', 'sermons', 'own-sermons'].includes(permission)) && <>
+        <a className="button" href="https://libre.show/">libre.show ↗</a>
+        <p className="muted me__hint">Prepare and present services from a phone, tablet or computer. You stay signed in.</p>
+      </>}
       <button type="button" className="button" onClick={() => void change()}>Use a different church</button>
     </div>
     <p className="muted">libre.church is free software. Your church runs its own server; this app only talks to it.</p>

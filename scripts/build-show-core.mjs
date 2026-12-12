@@ -2,13 +2,16 @@
 // Bundles SyncShow's own slide code for the app's Show screens, so a slide looks the same on a
 // phone, a tablet, a computer and the projector: the service format and compiler (service-core),
 // the cue-to-scene step (NativeCueScene) and the projector's DOM renderer, its styles and fonts.
-//   node scripts/build-show-core.mjs ../SyncShow
+// From Heritage Community it takes the planner's editing steps, so a service is built the same
+// way here as in the workspace.
+//   node scripts/build-show-core.mjs ../SyncShow ../heritage_study_bible
 import { build } from 'esbuild'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 const syncShow = path.resolve(process.argv[2] || '../SyncShow')
+const heritage = path.resolve(process.argv[3] || '../heritage_study_bible', 'community-server')
 const out = path.resolve('vendor/show-core')
 const need = file => { if (!existsSync(file)) { console.error(`Not found: ${file}`); process.exit(1) } return file }
 mkdirSync(path.join(out, 'fonts'), { recursive: true })
@@ -22,19 +25,59 @@ const stubNode = {
   },
 }
 
+// SyncShow keeps a byte-for-byte copy of Heritage's service-core; one copy goes in the bundle.
+const syncShowCore = path.join(syncShow, 'packages/service-core')
+const heritageCore = path.join(heritage, 'packages/service-core')
+const oneCore = {
+  name: 'one-service-core',
+  setup(builder) {
+    builder.onResolve({ filter: /service-core/ }, args => {
+      const wanted = path.resolve(args.resolveDir, args.path)
+      if (!wanted.startsWith(syncShowCore)) return undefined
+      const target = wanted.replace(syncShowCore, heritageCore)
+      for (const candidate of [target, `${target}.js`, path.join(target, 'index.js')]) if (existsSync(candidate) && !candidate.endsWith('/')) {
+        try { if (readFileSync(candidate)) return { path: candidate } } catch { /* a folder */ }
+      }
+      return undefined
+    })
+  },
+}
+const from = (root, file) => JSON.stringify(need(path.join(root, file)))
 const entry = `
-const core = require(${JSON.stringify(need(path.join(syncShow, 'packages/service-core/index.js')))})
-const scene = require(${JSON.stringify(need(path.join(syncShow, 'src/services/show/NativeCueScene.js')))})
+const core = require(${from(heritage, 'packages/service-core/index.js')})
+const scene = require(${from(syncShow, 'src/services/show/NativeCueScene.js')})
+const actions = require(${from(heritage, 'src/components/plannerActions.ts')})
+const templates = require(${from(heritage, 'src/components/plannerTemplates.ts')})
+const slides = require(${from(heritage, 'src/components/plannerSlides.ts')})
+const reference = require(${from(heritage, 'packages/bible-reference/range.js')})
+const presentation = require(${from(heritage, 'src/components/plannerPresentation.ts')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
+  serializeHeritageServiceDocument: core.serializeHeritageServiceDocument,
+  createHeritageServiceDocument: core.createHeritageServiceDocument,
   compileServiceProject: core.compileServiceProject,
+  addProjectItem: core.addProjectItem,
   compileNativeCueScene: scene.compileNativeCueScene,
+  addLibrarySongToProject: actions.addLibrarySongToProject,
+  addPassageToProject: actions.addPassageToProject,
+  SERMON_TEMPLATES: templates.SERMON_TEMPLATES,
+  createTemplateDraft: templates.createTemplateDraft,
+  editTemplateField: templates.editTemplateField,
+  insertionPoint: templates.insertionPoint,
+  plannerSlides: slides.plannerSlides,
+  editPlannerSlide: slides.editPlannerSlide,
+  editablePreviewBlock: slides.editablePreviewBlock,
+  movePlannerSlide: slides.movePlannerSlide,
+  deletePlannerSlide: slides.deletePlannerSlide,
+  passageReferenceChoices: reference.passageReferenceChoices,
+  preparePlannerPresentation: presentation.preparePlannerPresentation,
 }
 `
 await build({
   stdin: { contents: entry, resolveDir: syncShow, sourcefile: 'show-core-entry.cjs', loader: 'js' },
   bundle: true, format: 'esm', platform: 'browser', target: 'es2020', minify: true, legalComments: 'eof',
-  outfile: path.join(out, 'show-core.js'), plugins: [stubNode], logLevel: 'warning',
+  outfile: path.join(out, 'show-core.js'), plugins: [oneCore, stubNode], logLevel: 'warning',
+  tsconfig: path.join(heritage, 'tsconfig.json'),
 })
 
 // The projector's renderer (and the canvas layout it uses for free-form slides) attach themselves
@@ -81,7 +124,7 @@ writeFileSync(path.join(out, 'native-scene.css'), [
   '',
 ].join('\n'))
 
-let commit = 'unknown'
-try { commit = execFileSync('git', ['-C', syncShow, 'rev-parse', '--short', 'HEAD']).toString().trim() } catch { /* not a checkout */ }
+const commitOf = root => { try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD']).toString().trim() } catch { return 'unknown' } }
+const commit = `SyncShow ${commitOf(syncShow)}, Heritage ${commitOf(heritage)}`
 writeFileSync(path.join(out, 'SOURCE_COMMIT'), `${commit}\n`)
 console.log(`Built show-core from ${syncShow} (${commit}): ${kept.length} slide style rules, ${faces.length} fonts`)

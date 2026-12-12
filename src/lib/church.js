@@ -141,6 +141,18 @@ export async function finishSignIn({ server, token }) {
   return church
 }
 
+/** A session libre.church handed over (see handoff.js): kept only for the church it belongs to. */
+export function adoptSession(session) {
+  const church = currentChurch()
+  if (!church || !session || session.origin !== church.origin || typeof session.token !== 'string' || session.token.length < 16
+    || !(Date.parse(session.expiresAt) > Date.now())) throw new Error('This sign-in does not belong to that church. Try again.')
+  write(SESSION_KEY, { origin: church.origin, token: session.token, expiresAt: session.expiresAt, member: session.member || null })
+  clearCache()
+}
+
+/** Forget the sign-in on this site only; libre.church, which shares it, stays signed in. */
+export function forgetSession() { write(SESSION_KEY, null); clearCache() }
+
 export async function signOut() {
   try { if (currentSession()) await churchApi('community/auth/logout', { method: 'POST', body: {} }) } catch { /* sign out here anyway */ }
   write(SESSION_KEY, null)

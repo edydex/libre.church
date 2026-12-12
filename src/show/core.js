@@ -18,7 +18,8 @@ export const CANVAS = { width: 1920, height: 1080 }
 /** A service's slides, in show order, from the document the church server keeps. */
 export function deckFromDocument(core, serviceDocument) {
   const { project } = core.parseHeritageServiceDocumentSource(serviceDocument.documentSource, { requireCanonical: false })
-  const compiled = core.compileServiceProject(project)
+  // A new service has no slides yet; it still opens.
+  const compiled = core.compileServiceProject(project, { allowEmpty: true })
   const slides = compiled.cueIds.map((id, index) => {
     const cue = compiled.cues[id]
     return { id, index, cue, kind: cue.kind, title: cue.title || '', group: (cue.groupPath || []).filter(Boolean) }

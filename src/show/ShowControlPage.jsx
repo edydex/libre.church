@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { SHOW_HOME, servicePath } from './paths.js'
 import qrcode from 'qrcode-generator'
 import SlideView from './SlideView.jsx'
 import { loadDeck, screenName } from './core.js'
@@ -165,18 +166,19 @@ export default function ShowControlPage() {
   }
 
   const onView = useCallback(value => { view.current = value }, [])
-  const screenUrl = `${window.location.origin}/show/${encodeURIComponent(syncId)}/screen?screen=${encodeURIComponent(screen)}`
+  const screenUrl = `${window.location.origin}${servicePath(syncId, 'screen')}?screen=${encodeURIComponent(screen)}`
 
-  if (error) return <div className="show show--message"><Link to="/show">← Services</Link><p className="error" role="alert">{error}</p></div>
-  if (!show || !slide) return <div className="show show--message"><Link to="/show">← Services</Link><p className="muted">Loading the service…</p></div>
+  if (error) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{error}</p></div>
+  if (!show || !slide) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
   const next = deck.slides[index + 1]
   const status = screens > 0 ? `${screens} screen${screens === 1 ? '' : 's'}` : 'No screen yet'
   return <div className={`show${tool ? ' show--marking' : ''}`}>
     <header className="show__bar">
-      <Link to="/show" className="show__back" aria-label="Back to services">‹</Link>
+      <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
       <div className="show__title"><strong>{deck.title}</strong><small>{index + 1} of {deck.slides.length}{slide.group.length ? ` · ${slide.group.at(-1)}` : ''}</small></div>
       <div className="show__bar-end">
+        <Link className="button show__edit" to={servicePath(syncId, 'edit')}>Edit</Link>
         {deck.screens.length > 1 && <div className="show__screens" role="group" aria-label="Screen">
           {deck.screens.map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
         </div>}
