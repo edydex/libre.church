@@ -12,6 +12,7 @@ import ShowScreenPage from './ShowScreenPage.jsx'
 import SongLibraryPage from './SongLibraryPage.jsx'
 import SongEditPage from './SongEditPage.jsx'
 import SermonsPage from './SermonsPage.jsx'
+import ViewPage from './ViewPage.jsx'
 
 // libre.show: prepare and present a church's services. It is its own site in the same family as
 // libre.church, and signs in with libre.church (see lib/handoff.js).
@@ -98,6 +99,9 @@ export default function ShowApp() {
     <Toast />
     <Routes>
       <Route path="/handoff" element={<Handoff />} />
+      {/* A view-only link opens without signing in; a service shared with you opens signed in. */}
+      <Route path="/view/:token" element={<div className="app app--show"><ViewPage link /></div>} />
+      <Route path="/:syncId/view" element={<SignedIn><div className="app app--show"><ViewPage /></div></SignedIn>} />
       <Route path="/songs" element={<SignedIn><Home tab="/songs" /></SignedIn>} />
       <Route path="/sermons" element={<SignedIn><Home tab="/sermons" /></SignedIn>} />
       <Route path="/songs/new" element={<SignedIn><div className="app app--show"><SongEditPage /></div></SignedIn>} />
