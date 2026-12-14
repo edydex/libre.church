@@ -54,6 +54,8 @@ const presentation = require(${from(heritage, 'src/components/plannerPresentatio
 const formatting = require(${from(heritage, 'packages/service-core/node/services/project/SlideFormatting.js')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
+  normalizeServiceProject: core.normalizeServiceProject,
+  serializeServiceProject: core.serializeServiceProject,
   serializeHeritageServiceDocument: core.serializeHeritageServiceDocument,
   createHeritageServiceDocument: core.createHeritageServiceDocument,
   compileServiceProject: core.compileServiceProject,

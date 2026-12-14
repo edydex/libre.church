@@ -8,6 +8,7 @@ import { archiveSermon, createSermon, listSermons, nextSunday, openSermonSlides,
 import PageHead from './PageHead.jsx'
 import { servicePath } from './paths.js'
 import RowMenu from './RowMenu.jsx'
+import { ExportItems, useTransfer } from './Transfer.jsx'
 
 const day = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
@@ -103,6 +104,7 @@ export default function SermonsPage() {
   const [opening, setOpening] = useState('')
   const [details, setDetails] = useState('')
   const [error, setError] = useState('')
+  const transfer = useTransfer()
   if (!may) return <section className="stack"><PageHead title="Sermons">Preparing sermons needs the “Sermons” or “Own sermons” permission. Ask your church’s administrator.</PageHead></section>
   const open = async syncId => {
     setOpening(syncId); setError('')
@@ -132,7 +134,9 @@ export default function SermonsPage() {
         {mine(item) && <RowMenu label={`More for ${item.title || 'this sermon'}`}>
           <button type="button" role="menuitem" disabled={locked} onClick={() => setDetails(item.syncId)}>Edit details</button>
           <button type="button" role="menuitem" disabled={locked} onClick={() => archive(item)}>Archive…</button>
-          {data.mayChoosePreacher && church?.origin && <a role="menuitem" href={`${church.origin}/admin/sermon-publications`} target="_blank" rel="noopener noreferrer">Publish on the website ↗</a>}
+          <ExportItems onPick={(kind, label) => transfer.exportIt(() => openSermonSlides(item.syncId), kind, `${item.title || 'the sermon'}’s slides as ${label}`)} />
+          {data.mayChoosePreacher && church?.origin && <><p className="show-menu__label">Website</p>
+            <a role="menuitem" href={`${church.origin}/admin/sermon-publications`} target="_blank" rel="noopener noreferrer">Publish on the website ↗</a></>}
           {!ready && <p className="show-menu__note">Editing details and archiving work after the church server’s next update.</p>}
           {ready && item.published && <p className="show-menu__note">This sermon is on the church website. To change or archive it, take it off the website first, in the church workspace.</p>}
         </RowMenu>}
@@ -145,6 +149,7 @@ export default function SermonsPage() {
     <PageHead title="Sermons" action={data && !adding && <button type="button" className="button button--primary" onClick={() => setAdding(true)}>New sermon</button>}>
       {data && !data.mayChoosePreacher ? 'Your sermons. ' : ''}Open a sermon to prepare its slides. Upcoming services that include it get the slides when you save them.</PageHead>
     {data && adding && <NewSermon data={data} onOpen={open} onCancel={() => setAdding(false)} />}
+    {transfer.panel}
     {(error || (sermons.error && !data)) && <p className="error" role="alert">{error || sermons.error}</p>}
     {!data && !sermons.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}

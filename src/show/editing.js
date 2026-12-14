@@ -113,6 +113,16 @@ export async function uploadPicture(file) {
     width: metadata.width, height: metadata.height, orientation: metadata.orientation, altText: name.replace(/\.[^.]+$/u, ''), attribution: '' } }
 }
 
+/** A picture from a libre.show file, sent to the church server under the same SHA-256 name. */
+export async function uploadPictureBytes(asset, bytes) {
+  const church = currentChurch(), session = currentSession()
+  const response = await fetch(`${church.apiBaseUrl}/community/service-documents/assets/${encodeURIComponent(asset.id)}`, { method: 'PUT', credentials: 'omit', cache: 'no-store',
+    headers: { Accept: 'application/json', 'Content-Type': asset.mediaType, Authorization: `Community ${session.token}` }, body: new Blob([bytes], { type: asset.mediaType }) })
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result?.asset) throw new Error(result?.error || `A picture (${asset.fileName || asset.id}) did not upload (${response.status}).`)
+  return result.asset
+}
+
 /** A whole-screen picture slide after the selected one. */
 export function addPictureSlide(core, project, asset, selectedId) {
   const id = `picture-${uuid()}`

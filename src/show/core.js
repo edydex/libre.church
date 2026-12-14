@@ -68,6 +68,16 @@ export async function assetUrl(syncId, assetId) {
   return assetUrls.get(key)
 }
 
+/** A picture's bytes, as the church server keeps it for a service. */
+export async function readAssetBytes(syncId, assetId) {
+  const church = currentChurch(), session = currentSession()
+  if (!church || !session) throw new Error('Sign in first.')
+  const response = await fetch(`${church.apiBaseUrl}/community/service-documents/${encodeURIComponent(syncId)}/assets/${encodeURIComponent(assetId)}`,
+    { credentials: 'omit', cache: 'no-store', headers: { Authorization: `Community ${session.token}` } })
+  if (!response.ok) throw new Error(`A picture could not be read from the church server (${response.status}).`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 /** A picture just uploaded from this device shows from the device until the service is saved. */
 export function rememberAssetUrl(syncId, assetId, url) { assetUrls.set(`${syncId}|${assetId}`, Promise.resolve(url)) }
 
