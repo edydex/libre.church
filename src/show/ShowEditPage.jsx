@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import SlideView from './SlideView.jsx'
 import CanvasEditor from './CanvasEditor.jsx'
@@ -9,6 +9,11 @@ import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
 import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, matchRegions, newCanvasObject, prepareAdded, prepareLoaded, rowsFor, slideFields, uploadPicture, uuid, withCanvas } from './editing.js'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
+import Comments from './Comments.jsx'
+import RowMenu from './RowMenu.jsx'
+import ShareDialog from './ShareDialog.jsx'
+import { readComments } from './sharing.js'
+import { ExportItems, useTransfer } from './Transfer.jsx'
 
 // What can be added, by kind, as in the church workspace.
 const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A passage in each language'], ['picture', 'Picture', 'Fills the screen']]
@@ -51,10 +56,23 @@ export default function ShowEditPage() {
   const [canvasTools, setCanvasTools] = useState(null)
   // The bar over selected words (bold, color, highlight…) while typing on the slide.
   const [formatBar, setFormatBar] = useState(null)
+  // Sharing, and the comments and suggested changes people it is shared with leave.
+  const [access, setAccess] = useState(null)
+  const [comments, setComments] = useState([])
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const navigate = useNavigate()
+  const transfer = useTransfer()
 
   const load = useCallback(async ({ keepDraft = true } = {}) => {
     const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
     const document = result.serviceDocument
+    // Shared to look at or comment on, not to change: the view page is the place for that.
+    if (result.access && result.access.role !== 'editor') { navigate(`/${encodeURIComponent(syncId)}/view`, { replace: true }); return }
+    // A church server before sharing says nothing about access: planners edit, and nothing is shared.
+    setAccess(result.access || { role: 'editor', planner: true, canShare: false })
+    // A church server without comments answers "not found"; there are none to show then.
+    readComments(syncId).then(found => setComments(found.comments), () => setComments([]))
     const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
     const local = keepDraft ? readDraft(syncId) : null
     setShow({ core, renderer }); setEnvelope(document); setSaved(server); setConflict(false); setHistory([])
@@ -63,7 +81,7 @@ export default function ShowEditPage() {
       if (local) setMessage('This service was changed elsewhere since your unsaved changes here, so it opens as saved.')
       writeDraft(syncId, null); setProject(server)
     }
-  }, [syncId])
+  }, [syncId, navigate])
 
   useEffect(() => { load().catch(reason => setLoadError(failureText(reason))) }, [load])
 
@@ -133,6 +151,22 @@ export default function ShowEditPage() {
     } catch (reason) { setError(failureText(reason)); return false }
   }
   commit.current = (field, text, spans) => { if (!change(current => field.apply(current, text, spans))) setRedraw(value => value + 1) }
+
+  /** A suggested change put into the service (it is saved with the next Save). */
+  const putInSuggestion = comment => {
+    const { suggestion } = comment
+    const where = comment.screen || screen
+    for (const candidate of rowsFor(core, project, where).filter(item => item.cue && item.itemId === comment.itemId)) {
+      const field = slideFields(core, project, candidate, where).fields.find(found => found.key === suggestion.fieldKey)
+      if (!field) continue
+      if (field.value !== suggestion.before && !window.confirm('These words changed since the suggestion was made. Put the suggestion in anyway?')) return false
+      if (where !== screen) setScreen(where)
+      setSelected(candidate.id)
+      return change(current => field.apply(current, suggestion.after), { note: 'Suggestion put in. Save to keep it.' })
+    }
+    setError('That part of the slide isn’t there any more, so the suggestion can’t be put in.')
+    return false
+  }
   const choosePicture = target => { pictureFor.current = target; if (picker.current) { picker.current.value = ''; picker.current.click() } }
   const pictureChosen = async file => {
     if (!file) return
@@ -181,6 +215,7 @@ export default function ShowEditPage() {
     } finally { setSaving(false) }
   }
 
+  const openComments = comments.filter(comment => !comment.parentId && comment.status === 'open').length
   if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
   if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
@@ -194,6 +229,13 @@ export default function ShowEditPage() {
         <div className="show__screens" role="group" aria-label="Language">
           {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
         </div>
+        {openComments > 0 && <button type="button" className="button show-edit__comments-button" aria-pressed={commentsOpen} onClick={() => setCommentsOpen(open => !open)}>
+          {openComments} {openComments === 1 ? 'comment' : 'comments'}</button>}
+        <RowMenu label="More for this service">
+          {access?.canShare && <button type="button" role="menuitem" onClick={() => setSharing(true)}>Share…</button>}
+          <button type="button" role="menuitem" onClick={() => setCommentsOpen(open => !open)}>{commentsOpen ? 'Hide comments' : 'Comments'}</button>
+          <ExportItems onPick={(kind, label) => { if (!dirty || window.confirm('Export the saved service? Your unsaved changes aren’t in it.')) transfer.exportIt(syncId, kind, `${project.title || 'the service'} as ${label}`) }} />
+        </RowMenu>
         <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
         <button type="button" className="button button--primary" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
@@ -224,6 +266,9 @@ export default function ShowEditPage() {
         {error && <div className="error show-edit__error" role="alert"><p>{error}</p>
           {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
         </div>}
+        {commentsOpen && <Comments syncId={syncId} role="editor" comments={comments} onChange={setComments} slideTitle={row?.title}
+          current={row ? { itemId: row.itemId, screen, fields: [] } : null} onAccept={putInSuggestion}
+          onPick={comment => { if (comment.screen && comment.screen !== screen) setScreen(comment.screen); const target = rowsFor(core, project, comment.screen || screen).find(item => item.cue && item.itemId === comment.itemId); if (target) setSelected(target.id) }} />}
         {row && <div className="show-edit__fields">
           {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
           {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
@@ -234,6 +279,8 @@ export default function ShowEditPage() {
 
     {sheet && <WordsSheet core={core} field={sheet} onFormat={setFormatBar} onDone={(text, spans) => { setSheet(null); commit.current(sheet, text, spans) }} onCancel={() => { setSheet(null); setRedraw(value => value + 1) }} />}
     <FormatBar state={formatBar} />
+    {transfer.panel}
+    {sharing && <ShareDialog syncId={syncId} title={project.title} planner={Boolean(access?.planner)} onClose={() => setSharing(false)} />}
     {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} after={row ? `${row.number} · ${row.title || row.kind}` : ''} busyPicture={uploading} onPicture={() => choosePicture('slide')} onAdded={(made, note) => {
       const prepared = prepareAdded(core, project, made.project)
       if (change(() => prepared, { select: made.id, note })) setAdding(null)
