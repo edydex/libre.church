@@ -56,8 +56,13 @@ export function sceneAssets(scene) {
 // Pictures need the signed-in session, which an <img> cannot send, so they are fetched once and
 // kept as object URLs for as long as the page is open.
 const assetUrls = new Map()
+// A service opened through a view-only link fetches its pictures through the link, without sign-in.
+const linkPictures = new Map()
+export function setLinkPictures(syncId, pictureUrl) { linkPictures.set(syncId, pictureUrl) }
 export async function assetUrl(syncId, assetId) {
   const key = `${syncId}|${assetId}`
+  if (!assetUrls.has(key) && linkPictures.has(syncId)) assetUrls.set(key, fetch(linkPictures.get(syncId)(assetId), { credentials: 'omit' })
+    .then(async response => response.ok ? URL.createObjectURL(await response.blob()) : null).catch(() => null))
   if (!assetUrls.has(key)) assetUrls.set(key, (async () => {
     const church = currentChurch(), session = currentSession()
     if (!church || !session) return null
