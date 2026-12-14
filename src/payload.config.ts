@@ -82,6 +82,7 @@ import { managerSermonPublicationEndpoints } from '@/endpoints/sermonPublication
 import { managerSermonPreparationEndpoints } from '@/endpoints/sermonPreparations'
 import { sermonMediaEndpoints } from '@/endpoints/sermonMedia'
 import { managerServiceDocumentEndpoints } from '@/endpoints/serviceDocuments'
+import { serviceSharingEndpoints } from './endpoints/serviceSharing'
 import { startSermonMediaMaintenance } from '@/lib/syncshow/SermonMediaMaintenance'
 import { songPublicLinkEndpoints } from '@/endpoints/songPublicLinks'
 import { songMemberSharingEndpoints } from '@/endpoints/songMemberSharing'
@@ -332,6 +333,7 @@ export default buildConfig({
     ...managerSermonPublicationEndpoints,
     ...sermonMediaEndpoints,
     ...managerServiceDocumentEndpoints,
+    ...serviceSharingEndpoints,
     ...bookReadAlongEndpoints,
   ],
   onInit: async payload => {

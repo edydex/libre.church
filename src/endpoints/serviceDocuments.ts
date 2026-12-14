@@ -40,6 +40,7 @@ import {
   serviceDocumentAssetId,
   storeServiceDocumentAsset,
 } from '@/lib/syncshow/ServiceDocumentAssetStore'
+import { editsSomething, entriesFor, resolveShareRole, sharingSettings, withoutPrivateNotes, type ShareRole } from '@/lib/serviceSharing'
 
 type RequestDoc = Record<string, unknown>
 
@@ -218,6 +219,63 @@ export async function documentAccess(req: PayloadRequest, context: { permissions
   if (sermon ? context.permissions.has('sermons') : context.permissions.has('services')) return
   if (sermon && context.permissions.has('own-sermons') && await preachesSermon(req, context, document?.sermon)) return
   throw new ServiceDocumentEditorError('MANAGER_REQUIRED', sermon ? 'Your access does not include this sermon.' : 'Your access does not include planning services.', 403)
+}
+
+/** A signed-in member of the church, whatever their checkboxes: who they are and what they hold. */
+export async function memberContext(req: PayloadRequest) {
+  const current = req.user || (await req.payload.auth({ headers: req.headers })).user
+  const userId = relationId(current)
+  const communityId = await getConfiguredCommunityId(req.payload)
+  if (!userId || communityId == null) {
+    throw new ServiceDocumentEditorError('COMMUNITY_AUTH_REQUIRED', 'Sign in to Heritage Community to plan a service.', 401)
+  }
+  const membership = await membershipOf(req, userId, Number(communityId))
+  if (!membership) throw new ServiceDocumentEditorError('MEMBERSHIP_REQUIRED', 'Your access does not include this.', 403)
+  return {
+    communityId,
+    userId,
+    workspaceLanguageSource: 'account' as const,
+    workspaceLanguage: workspaceLanguage(current?.preferredLanguage),
+    permissions: permissionsOf(membership),
+    personId: await personIdOf(req, userId, communityId),
+    name: String((current as { displayName?: unknown } | null)?.displayName || '').slice(0, 200),
+  }
+}
+
+/**
+ * One document and what the person asking may do with it. A paired SyncShow, or a planner with the
+ * document's checkbox, is an editor as before; anyone else in the church gets the role it was shared
+ * with them (by name, through a team, or with the whole church), or nothing.
+ */
+export async function documentRole(req: PayloadRequest, syncId: string, access: 'read' | 'write' = 'read') {
+  if ((req.headers.get('authorization') || '').startsWith('SyncShow ')) {
+    const context = await managerContext(req, access)
+    const document = await findServiceDocument(req, context.communityId, syncId)
+    if (!document) throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
+    await documentAccess(req, context, document)
+    return { context: { ...context, personId: null as number | null, name: 'SyncShow' }, document, role: 'editor' as ShareRole, planner: true }
+  }
+  const context = await memberContext(req)
+  const document = await findServiceDocument(req, context.communityId, syncId)
+  if (!document) throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
+  const planner = await documentAccess(req, context, document).then(() => true, () => false)
+  if (planner) return { context, document, role: 'editor' as ShareRole, planner }
+  const settings = await sharingSettings(req, Number(document.id))
+  const role = resolveShareRole({ access: settings.access, entries: await entriesFor(req, Number(document.id), context.personId) })
+  if (!role) throw new ServiceDocumentEditorError('MANAGER_REQUIRED', 'Your access does not include this service.', 403)
+  return { context, document, role, planner }
+}
+
+/** The planner's tools (songs, Scripture, pictures) for planners, and for anyone something is shared with to edit. */
+export async function plannerOrSharedEditor(req: PayloadRequest, access: 'read' | 'write' = 'read') {
+  try {
+    return await managerContext(req, access)
+  } catch (error) {
+    if (!(error instanceof ServiceDocumentEditorError) || error.code !== 'MANAGER_REQUIRED') throw error
+    const context = await memberContext(req)
+    if (!await editsSomething(req, context.personId)) throw error
+    return context
+  }
 }
 
 function exactKeys(value: RequestDoc, keys: string[]) {
@@ -422,17 +480,15 @@ const read: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const context = await managerContext(req)
-      const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
-      const document = await findServiceDocument(req, communityId, syncId)
-      if (!document) {
-        throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
-      }
-      await documentAccess(req, context, document)
+      const { document, role, planner } = await documentRole(req, syncId)
+      const serviceDocument = serviceDocumentResponse(document)
+      // Only editors see the operator's and the team's notes.
+      if (role !== 'editor') serviceDocument.documentSource = withoutPrivateNotes(serviceDocument.documentSource)
       return json(req, {
         schemaVersion: 1,
-        serviceDocument: serviceDocumentResponse(document),
+        serviceDocument,
+        access: { role, planner, canShare: role === 'editor' },
       })
     } catch (error) {
       return editorError(req, error)
@@ -445,12 +501,11 @@ const update: Endpoint = {
   method: 'put',
   handler: async req => {
     try {
-      const context = await managerContext(req, 'write')
-      const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
-      // What is being saved decides the checkbox; its purpose never changes, and a new document is a whole service.
-      const stored = await findServiceDocument(req, communityId, syncId)
-      await documentAccess(req, context, stored)
+      // What is being saved decides the checkbox (its purpose never changes); or it was shared to edit.
+      const { context, document: stored, role } = await documentRole(req, syncId, 'write')
+      if (role !== 'editor') throw new ServiceDocumentEditorError('MANAGER_REQUIRED', 'This service was shared with you to look at, not to change.', 403)
+      const { communityId } = context
       const input = await boundedJson(req)
       const mutation = managerWrite(input, syncId)
       const actor = req.user || (await req.payload.auth({ headers: req.headers })).user
@@ -481,7 +536,7 @@ const songLibraryList: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      const { communityId } = await plannerOrSharedEditor(req)
       // Every song: a church's library is longer than one page.
       const found = await req.payload.find({
         collection: 'songs',
@@ -525,7 +580,7 @@ const songLibraryRead: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      const { communityId } = await plannerOrSharedEditor(req)
       const syncId = identifier(req.routeParams?.syncId, 'Song identity')
       const song = (await req.payload.find({
         collection: 'songs',
@@ -580,7 +635,7 @@ const bibleLibraryRead: Endpoint = {
   method: 'post',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      const { communityId } = await plannerOrSharedEditor(req)
       const data = await boundedJson(req)
       const lookupKeys = ['schemaVersion', 'bookId', 'chapter', 'startVerse', 'endVerse']
       if (!exactKeys(data, [...lookupKeys, ...(data.translations !== undefined ? ['translations'] : []), ...(data.verseNumbers !== undefined ? ['verseNumbers'] : [])])
@@ -618,7 +673,7 @@ const bibleLibraryCatalog: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req)
+      const { communityId } = await plannerOrSharedEditor(req)
       const installed = await installedBibleCatalog(req, communityId)
       return json(req, {
         schemaVersion: 1,
@@ -640,7 +695,7 @@ const uploadAsset: Endpoint = {
   method: 'put',
   handler: async req => {
     try {
-      const { communityId } = await managerContext(req, 'write')
+      const { communityId } = await plannerOrSharedEditor(req, 'write')
       const asset = await storeServiceDocumentAsset(
         req,
         communityId,
@@ -665,15 +720,10 @@ const readAsset: Endpoint = {
   method: 'get',
   handler: async req => {
     try {
-      const context = await managerContext(req)
-      const { communityId } = context
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
       const identity = serviceDocumentAssetId(req.routeParams?.assetId)
-      const stored = await findServiceDocument(req, communityId, syncId)
-      if (!stored) {
-        throw new ServiceDocumentEditorError('SERVICE_NOT_FOUND', 'Service not found.', 404)
-      }
-      await documentAccess(req, context, stored)
+      const { context, document: stored } = await documentRole(req, syncId)
+      const { communityId } = context
       let document
       try {
         document = serviceCore.parseHeritageServiceDocumentSource(
@@ -714,7 +764,7 @@ async function serviceTemplates(req: PayloadRequest, communityId: number): Promi
   return Array.isArray(church.presentationSlides) ? church.presentationSlides : []
 }
 const reusableSlides: Endpoint = {path:'/community/service-documents/library/slides',method:'get',handler:async req=>{
-  try { const {communityId}=await managerContext(req); return json(req,{items:await serviceTemplates(req,communityId)}) } catch(error) {return editorError(req,error)}
+  try { const {communityId}=await plannerOrSharedEditor(req); return json(req,{items:await serviceTemplates(req,communityId)}) } catch(error) {return editorError(req,error)}
 }}
 const saveReusableSlide: Endpoint = {path:'/community/service-documents/library/slides/:id',method:'put',handler:async req=>{
   try {
@@ -736,7 +786,7 @@ const saveReusableSlide: Endpoint = {path:'/community/service-documents/library/
 }}
 const reusableSlideAsset: Endpoint = {path:'/community/service-documents/library/slides/:id/assets/:assetId',method:'get',handler:async req=>{
   try {
-    const {communityId}=await managerContext(req)
+    const {communityId}=await plannerOrSharedEditor(req)
     const template=(await serviceTemplates(req,communityId)).find(value=>value.id===req.routeParams?.id)
     if(!template) throw new ServiceDocumentEditorError('NOT_FOUND','Slide not found.',404)
     const asset=serviceCore.parseHeritageServiceDocumentSource(template.documentSource).project.assets[String(req.routeParams?.assetId)]

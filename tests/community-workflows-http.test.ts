@@ -134,6 +134,34 @@ test('real HTTP calendar privacy, persistent defaults, tag sorting and sermon pr
     assert.equal((await call(path, 'PATCH', details, false)).status, 401)
     assert.equal(relisted.published, false)
 
+    // Sharing the sermon's slides: a view-only link without sign-in, then turned off; comments settle.
+    const slides = `community/service-documents/slides-${created.value.syncId}`
+    const sharing = await call(`${slides}/sharing`)
+    assert.equal(sharing.status, 200, JSON.stringify(sharing.value))
+    assert.equal(sharing.value.access, 'restricted')
+    assert.equal((await call(`${slides}/sharing`, 'PUT', { access: 'link', entries: [{ type: 'person', id: 999999999, role: 'viewer' }] })).status, 400)
+    const linked = await call(`${slides}/sharing`, 'PUT', { access: 'link', entries: [] })
+    assert.equal(linked.status, 200, JSON.stringify(linked.value))
+    const linkToken = String(linked.value.link || '').match(/\/view\/([A-Za-z0-9_-]{32})/)?.[1]
+    assert.ok(linkToken, linked.value.link)
+    const viewed = await call(`community/service-sharing/links/${linkToken}`, 'GET', undefined, false)
+    assert.equal(viewed.status, 200, JSON.stringify(viewed.value))
+    assert.equal(viewed.value.access.role, 'viewer')
+    assert.ok(viewed.value.serviceDocument.documentSource.includes(`${prefix}-renamed`))
+    const relinked = await call(`${slides}/sharing`, 'PUT', { access: 'link', entries: [], newLink: true })
+    assert.notEqual(relinked.value.link, linked.value.link)
+    assert.equal((await call(`community/service-sharing/links/${linkToken}`, 'GET', undefined, false)).status, 404)
+    await call(`${slides}/sharing`, 'PUT', { access: 'restricted', entries: [] })
+    assert.equal((await call(`community/service-sharing/links/${String(relinked.value.link).match(/\/view\/([A-Za-z0-9_-]{32})/)?.[1]}`, 'GET', undefined, false)).status, 404)
+    assert.equal((await call(`${slides}/sharing`, 'GET', undefined, false)).status, 401)
+    const commented = await call(`${slides}/comments`, 'POST', { body: 'Bigger words, please.' })
+    assert.equal(commented.status, 201, JSON.stringify(commented.value))
+    const comment = commented.value.comments.at(-1)
+    assert.equal(comment.body, 'Bigger words, please.')
+    assert.equal((await call(`${slides}/comments/${comment.id}`, 'PATCH', { status: 'accepted' })).status, 400)
+    assert.equal((await call(`${slides}/comments/${comment.id}`, 'PATCH', { status: 'resolved' })).value.comments.at(-1).status, 'resolved')
+    assert.equal((await call(`${slides}/comments/${comment.id}`, 'DELETE')).value.comments.some((item: any) => item.id === comment.id), false)
+
     // Archive: refused against an older revision, then the sermon leaves the list for good.
     assert.equal((await call(`${path}/archive`, 'POST', { baseRevision: listed.revision })).status, 412)
     assert.equal((await call(`${path}/archive`, 'POST', {})).status, 400)
