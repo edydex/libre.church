@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import PageHead from './PageHead.jsx'
+import RowMenu from './RowMenu.jsx'
+import { ExportItems, ImportButton, useTransfer } from './Transfer.jsx'
 import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
-import { useCached } from '../lib/cache.js'
+import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
 import { failureText } from '../lib/toast.js'
 
 const PLANS = ['services', 'sermons', 'own-sermons']
 export const maySeeShow = profile => Boolean(profile?.permissions?.some(permission => PLANS.includes(permission)))
+
+// The list of services, read again after one is made here so it shows on the way back.
+const SERVICES = 'community/service-documents'
+const refreshServices = () => refresh(cacheKey(SERVICES), () => churchApi(SERVICES)).catch(() => {})
 
 /** A new, empty service: its title and date, then straight into the editor. */
 function NewService({ onCancel }) {
@@ -23,6 +29,7 @@ function NewService({ onCancel }) {
     try {
       const syncId = `service-${date}-${globalThis.crypto.randomUUID().slice(0, 8)}`
       const result = await churchApi('community/service-documents', { method: 'POST', body: { schemaVersion: 1, requestId: globalThis.crypto.randomUUID(), syncId, title: title.trim(), serviceDate: date } })
+      refreshServices()
       navigate(servicePath(result.serviceDocument?.syncId || syncId, 'edit'))
     } catch (reason) { setError(failureText(reason)); setBusy(false) }
   }
@@ -45,6 +52,8 @@ export default function ShowPage() {
   const services = profile?.permissions?.includes('services')
   const saved = useCached(services ? 'community/service-documents' : null, () => churchApi('community/service-documents'), { maxAge: 60_000 })
   const [adding, setAdding] = useState(false)
+  const navigate = useNavigate()
+  const transfer = useTransfer({ onImported: syncId => { refreshServices(); navigate(servicePath(syncId, 'edit')) } })
   if (!profile) return <section className="stack"><PageHead title="Services">Sign in to present your church’s services.</PageHead></section>
   if (!services) return <section className="stack"><PageHead title="Services">Preparing and presenting services needs the “Service slides” permission. Ask your church’s administrator.</PageHead></section>
   const today = new Date().toISOString().slice(0, 10)
@@ -53,11 +62,16 @@ export default function ShowPage() {
   const past = items.filter(item => (item.serviceDate || '') < today).sort((a, b) => (b.serviceDate || '').localeCompare(a.serviceDate || ''))
   const row = item => <li key={item.syncId} className="show-list__item">
     <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
-    <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link></li>
+    <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link>
+    <RowMenu label={`More for ${item.title || 'this service'}`}>
+      <ExportItems onPick={(kind, label) => transfer.exportIt(item.syncId, kind, `${item.title || 'the service'} as ${label}`)} />
+    </RowMenu></li>
   return <section className="stack show-list">
-    <PageHead title="Services" action={!adding && <button type="button" className="button button--primary" onClick={() => setAdding(true)}>New service</button>}>
+    <PageHead title="Services" action={!adding && <span className="show-head__actions"><ImportButton onFile={transfer.importIt} disabled={transfer.busy} />
+      <button type="button" className="button button--primary" onClick={() => setAdding(true)}>New service</button></span>}>
       Prepare and present a service from this phone, tablet or computer, and mark the slides as you go.</PageHead>
     {adding && <NewService onCancel={() => setAdding(false)} />}
+    {transfer.panel}
     {saved.error && !saved.data && <p className="error" role="alert">{saved.error}</p>}
     {!saved.data && !saved.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}
