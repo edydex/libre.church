@@ -660,5 +660,17 @@ td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: 
 .show-menu__list [role="menuitem"]:hover:not([disabled]), .show-menu__list [role="menuitem"]:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
 .show-menu__list [role="menuitem"][disabled] { color: var(--muted); cursor: default; }
 .show-menu__note { margin: .25rem .85rem .5rem; font-size: .85rem; color: var(--muted); line-height: 1.45; }
+.show-menu__label { margin: .45rem .85rem .15rem; font-size: .78rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.show-menu__label:first-child { margin-top: .2rem; }
+.show-head__actions { display: inline-flex; gap: .5rem; flex-wrap: wrap; }
+/* Exporting or importing: how far it is, over the page. */
+.show-transfer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1rem; background: rgb(0 0 0 / 55%); }
+.show-transfer__box { width: min(30rem, 100%); display: grid; gap: .8rem; padding: 1.4rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 50px rgb(0 0 0 / 35%); }
+.show-transfer__box h2 { margin: 0; font-size: 1.15rem; }
+.show-transfer__box p { margin: 0; overflow-wrap: anywhere; }
+.show-transfer__bar { height: .5rem; border-radius: 999px; background: var(--line); overflow: hidden; }
+.show-transfer__bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s ease; }
+.show-transfer__bar span[data-unknown] { width: 35%; animation: show-transfer-wait 1.2s ease-in-out infinite alternate; }
+@keyframes show-transfer-wait { from { transform: translateX(-10%); } to { transform: translateX(200%); } }
 .show-sermons__details { padding: .75rem 0 1rem; border-top: 0; }
 .show-sermons__date { max-width: 16rem; }
