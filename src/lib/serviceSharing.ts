@@ -57,7 +57,12 @@ export function withoutPrivateNotes(documentSource: string) {
 }
 
 type Row = Record<string, unknown>
-const rows = async (req: PayloadRequest, query: ReturnType<typeof sql>) => ((await transactionDatabase(req).execute(query)) as { rows?: Row[] }).rows || []
+// A database made from the collections alone (development push, some tests) has no sharing tables
+// yet: nothing is shared there. A real church server has them from the migration.
+const missingTable = (error: unknown) => [(error as { code?: unknown })?.code, (error as { cause?: { code?: unknown } })?.cause?.code].includes('42P01')
+const rows = async (req: PayloadRequest, query: ReturnType<typeof sql>) => {
+  try { return ((await transactionDatabase(req).execute(query)) as { rows?: Row[] }).rows || [] } catch (error) { if (missingTable(error)) return []; throw error }
+}
 
 export type SharingSettings = { access: GeneralAccess; linkToken: string | null }
 

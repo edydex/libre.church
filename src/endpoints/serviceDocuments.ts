@@ -503,7 +503,15 @@ const update: Endpoint = {
     try {
       const syncId = identifier(req.routeParams?.syncId, 'Service identity')
       // What is being saved decides the checkbox (its purpose never changes); or it was shared to edit.
-      const { context, document: stored, role } = await documentRole(req, syncId, 'write')
+      let found
+      try { found = await documentRole(req, syncId, 'write') } catch (error) {
+        if (!(error instanceof ServiceDocumentEditorError) || error.code !== 'SERVICE_NOT_FOUND') throw error
+        // Saving one that isn't there yet makes a whole service: that needs "Service slides".
+        const context = await managerContext(req, 'write')
+        await documentAccess(req, context, null)
+        found = { context, document: null, role: 'editor' as ShareRole }
+      }
+      const { context, document: stored, role } = found
       if (role !== 'editor') throw new ServiceDocumentEditorError('MANAGER_REQUIRED', 'This service was shared with you to look at, not to change.', 403)
       const { communityId } = context
       const input = await boundedJson(req)
