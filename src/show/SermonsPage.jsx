@@ -9,6 +9,7 @@ import PageHead from './PageHead.jsx'
 import { servicePath } from './paths.js'
 import RowMenu from './RowMenu.jsx'
 import { ExportItems, useTransfer } from './Transfer.jsx'
+import ShareDialog from './ShareDialog.jsx'
 
 const day = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
@@ -105,6 +106,7 @@ export default function SermonsPage() {
   const [details, setDetails] = useState('')
   const [error, setError] = useState('')
   const transfer = useTransfer()
+  const [sharing, setSharing] = useState(null)
   if (!may) return <section className="stack"><PageHead title="Sermons">Preparing sermons needs the “Sermons” or “Own sermons” permission. Ask your church’s administrator.</PageHead></section>
   const open = async syncId => {
     setOpening(syncId); setError('')
@@ -134,6 +136,9 @@ export default function SermonsPage() {
         {mine(item) && <RowMenu label={`More for ${item.title || 'this sermon'}`}>
           <button type="button" role="menuitem" disabled={locked} onClick={() => setDetails(item.syncId)}>Edit details</button>
           <button type="button" role="menuitem" disabled={locked} onClick={() => archive(item)}>Archive…</button>
+          <button type="button" role="menuitem" onClick={async () => {
+            try { setSharing({ syncId: await openSermonSlides(item.syncId), title: `${item.title || 'Sermon'} (slides)`, planner: true }) } catch (reason) { setError(failureText(reason)) }
+          }}>Share…</button>
           <ExportItems onPick={(kind, label) => transfer.exportIt(() => openSermonSlides(item.syncId), kind, `${item.title || 'the sermon'}’s slides as ${label}`)} />
           {data.mayChoosePreacher && church?.origin && <><p className="show-menu__label">Website</p>
             <a role="menuitem" href={`${church.origin}/admin/sermon-publications`} target="_blank" rel="noopener noreferrer">Publish on the website ↗</a></>}
@@ -150,6 +155,7 @@ export default function SermonsPage() {
       {data && !data.mayChoosePreacher ? 'Your sermons. ' : ''}Open a sermon to prepare its slides. Upcoming services that include it get the slides when you save them.</PageHead>
     {data && adding && <NewSermon data={data} onOpen={open} onCancel={() => setAdding(false)} />}
     {transfer.panel}
+    {sharing && <ShareDialog {...sharing} onClose={() => setSharing(null)} />}
     {(error || (sermons.error && !data)) && <p className="error" role="alert">{error || sermons.error}</p>}
     {!data && !sermons.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}

@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import PageHead from './PageHead.jsx'
 import RowMenu from './RowMenu.jsx'
 import { ExportItems, ImportButton, useTransfer } from './Transfer.jsx'
+import ShareDialog from './ShareDialog.jsx'
+import { ROLE_LABEL, sharedWithMe } from './sharing.js'
 import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
@@ -54,8 +56,30 @@ export default function ShowPage() {
   const [adding, setAdding] = useState(false)
   const navigate = useNavigate()
   const transfer = useTransfer({ onImported: syncId => { refreshServices(); navigate(servicePath(syncId, 'edit')) } })
+  const [sharing, setSharing] = useState(null) // { syncId, title, planner }
+  // Services and sermon slides shared with someone who doesn't plan services.
+  const shared = useCached(profile && !services ? 'show/shared' : null, sharedWithMe, { maxAge: 0 })
+  const shareDialog = sharing && <ShareDialog {...sharing} onClose={() => setSharing(null)} />
   if (!profile) return <section className="stack"><PageHead title="Services">Sign in to present your church’s services.</PageHead></section>
-  if (!services) return <section className="stack"><PageHead title="Services">Preparing and presenting services needs the “Service slides” permission. Ask your church’s administrator.</PageHead></section>
+  if (!services) {
+    const items = (shared.data?.items || []).filter(item => item.status !== 'archived' && item.status !== 'cancelled')
+    return <section className="stack show-list">
+      <PageHead title="Shared with you">Services and sermon slides people have shared with you.</PageHead>
+      {shared.error && !shared.data && <p className="error" role="alert">{shared.error}</p>}
+      {!shared.data && !shared.error && <p className="muted">Loading…</p>}
+      {shared.data && !items.length && <p className="muted">{shared.data.olderServer ? 'Sharing comes with the church server’s next update. ' : 'Nothing has been shared with you yet. '}Preparing services needs the “Service slides” permission; ask your church’s administrator.</p>}
+      {items.length > 0 && <ul className="songs">{items.map(item => <li key={item.syncId} className="show-list__item">
+        <Link to={`/${encodeURIComponent(item.syncId)}/view`}><strong>{item.title || (item.purpose === 'sermon' ? 'Sermon slides' : 'Service')}</strong>
+          <span className="muted">{[item.purpose === 'sermon' && 'Sermon slides', day(item.serviceDate), ROLE_LABEL[item.role]].filter(Boolean).join(' · ')}</span></Link>
+        {item.role === 'editor' && <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link>}
+        <RowMenu label={`More for ${item.title || 'this service'}`}>
+          {item.role === 'editor' && <button type="button" role="menuitem" onClick={() => setSharing({ syncId: item.syncId, title: item.title, planner: false })}>Share…</button>}
+          <ExportItems onPick={(kind, label) => transfer.exportIt(item.syncId, kind, `${item.title || 'the service'} as ${label}`)} />
+        </RowMenu></li>)}</ul>}
+      {transfer.panel}
+      {shareDialog}
+    </section>
+  }
   const today = new Date().toISOString().slice(0, 10)
   const items = [...(saved.data?.items ?? [])].filter(item => item.status !== 'archived' && item.status !== 'cancelled')
   const upcoming = items.filter(item => (item.serviceDate || '') >= today).sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
@@ -64,6 +88,7 @@ export default function ShowPage() {
     <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
     <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link>
     <RowMenu label={`More for ${item.title || 'this service'}`}>
+      <button type="button" role="menuitem" onClick={() => setSharing({ syncId: item.syncId, title: item.title, planner: true })}>Share…</button>
       <ExportItems onPick={(kind, label) => transfer.exportIt(item.syncId, kind, `${item.title || 'the service'} as ${label}`)} />
     </RowMenu></li>
   return <section className="stack show-list">
@@ -72,6 +97,7 @@ export default function ShowPage() {
       Prepare and present a service from this phone, tablet or computer, and mark the slides as you go.</PageHead>
     {adding && <NewService onCancel={() => setAdding(false)} />}
     {transfer.panel}
+    {shareDialog}
     {saved.error && !saved.data && <p className="error" role="alert">{saved.error}</p>}
     {!saved.data && !saved.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}
