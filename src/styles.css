@@ -563,10 +563,30 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   border: 2px dashed rgb(255 255 255 / 55%); border-radius: 10px; background: rgb(0 0 0 / 40%); color: #fff; font: inherit; font-size: .95rem; cursor: pointer; white-space: nowrap; }
 .show-edit__picture:hover, .show-edit__picture:focus-visible { border-color: #fff; outline: none; }
 .show-edit__picture svg, .show-edit__bar .button svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.show-edit__bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+/* The bar under the slide: only what fits the slide shown, in one wrapping row. */
+.show-edit__bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+.show-edit__bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; }
 .show-edit__bar .button { gap: .45rem; min-height: 2.75rem; padding: .4rem .95rem; }
-.show-edit__bar .editor__check { min-height: 2.75rem; }
+.show-edit__bar .editor__check { min-height: 2.75rem; gap: .45rem; }
 .show-edit__bar .field { flex: 1 1 100%; }
+.show-edit__bar-label, .show-edit__bar-pick > span { font-size: .9rem; color: var(--muted); }
+.show-edit__bar-pick { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; }
+.show-edit__bar-pick select, .show-edit__bar-pick input { min-height: 2.75rem; min-width: 0; max-width: 22rem; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; }
+.show-edit__bar-wide input { width: 15rem; }
+.show-edit__seg { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); }
+.show-edit__seg button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.45rem; min-width: 2.45rem; padding: 0 .75rem; border: 0; border-radius: 999px;
+  background: none; color: var(--muted); font: inherit; font-size: .92rem; cursor: pointer; }
+.show-edit__seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.show-edit__seg button:disabled { opacity: .4; cursor: default; }
+.show-edit__seg svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.show-edit__size input { width: 3.2rem; min-height: 2.45rem; border: 0; background: none; color: var(--text); font: inherit; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.show-edit__size input::-webkit-inner-spin-button, .show-edit__size input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.show-edit__bar-group, .show-edit__bar-pick { max-width: 100%; }
+@media (max-width: 600px) {
+  .show-edit__bar-pick:not(.show-edit__bar-part) { flex: 1 1 100%; }
+  .show-edit__bar-pick:not(.show-edit__bar-part) select, .show-edit__bar-pick input { flex: 1 1 auto; width: 100%; max-width: none; }
+}
 .show-edit__words textarea, .show-edit__words input { width: 100%; min-height: 2.75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.05rem; line-height: 1.45; }
 /* Free-form slides: a layer over the drawn slide shows each object; the chosen one gets handles. */
 .show-edit__frame { position: relative; }
