@@ -19,6 +19,7 @@ const TOOL_ICONS = {
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 
 const WIDE = '(min-width: 1000px)'
+const SHORT_NAMES = { english: 'Eng', russian: 'Рус', media: 'Stage' }
 const THUMB_SIZES = [8, 9.5, 11, 13, 15.5, 18.5]
 
 function useMedia(query) {
@@ -51,7 +52,6 @@ export default function ShowControlPage() {
   const [color, setColor] = useState('yellow')
   const [draft, setDraft] = useState(null)
   const [following, setFollowing] = useState({ count: 0, here: [] })
-  const [hadScreen, setHadScreen] = useState(false)
   const [link, setLink] = useState('connecting')
   const [panel, setPanel] = useState(null)
   const sizes = useMemo(() => store('libre-show:thumb-size'), [])
@@ -75,7 +75,7 @@ export default function ShowControlPage() {
 
   useEffect(() => {
     const link = openLive(syncId, { onStatus: setLink })
-    link.control(value => { setFollowing(value); if (value.count) setHadScreen(true) })
+    link.control(setFollowing)
     live.current = link
     return () => link.close()
   }, [syncId])
@@ -193,7 +193,9 @@ export default function ShowControlPage() {
   const next = deck.slides[index + 1]
   const choices = [...deck.screens, ...(deck.stage ? [deck.stage] : [])]
   const { count } = following
-  const status = count > 0 ? `${count} screen${count === 1 ? '' : 's'}` : hadScreen ? 'No screens' : 'No screens yet'
+  const status = count > 0 ? `Presenting on ${count}` : 'Present'
+  // Beside what is on screen: the stage-facing screen (or, when that is the one shown, the first audience screen).
+  const second = deck.stage ? (screen === deck.stage ? deck.screens[0] : deck.stage) : null
   const pick = value => { setDraft(null); setIndex(value) }
   // On a computer the slides fill the middle and marking opens the slide large there; on a phone
   // or tablet the slide on screen is marked where it is, above the slides.
@@ -225,11 +227,13 @@ export default function ShowControlPage() {
       <div className="show__bar-end">
         <Link className="button show__edit" to={servicePath(syncId, 'edit')}>Edit</Link>
         {choices.length > 1 && <div className="show__screens" role="group" aria-label="Screen">
-          {choices.map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}
-            title={which === deck.stage ? 'Stage-facing screen: for singers and the speaker' : undefined}>{which === deck.stage ? 'Stage' : screenName(which)}</button>)}
+          {choices.map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)} aria-label={screenName(which)}
+            title={which === deck.stage ? 'Stage-facing screen: for singers and the speaker' : undefined}>
+            <span className="show__long">{which === deck.stage ? 'Stage' : screenName(which)}</span><span className="show__short" aria-hidden="true">{SHORT_NAMES[which] || screenName(which)}</span></button>)}
         </div>}
         <button type="button" className={`show__link${count ? ' show__link--on' : ''}`} onClick={() => setPanel(panel === 'screen' ? null : 'screen')}
-          aria-label={`${status}. Show on a screen`}><Icon d="M3 4h18v12H3zM8 20h8M12 16v4" /><span className="show__link-long">{status}</span><span className="show__link-short" aria-hidden="true">{count}</span></button>
+          aria-haspopup="dialog" aria-label={count ? `Presenting on ${count} screen${count === 1 ? '' : 's'}. Choose screens` : 'Present: choose screens'}>
+          <Icon d="M3 4h18v12H3zM8 20h8M12 16v4" /><span className="show__long">{status}</span><span className="show__short" aria-hidden="true">{count ? `On ${count}` : 'Present'}</span></button>
       </div>
     </header>
 
@@ -273,7 +277,15 @@ export default function ShowControlPage() {
           <button type="button" className="button button--primary" onClick={() => go(1)} disabled={index >= deck.slides.length - 1}>Next ›</button>
         </div>
         {wide && tools}
-        <div className="show__next">
+        {second ? <div className="show-run__second">
+          <small className="show-run__live-label">{second === deck.stage ? 'Stage-facing screen' : `${screenName(second)} screen`}</small>
+          <div className="show__next">
+            <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
+              <SlideView show={show} deck={deck} index={index} screen={second} marks={marks[keyFor(slide.id, second)] ?? []} animate={false} />
+            </div>
+            <div className="show__next-text"><small className="muted">Next</small><span>{next ? slideLabel(next) : 'End of the service'}</span></div>
+          </div>
+        </div> : <div className="show__next">
           {next ? <button type="button" className="show__next-slide" onClick={() => go(1)} aria-label="Go to the next slide">
             <SlideView show={show} deck={deck} index={index + 1} screen={screen} marks={marks[keyFor(next.id, screen)] ?? []} animate={false} />
           </button> : null}
@@ -281,11 +293,11 @@ export default function ShowControlPage() {
             <small className="muted">Next</small>
             <span>{next ? slideLabel(next) : 'End of the service'}</span>
           </div>
-        </div>
+        </div>}
       </section>
     </main>
 
-    {panel === 'screen' && <ScreenSheet syncId={syncId} choices={choices} stage={deck.stage} screen={screen} following={following} link={link} onClose={() => setPanel(null)} />}
+    {panel === 'screen' && <PresentSheet syncId={syncId} choices={choices} stage={deck.stage} following={following} link={link} onClose={() => setPanel(null)} />}
   </div>
 }
 
@@ -369,35 +381,91 @@ function LazySlide({ scroller, ...props }) {
   return <div ref={box} className="show-run__thumb-slide">{near ? <SlideView {...props} animate={false} /> : <div className="show-slide" />}</div>
 }
 
-function ScreenSheet({ syncId, choices, stage, screen, following, link, onClose }) {
-  const [which, setWhich] = useState(screen)
-  const url = `${window.location.origin}${servicePath(syncId, 'screen')}?screen=${encodeURIComponent(which)}`
-  const code = useMemo(() => { const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }, [url])
+const screenUrl = (syncId, which) => `${window.location.origin}${servicePath(syncId, 'screen')}?screen=${encodeURIComponent(which)}`
+const windowName = which => `libre-show-screen-${which}`
+
+/**
+ * Where each window goes when the computer has more than one display (Chrome and Edge can say so):
+ * the displays other than this one first, one screen each.
+ */
+async function displaysFor(count) {
+  const details = await window.getScreenDetails()
+  const others = details.screens.filter(display => display !== details.currentScreen)
+  const pool = others.length ? others : details.screens
+  return Array.from({ length: count }, (_, at) => pool[at % pool.length])
+}
+
+/** Present: choose the screens, open each in its own window here, or open its link on another device. */
+function PresentSheet({ syncId, choices, stage, following, link, onClose }) {
+  const remembered = useMemo(() => store('libre-show:present-screens'), [])
+  const [chosen, setChosen] = useState(() => {
+    const saved = remembered.read(null)
+    const valid = Array.isArray(saved) ? choices.filter(which => saved.includes(which)) : []
+    return valid.length ? valid : choices.filter(which => which !== stage)
+  })
+  const [blocked, setBlocked] = useState([])
+  const [opened, setOpened] = useState(false)
+  const [elsewhere, setElsewhere] = useState(null)
   const [copied, setCopied] = useState(false)
-  useEffect(() => { setCopied(false) }, [url])
+  // Several displays on this computer: each window can be put on its own (Chrome and Edge ask first).
+  const canPlace = typeof window.getScreenDetails === 'function' && window.screen?.isExtended === true
+  const [place, setPlace] = useState(canPlace)
+  useEffect(() => { remembered.write(chosen) }, [chosen, remembered])
   useEffect(() => {
     const keys = event => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   }, [onClose])
-  const here = following.here.filter(Boolean)
-  return <div className="show__sheet" role="dialog" aria-label="Show on a screen">
-    <div className="show__sheet-head"><strong>Show on a screen</strong><button type="button" className="button" onClick={onClose}>Done</button></div>
+  const toggle = which => setChosen(current => current.includes(which) ? current.filter(other => other !== which) : choices.filter(other => other === which || current.includes(other)))
+  const open = (which, display) => window.open(screenUrl(syncId, which), windowName(which), display
+    ? `popup,left=${display.availLeft},top=${display.availTop},width=${display.availWidth},height=${display.availHeight}`
+    : 'popup,width=960,height=540')
+  const openAll = async () => {
+    let displays = []
+    if (canPlace && place) displays = await displaysFor(chosen.length).catch(() => [])
+    // A browser may open only one window per click; the ones it held back get a button each.
+    const missed = chosen.filter((which, at) => !open(which, displays[at]))
+    setBlocked(missed); setOpened(true)
+  }
+  const openOne = which => { if (open(which)) setBlocked(current => current.filter(other => other !== which)) }
+  const here = new Set(following.here)
+  const url = elsewhere ? screenUrl(syncId, elsewhere) : ''
+  const code = useMemo(() => { if (!url) return ''; const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }, [url])
+  useEffect(() => { setCopied(false) }, [url])
+  return <div className="show__sheet show-present" role="dialog" aria-label="Present">
+    <div className="show__sheet-head"><strong>Present</strong><button type="button" className="button" onClick={onClose}>Done</button></div>
     <p className="show-run__following" role="status">{following.count
-      ? `${following.count} screen${following.count === 1 ? ' follows' : 's follow'} this service${here.length ? ` · on this computer: ${here.map(screenName).join(', ')}` : ''}.`
-      : 'No screen follows this service right now.'}</p>
-    {choices.length > 1 && <div className="show__screens" role="group" aria-label="Which screen">
-      {choices.map(choice => <button key={choice} type="button" aria-pressed={which === choice} onClick={() => setWhich(choice)}>{screenName(choice)}</button>)}
+      ? `${following.count} screen${following.count === 1 ? ' follows' : 's follow'} this service${here.size ? ` · on this computer: ${[...here].map(screenName).join(', ')}` : ''}.`
+      : 'No screen follows this service yet.'}</p>
+    <fieldset className="show-present__screens">
+      <legend>Screens to present</legend>
+      {choices.map(which => <label key={which} className="show-present__screen">
+        <input type="checkbox" checked={chosen.includes(which)} onChange={() => toggle(which)} />
+        <span><strong>{screenName(which)}</strong>{which === stage && <small>For singers and the speaker: the words now and what comes next</small>}</span>
+        {here.has(which) && <small className="show-present__on">Open here</small>}
+      </label>)}
+    </fieldset>
+    {canPlace && <label className="editor__check"><input type="checkbox" checked={place} onChange={event => setPlace(event.target.checked)} /> Put each window on its own display</label>}
+    <button type="button" className="button button--primary" disabled={!chosen.length} onClick={openAll}>
+      {chosen.length > 1 ? `Open ${chosen.length} windows` : 'Open a window'}</button>
+    <p className="muted">Each screen opens in its own window on this computer. Move each window to its TV or projector{canPlace && place ? ' (if it isn’t there already)' : ''}, then click inside it to fill the screen.</p>
+    {opened && blocked.length > 0 && <div className="show-present__blocked" role="alert">
+      <p>The browser opened {chosen.length - blocked.length ? 'one window at a time' : 'no window'}. Open the rest:</p>
+      <div className="editor__actions">{blocked.map(which => <button key={which} type="button" className="button" onClick={() => openOne(which)}>Open {screenName(which)}</button>)}</div>
+      <p className="muted">To open them all with one click next time, allow pop-ups for this site in the browser.</p>
     </div>}
-    <p>{which === stage
-      ? 'The stage-facing screen is for singers and the speaker: the words on screen now and what comes next. Open it on the computer that drives the screen facing the stage, signed in to libre.church.'
-      : `Open this on the computer that drives the TV or projector, signed in to libre.church. It shows the ${screenName(which)} slides full screen.`}</p>
-    <div className="show__qr" dangerouslySetInnerHTML={{ __html: code }} />
-    <p className="show__url">{url}</p>
-    <div className="editor__actions">
-      <button type="button" className="button button--primary" onClick={() => window.open(url, `libre-show-screen-${which}`, 'popup,width=960,height=540')}>Open on this computer</button>
-      <button type="button" className="button" onClick={() => navigator.clipboard?.writeText(url).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy link'}</button>
-    </div>
-    {link === 'unavailable' && <p className="muted">The church server doesn’t pass slides between devices yet, so a screen must be opened on this computer for now.</p>}
+    <details className="show-present__elsewhere" onToggle={event => { if (event.currentTarget.open && !elsewhere) setElsewhere(chosen[0] || choices[0]) }}>
+      <summary>On another device</summary>
+      <p>A TV with its own computer, or a tablet: open the screen’s link there, signed in to libre.church.</p>
+      {choices.length > 1 && <div className="show__screens" role="group" aria-label="Which screen">
+        {choices.map(which => <button key={which} type="button" aria-pressed={elsewhere === which} onClick={() => setElsewhere(which)}>{screenName(which)}</button>)}
+      </div>}
+      {url && <>
+        <div className="show__qr" dangerouslySetInnerHTML={{ __html: code }} />
+        <p className="show__url">{url}</p>
+        <button type="button" className="button" onClick={() => navigator.clipboard?.writeText(url).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy link'}</button>
+      </>}
+      {link === 'unavailable' && <p className="muted">The church server doesn’t pass slides between devices yet, so screens must be opened on this computer for now.</p>}
+    </details>
   </div>
 }
