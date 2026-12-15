@@ -923,7 +923,8 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
     setSelectedRowIds([])
     const now = new Date().toISOString()
     const id = `${kind}-${uuid()}`
-    const { parentId, index } = insertionPoint(draft, selectedId, kind === 'blank')
+    // A section divider goes after the sermon, song or reading of the selected slide, not inside it.
+    const { parentId, index } = kind === 'group' ? insertionPoint(draft, selectedId, false, true) : insertionPoint(draft, selectedId, true)
     change(project => {
       const common = {
         id,

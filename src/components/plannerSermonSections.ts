@@ -23,6 +23,10 @@ function endsSermon(project: Project, item: any): boolean {
       || project.items[item.childIds[0]]?.kind === 'bible' && endsSermon(project, project.items[item.childIds[0]]))
 }
 
+/** A section divider made by hand (the planner's "Section divider", libre.show's too). */
+export const isSectionDivider = (project: Project, item: any): boolean => item?.kind === 'group' && item.groupKind === 'section'
+  && String(item.id).startsWith('group-') && !isSongGroup(project, item) && !isReadingGroup(project, item)
+
 /** The slide order defines sermon boundaries, represented by standard groups
  * understood by SyncShow. No cue, slide, source text or media is removed. */
 export function groupSermonSections(project: Project): boolean {
@@ -48,7 +52,8 @@ export function groupSermonSections(project: Project): boolean {
         result.push(groupId); changed = true
       } else {
         if (item.kind === 'group') visit(item.childIds)
-        if (endsSermon(project,item)) active = null
+        // A divider after a sermon starts a part of its own; one placed inside a sermon stays there.
+        if (endsSermon(project,item) || isSectionDivider(project,item)) active = null
         if (active) { active.childIds.push(id); changed = true }
         else result.push(id)
       }

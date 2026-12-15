@@ -85,3 +85,20 @@ test('song and its trailing blank end the sermon without capturing the next quot
   const fixed=preparePlannerPresentation(next).project
   assert.deepEqual(fixed.rootItemIds,['title-sermon','song','after-song'])
 })
+
+test('a section divider after a sermon ends it, so the slides after it stay outside; one inside a sermon stays',()=>{
+  const prepared=preparePlannerPresentation(fixture()).project, owner=prepared.rootItemIds[0]
+  const divider={id:'group-announcements',kind:'group',groupKind:'section',title:'Announcements',operatorNotes:'',childIds:[]}
+  let p=core.addProjectItem(prepared,divider,{index:1})
+  p=JSON.parse(JSON.stringify(core.addProjectItem(p,{id:'later',kind:'blank',title:'Later',channelIds:p.channelIds,presetId:'blank-black'})))
+  assert.equal(groupSermonSections(p),false)
+  assert.deepEqual(p.rootItemIds,[owner,'group-announcements','later'])
+  assert.deepEqual(p.items[owner].childIds,['title','point','sermon-verse','blank'])
+  // Moved into the sermon by hand, it is part of the sermon.
+  const inside=JSON.parse(JSON.stringify(prepared))
+  inside.items['group-part']={...divider,id:'group-part',title:'Part two'}
+  inside.items[owner].childIds.splice(2,0,'group-part')
+  assert.equal(groupSermonSections(inside),false)
+  assert.deepEqual(inside.items[owner].childIds,['title','point','group-part','sermon-verse','blank'])
+})
+
