@@ -919,7 +919,7 @@ function SlideSketch({ kind }) {
     {kind === 'title' && <><b>Walk in the light</b><span>1 John 1:5–7</span></>}
     {kind === 'point' && <><b>From darkness to light</b><span>I. Walk in the light</span><span className="show-add__indent">A. Know the truth</span></>}
     {kind === 'quote' && <><b>I. Walk in the light</b><span>“The truth will set you free.”</span><span className="show-add__source">John 8:32</span></>}
-    {kind === 'verses' && <><b>I. Walk in the light</b><span><sup>5</sup>God is light, and in Him there is no darkness at all.</span><span className="show-add__source">1 John 1:5</span></>}
+    {kind === 'verses' && <><b>I. Walk in the light</b><span><b className="show-add__ref">1 John 1:5</b> God is light, and in Him there is no darkness at all.</span></>}
     {kind === 'other' && <><span className="show-add__free">Your text</span>
       <svg viewBox="0 0 160 90" preserveAspectRatio="none"><path d="M112 24c10 0 10 4 10 14v4c0 4 6 6 12 6-6 0-12 2-12 6v4c0 10 0 14-10 14" /><circle cx="140" cy="62" r="12" /></svg></>}
     {kind === 'picture' && <svg viewBox="0 0 160 90"><path d="M0 70 45 38l30 22 25-16 60 34v12H0Z" /><circle cx="118" cy="24" r="9" /></svg>}
