@@ -28,9 +28,10 @@ export function deckFromDocument(core, serviceDocument) {
     const cue = compiled.cues[id]
     return { id, index, cue, kind: cue.kind, title: cue.title || '', group: (cue.groupPath || []).filter(Boolean) }
   })
-  // The media screen is for singers; people choose between the audience screens.
+  // The audience screens; the stage-facing screen (for singers and the speaker) is the media one.
   const screens = project.channelIds.filter(id => id !== 'media')
-  return { syncId: serviceDocument.syncId, revision: serviceDocument.revision, title: project.title || 'Service', date: project.serviceDate || '', project, slides, screens }
+  const stage = project.channelIds.includes('media') ? 'media' : null
+  return { syncId: serviceDocument.syncId, revision: serviceDocument.revision, title: project.title || 'Service', date: project.serviceDate || '', project, slides, screens, stage }
 }
 
 /** One slide drawn for one screen, as SyncShow's projector would. */
@@ -44,7 +45,7 @@ export function sceneFor(core, deck, index, screen) {
   }
 }
 
-export const screenName = id => ({ english: 'English', russian: 'Русский', media: 'Singers' }[id] || id)
+export const screenName = id => ({ english: 'English', russian: 'Русский', media: 'Stage-facing' }[id] || id)
 
 /** Every picture or video a scene shows (by asset id). */
 export function sceneAssets(scene) {
