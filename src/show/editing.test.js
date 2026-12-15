@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest'
-import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, newCanvasObject, prepareLoaded, rowsFor, slideFields, withCanvas } from './editing.js'
+import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, translationCue, withCanvas } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -76,6 +76,10 @@ describe('formatting and Bible words', () => {
     expect(english.displaySpans).toContainEqual(expect.objectContaining({ start, end, weight: '700', foreground: '#ef4444' }))
     expect(project.items['bible-1'].passagesByChannel.russian.displayText).toBeUndefined()
     expect(deckFor(core, project, 'service-test').slides.length).toBeGreaterThan(0)
+    expect(passageEdited(project, row, 'english')).toBe(true)
+    expect(passageEdited(project, row, 'russian')).toBe(false)
+    const restored = restorePassage(core, project, row, 'english')
+    expect(restored.items['bible-1'].passagesByChannel.english.displayText).toBeUndefined()
   })
 
   test('typing without formatting keeps the formatting around it', () => {
@@ -141,5 +145,46 @@ describe('typing on the slide finds each field’s words where the slide draws t
     const matched = matchRegions(surface, fields)
     const where = Object.fromEntries([...matched].map(([item, place]) => [item.key, place.className]))
     expect(where).toEqual({ heading: 'native-scene-title', ru: 'native-song-primary', en: 'native-song-secondary', credit: 'native-scene-credit' })
+  })
+})
+
+describe('the slide menu, with the workspace’s own steps', () => {
+  const three = () => {
+    let made = addSlide(core, blank(), 'quote', null)
+    made = addSlide(core, made.project, 'point', made.id)
+    return addSlide(core, made.project, 'blank', made.id).project
+  }
+
+  test('slides are the same in every language, so the menu acts on the right ones', () => {
+    const project = three()
+    expect(rowsFor(core, project, 'russian').map(row => row.id)).toEqual(core.plannerSlides(project).map(row => row.id))
+  })
+
+  test('duplicate puts a copy right after, and move puts a slide at a number', () => {
+    const project = three()
+    const rows = rowsFor(core, project, 'english')
+    const copied = duplicateSlides(core, project, menuSlides(core, rows, rows[0]))
+    const after = rowsFor(core, copied.project, 'english')
+    expect(after.map(row => row.kind)).toEqual(['sermon', 'sermon', 'sermon', 'blank'])
+    expect(after[1].id).toBe(copied.activeId)
+    const moved = moveSlidesTo(core, project, [rows[2].id], 1)
+    expect(rowsFor(core, moved.project, 'english').map(row => row.kind)).toEqual(['blank', 'sermon', 'sermon'])
+  })
+
+  test('translation starts at one slide and stops at a later one', () => {
+    let project = three()
+    let rows = rowsFor(core, project, 'english')
+    expect(translationCue(core, rows, rows[0])).toEqual({ current: null, next: 'start' })
+    project = setTranslationCue(core, project, rows[0], 'start', core.normalizeTranslationCueSettings({ captionStyle: 'ticker', captionChannel: 'english' }))
+    rows = rowsFor(core, project, 'english')
+    expect(translationCue(core, rows, rows[0]).current).toBe('start')
+    expect(rows[0].cue.translationSettings.captionStyle).toBe('ticker')
+    expect(translationCue(core, rows, rows[2]).next).toBe('stop')
+    project = setTranslationCue(core, project, rows[2], 'stop')
+    rows = rowsFor(core, project, 'english')
+    expect(rows.map(row => row.cue?.translationAction || '')).toEqual(['start', '', 'stop'])
+    expect(core.translationCueReservation(rows[0].cue.translationSettings, 'english')).toBeCloseTo(0.12)
+    project = setTranslationCue(core, project, rows[0], null)
+    expect(rowsFor(core, project, 'english')[0].cue.translationAction).toBeUndefined()
   })
 })

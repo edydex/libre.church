@@ -4,6 +4,10 @@
 import { currentChurch, currentSession } from '../lib/church.js'
 
 const SEND_EVERY_MS = 90
+// A screen on this computer says it is still there every few seconds; one not heard from for a
+// while (a tab closed, a computer asleep) is no longer counted.
+const HELLO_EVERY_MS = 4000
+const GONE_AFTER_MS = 11000
 
 export function openLive(syncId, { onState, onStatus } = {}) {
   const church = currentChurch()
@@ -11,21 +15,28 @@ export function openLive(syncId, { onState, onStatus } = {}) {
   const self = Math.random().toString(36).slice(2)
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : null
   let closed = false, server = 'connecting', pending = null, timer = null, lastSent = 0, abort = null, retry = 1000
+  let watching = null, hello = null, sweep = null
+  // Screens on this computer: who, which screen, and when each last said hello.
   const localScreens = new Map()
 
   const status = () => onStatus?.(server)
-  let onLocalScreens = null, onServerScreens = null
-  const screens = count => onLocalScreens?.(count)
+  let onLocalScreens = null, onServerScreens = null, onScreenLeft = null
+  const screens = () => onLocalScreens?.([...localScreens.values()].map(({ screen }) => screen))
 
   channel?.addEventListener('message', ({ data }) => {
     if (!data || data.from === self) return
     if (data.type === 'state') onState?.(data.state, 'local')
     // Screens on this computer say hello, so the controller can show that one is watching.
-    if (data.type === 'hello') { localScreens.set(data.from, Date.now()); channel.postMessage({ type: 'welcome', from: self }); screens(localScreens.size) }
-    if (data.type === 'bye') { localScreens.delete(data.from); screens(localScreens.size) }
+    if (data.type === 'hello' && onLocalScreens) { localScreens.set(data.from, { at: Date.now(), screen: data.screen || '' }); screens() }
+    if (data.type === 'bye' && localScreens.delete(data.from)) { onScreenLeft?.(); screens() }
+    // A controller that just opened asks which screens are already there.
+    if (data.type === 'roll' && watching) sayHello()
     if (data.type === 'want') latest && channel.postMessage({ type: 'state', from: self, state: latest })
   })
   let latest = null
+  const sayHello = () => channel?.postMessage({ type: 'hello', from: self, screen: watching })
+  // Closing the tab doesn't run the page's own clean-up, so a screen says goodbye as the page goes.
+  const leaving = () => { if (watching) channel?.postMessage({ type: 'bye', from: self }) }
 
   async function follow(role) {
     const session = currentSession()
@@ -84,23 +95,43 @@ export function openLive(syncId, { onState, onStatus } = {}) {
       pending = latest
       if (!timer) timer = setTimeout(sendNow, Math.max(0, SEND_EVERY_MS - (Date.now() - lastSent)))
     },
-    /** A screen: say hello on this computer, and follow the server. */
-    watch() {
-      channel?.postMessage({ type: 'hello', from: self })
+    /** A screen: say hello on this computer (and keep saying it), and follow the server. */
+    watch(screen = '') {
+      watching = screen || 'screen'
+      sayHello()
+      hello = setInterval(sayHello, HELLO_EVERY_MS)
+      window.addEventListener('pagehide', leaving)
       channel?.postMessage({ type: 'want', from: self })
       void follow('screen')
     },
-    /** A controller: count screens (on this computer and through the server). */
-    control(onCount) {
-      // The server counts screens only; screens on this computer may be counted there too.
-      let serverCount = 0
-      onServerScreens = count => { serverCount = count; onCount(Math.max(serverCount, localScreens.size)) }
-      onLocalScreens = count => onCount(Math.max(serverCount, count))
+    /**
+     * A controller: how many screens follow this service, and which of them are on this computer.
+     * The server counts every screen, these included, but notices a closed one only after a while;
+     * a screen here that said goodbye is taken off at once.
+     */
+    control(onScreens) {
+      let serverCount = 0, left = 0
+      const report = () => {
+        const here = [...localScreens.values()].map(({ screen }) => screen)
+        onScreens({ count: Math.max(serverCount - left, here.length, 0), here })
+      }
+      onServerScreens = count => { serverCount = count; left = 0; report() }
+      onLocalScreens = report
+      onScreenLeft = () => { left++ }
+      sweep = setInterval(() => {
+        let changed = false
+        for (const [from, { at }] of localScreens) if (Date.now() - at > GONE_AFTER_MS) { localScreens.delete(from); left++; changed = true }
+        if (changed) report()
+      }, 2000)
+      channel?.postMessage({ type: 'roll', from: self })
       void follow('controller')
     },
     close() {
       closed = true; abort?.abort(); if (timer) clearTimeout(timer)
-      channel?.postMessage({ type: 'bye', from: self }); channel?.close()
+      if (hello) clearInterval(hello)
+      if (sweep) clearInterval(sweep)
+      window.removeEventListener('pagehide', leaving)
+      leaving(); channel?.close()
     },
   }
 }
