@@ -6,7 +6,7 @@ import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
 import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
-import { ALIGN_ROLES, addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, duplicateSlides, guidedProject, hasTextLayout, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited,
+import { ALIGN_ROLES, addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited,
   passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue,
   uploadPicture, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withReadingLook, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture,
   withTitleTranslation, withTranslation } from './editing.js'
@@ -19,9 +19,10 @@ import { readComments } from './sharing.js'
 import { ExportItems, useTransfer } from './Transfer.jsx'
 
 // What can be added, by kind, as in the church workspace.
-const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A passage in each language'], ['picture', 'Picture', 'Fills the screen']]
+const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes, verses'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A reading in each language'], ['picture', 'Picture', 'Fills the screen'],
+  ['other', 'Free-form', 'Text, pictures and shapes anywhere']]
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
-  ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['other', 'Free-form slide', 'Text, pictures and shapes placed anywhere']]
+  ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['verses', 'Bible passage', 'Verses as part of the sermon, in each language']]
 const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '', title: '' }
 // Language names short enough for a phone's header, as on the Show page.
 const SHORT_NAMES = { english: 'Eng', russian: 'Рус' }
@@ -38,8 +39,17 @@ export default function ShowEditPage() {
   const [envelope, setEnvelope] = useState(null)
   const [saved, setSaved] = useState(null)
   const [project, setProject] = useState(null)
+  // Undo and Redo: the service as it was before each change, and the changes undone.
   const [history, setHistory] = useState([])
+  const [future, setFuture] = useState([])
   const [selected, setSelected] = useState(null)
+  // The slides chosen in the list (several with Shift or Ctrl/⌘) and where a Shift range starts.
+  const [chosen, setChosen] = useState([])
+  const anchor = useRef(null)
+  // Parts of the list closed or opened by hand; a long service opens only the part being edited.
+  const [closed, setClosed] = useState(() => new Set())
+  const [opened, setOpened] = useState(() => new Set())
+  const frame = useRef(null)
   const [screen, setScreen] = useState('english')
   const [adding, setAdding] = useState(null)
   const [message, setMessage] = useState('')
@@ -97,7 +107,7 @@ export default function ShowEditPage() {
     readComments(syncId).then(found => setComments(found.comments), () => setComments([]))
     const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
     const local = keepDraft ? readDraft(syncId) : null
-    setShow({ core, renderer }); setEnvelope(document); setSaved(server); setConflict(false); setHistory([])
+    setShow({ core, renderer }); setEnvelope(document); setSaved(server); setConflict(false); setHistory([]); setFuture([])
     if (local?.baseRevision === document.revision && local.project) { setProject(local.project); setMessage('Your unsaved changes on this device are back.') }
     else {
       if (local) setMessage('This service was changed elsewhere since your unsaved changes here, so it opens as saved.')
@@ -208,9 +218,10 @@ export default function ShowEditPage() {
   /** Every change goes through here: it must still make a valid service, or nothing changes. */
   const change = (make, { select, note = '' } = {}) => {
     try {
-      const next = make(project)
+      // Sermon sections follow the slide order after every change, as in the workspace.
+      const next = regroupSermons(core, make(project))
       core.compileServiceProject(next, { allowEmpty: true })
-      setHistory(list => [...list.slice(-29), project])
+      setHistory(list => [...list.slice(-29), project]); setFuture([])
       setProject(next); setError(''); setMessage(note)
       const nextSlides = rowsFor(core, next, screen).filter(item => item.cue)
       if (select) {
@@ -262,7 +273,8 @@ export default function ShowEditPage() {
       }
     } catch (reason) { setError(failureText(reason)) } finally { setUploading(false) }
   }
-  const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setProject(last); setMessage('') }
+  const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setFuture(list => [project, ...list].slice(0, 30)); setProject(last); setMessage('') }
+  const redo = () => { const next = future[0]; if (!next) return; setFuture(list => list.slice(1)); setHistory(list => [...list.slice(-29), project]); setProject(next); setMessage('') }
 
   /**
    * A new text size. Changed step by step, a Bible passage is laid out again from where the sizing
@@ -275,7 +287,7 @@ export default function ShowEditPage() {
     try {
       const result = withTextSize(core, base, row.itemId, size)
       core.compileServiceProject(result.project, { allowEmpty: true })
-      if (!again) setHistory(list => [...list.slice(-29), project])
+      if (!again) { setHistory(list => [...list.slice(-29), project]); setFuture([]) }
       sizing.current = { itemId: row.itemId, before: base, after: result.project }
       setProject(result.project); setError('')
       if (!bible) { setMessage(''); return }
@@ -304,28 +316,89 @@ export default function ShowEditPage() {
   const latest = useRef(null)
   latest.current = project
 
-  const move = step => {
-    if (!row) return
-    const index = slides.indexOf(row), target = slides[index + step]
+  // ── Choosing slides in the list, and what is done to them (the workspace's own steps) ──
+  const selection = useMemo(() => new Set(core && chosen.length ? core.selectedPlannerSlides(rows, chosen).map(item => item.id) : row ? [row.id] : []), [core, rows, chosen, row])
+  const chosenIds = () => chosen.length && row && selection.has(row.id) ? chosen : row ? [row.id] : []
+  // A slide shown some other way (added, Undo, a comment) is chosen alone.
+  useEffect(() => { if (row && !selection.has(row.id)) { setChosen([row.id]); anchor.current = row.id } }, [row?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** A click in the list: one slide (a song's or section's title chooses all of it); Shift a range; Ctrl/⌘ one more. */
+  const pickRow = (target, modifiers = {}) => {
     if (!target) return
-    change(current => core.movePlannerSlide(current, row, target, step > 0))
+    const ids = core.plannerClickSelection(rows, target, [...selection], modifiers, anchor.current || row?.id || target.id)
+    const picked = core.selectedPlannerSlides(rows, ids)
+    setChosen(ids)
+    if (!modifiers.shiftKey) anchor.current = target.id
+    const shown = picked.some(item => item.id === target.id) ? target : picked.at(-1)
+    if (shown) setSelected(shown.id)
   }
-  const remove = (target = row) => {
-    if (!target) return
-    const index = slides.indexOf(target)
-    if (change(current => core.deletePlannerSlide(current, target))) setSelected(slides[index + 1]?.id || slides[index - 1]?.id || null)
-  }
-  const askRemove = (target = row) => target && window.confirm(target.kind === 'song' && target.index === 0 ? 'Delete the whole song?'
-    : target.readingTitle ? 'Delete the whole reading?' : 'Delete this slide?') && remove(target)
-
-  /** Duplicate or move with the workspace's own steps; the copy (or the moved slide) is chosen after. */
-  const runOnSlides = make => {
+  /** Duplicate, move or delete with the workspace's own steps; the slides it leaves are chosen after. */
+  const runOnSlides = (make, removing = false) => {
     let result = null
-    if (change(current => (result = make(current)).project)) setSelected(result.activeId)
+    const done = change(current => { result = make(current); return removing ? withoutEmptiedGroups(core, current, result.project) : result.project })
+    if (!done) return
+    setSelected(result.activeId)
+    setChosen(result.selectedIds.length ? result.selectedIds : result.activeId ? [result.activeId] : [])
+    anchor.current = result.activeId
+  }
+  const removeSlides = ids => {
+    const doomed = core.selectedPlannerSlides(rows, ids)
+    if (!doomed.length) return
+    const [first] = doomed
+    const whole = doomed.length > 1 && (first.sectionItemId || core.isSongTitleSlide(first)) && core.plannerClickSelection(rows, first).length === doomed.length
+    const question = doomed.length === 1 ? 'Delete this slide?' : whole ? `Delete “${first.title || 'this part'}”, all ${doomed.length} slides?` : `Delete these ${doomed.length} slides?`
+    if (window.confirm(`${question} Undo brings ${doomed.length === 1 ? 'it' : 'them'} back.`)) runOnSlides(current => core.changePlannerSelection(current, ids, 'delete'), true)
   }
   const openMenu = (target, x, y) => {
-    setSelected(target.id)
-    setMenu({ row: target, ids: menuSlides(core, rows, target), x, y })
+    const ids = selection.has(target.id) ? chosenIds() : core.plannerClickSelection(rows, target)
+    if (!selection.has(target.id)) { setChosen(ids); setSelected(target.id); anchor.current = target.id }
+    setMenu({ row: target, ids, x, y })
+  }
+  /** Slides dragged in the list: the chosen ones, or the one (or whole song or section) the drag starts on. */
+  const dragIds = target => {
+    if (selection.has(target.id)) return chosenIds()
+    const ids = core.plannerClickSelection(rows, target)
+    setChosen(ids); anchor.current = target.id
+    if (target.cue) setSelected(target.id)
+    return ids
+  }
+  const dropSlides = (ids, target, after) => {
+    const destination = dropDestination(core, rows, ids, target, after)
+    if (destination) runOnSlides(current => core.changePlannerSelection(current, ids, 'move', destination))
+  }
+  // Parts of the list: a long service (over 20 slides) opens only the part being edited, and any opened by hand.
+  const parts = useMemo(() => listParts(rows), [rows])
+  const activeHeads = useMemo(() => new Set(parts.find(part => part.row.id === row?.id)?.within || []), [parts, row?.id])
+  useEffect(() => { setClosed(current => [...activeHeads].some(id => current.has(id)) ? new Set([...current].filter(id => !activeHeads.has(id))) : current) }, [activeHeads])
+  const long = slides.length > 20
+  const isOpen = id => !closed.has(id) && (!long || opened.has(id) || activeHeads.has(id))
+  const toggle = (id, open) => {
+    setClosed(current => { const next = new Set(current); if (open) next.delete(id); else next.add(id); return next })
+    setOpened(current => { const next = new Set(current); if (open) next.add(id); else next.delete(id); return next })
+  }
+  /** Keys on a slide in the list: arrows move (with Shift, choose a range), Ctrl/⌘+A chooses all, Delete deletes. */
+  const listKeys = (target, event) => {
+    const key = event.key
+    if (key === 'ContextMenu' || (event.shiftKey && key === 'F10')) {
+      event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); openMenu(target, box.left + 16, box.bottom)
+    } else if ((event.metaKey || event.ctrlKey) && key.toLowerCase() === 'a') {
+      event.preventDefault(); setChosen(slides.map(item => item.id))
+    } else if (key === 'Delete' || key === 'Backspace') {
+      event.preventDefault(); removeSlides(selection.has(target.id) ? chosenIds() : core.plannerClickSelection(rows, target))
+    } else if (key === 'Escape' && row) {
+      setChosen([row.id])
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const shown = parts.filter(part => part.row.cue && part.within.every(isOpen)).map(part => part.row)
+      const next = shown[shown.findIndex(item => item.id === target.id) + (key === 'ArrowDown' ? 1 : -1)]
+      if (!next) return
+      event.preventDefault()
+      pickRow(next, { shiftKey: event.shiftKey })
+      event.currentTarget.closest('ol')?.querySelector(`[data-row-id="${CSS.escape(next.id)}"]`)?.focus()
+    }
+  }
+  /** On a phone the slide is above the list: a slide picked down the list comes into view. */
+  const pickFromList = (target, modifiers) => {
+    pickRow(target, modifiers)
+    if (!modifiers.shiftKey && !modifiers.ctrlKey && !modifiers.metaKey && !matchMedia('(min-width: 1000px)').matches) frame.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
   const save = async () => {
@@ -338,12 +411,34 @@ export default function ShowEditPage() {
       const document = result.serviceDocument
       const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
       writeDraft(syncId, null)
-      setEnvelope(document); setSaved(server); setProject(server); setHistory([]); setMessage('Saved. SyncShow and the Show screens get it on their next load.')
+      setEnvelope(document); setSaved(server); setProject(server); setHistory([]); setFuture([]); setMessage('Saved. SyncShow and the Show screens get it on their next load.')
     } catch (reason) {
       if (reason.status === 412 || reason.status === 409) setConflict(true)
       setError(reason.status === 412 || reason.status === 409 ? 'Someone saved this service elsewhere while you were editing.' : failureText(reason))
     } finally { setSaving(false) }
   }
+
+  // Ctrl/⌘+Z undoes and Shift+Ctrl/⌘+Z (or Ctrl+Y) redoes, except while typing, where they undo the typing;
+  // Ctrl/⌘+S saves (finishing any typing first).
+  const latestActions = useRef({})
+  latestActions.current = { undo, redo, save }
+  useEffect(() => {
+    const keys = event => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const key = event.key.toLowerCase(), focus = document.activeElement
+      const typing = focus?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(focus?.tagName || '')
+      if (key === 's') {
+        event.preventDefault()
+        if (typing) focus.blur()
+        setTimeout(() => latestActions.current.save(), 50)
+      } else if (!typing && !document.querySelector('.show-add, .show__sheet, [role="menu"]')) {
+        if (key === 'z' && !event.shiftKey) { event.preventDefault(); latestActions.current.undo() }
+        else if ((key === 'z' && event.shiftKey) || key === 'y') { event.preventDefault(); latestActions.current.redo() }
+      }
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [])
 
   const openComments = comments.filter(comment => !comment.parentId && comment.status === 'open').length
   if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
@@ -357,6 +452,12 @@ export default function ShowEditPage() {
     <header className="show__bar">
       <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
       <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
+      <div className="show-edit__history">
+        <button type="button" className="button show-edit__icon" onClick={undo} disabled={!history.length} aria-label="Undo" title="Undo (Ctrl+Z or ⌘Z)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg></button>
+        <button type="button" className="button show-edit__icon" onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (Shift+Ctrl+Z or Shift+⌘Z)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg></button>
+      </div>
       <div className="show__bar-end">
         <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Go to Show without saving? Screens show the saved service.')) event.preventDefault() }}>Show</Link>
         <div className="show__screens" role="group" aria-label="Language">
@@ -376,10 +477,12 @@ export default function ShowEditPage() {
 
     <main className="show-edit__stage">
       <aside className="show-edit__list" aria-label="Slides">
-        <EditList rows={rows} selected={row?.id} onPick={setSelected} onMenu={openMenu} />
+        <button type="button" className="button button--primary show-edit__add" onClick={() => setAdding('sermon')}>+ Add slide</button>
+        <EditList parts={parts} rows={rows} active={row?.id} selection={selection} isOpen={isOpen} onToggle={toggle} onPick={pickFromList} onMenu={openMenu} onKeys={listKeys} dragIds={dragIds} onDrop={dropSlides} />
+        {slides.length > 1 && <p className="muted show-edit__list-tip">Drag to move{matchMedia('(pointer: coarse)').matches ? ' (by ⋮⋮)' : ''}. Shift or Ctrl/⌘ chooses several.</p>}
       </aside>
       <section className="show-edit__slide">
-        {row && deckIndex >= 0 ? <div className="show-edit__frame">
+        {row && deckIndex >= 0 ? <div className="show-edit__frame" ref={frame}>
           <SlideView key={redraw} show={show} deck={deck} index={deckIndex} screen={screen} animate={false} onView={setSlideView} />
           {titleItem && !picture && <>
             <div className="show-edit__picture-area" aria-hidden="true" />
@@ -392,19 +495,15 @@ export default function ShowEditPage() {
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
         </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
+        {row && <div className="show-edit__step" role="group" aria-label="Step through the slides">
+          <button type="button" className="button show-edit__icon" aria-label="Previous slide" disabled={slides.indexOf(row) <= 0} onClick={() => pickRow(slides[slides.indexOf(row) - 1])}>‹</button>
+          <span><strong>{row.number}</strong> of {slides.length}</span>
+          <button type="button" className="button show-edit__icon" aria-label="Next slide" disabled={slides.indexOf(row) >= slides.length - 1} onClick={() => pickRow(slides[slides.indexOf(row) + 1])}>›</button>
+        </div>}
         {row && deckIndex >= 0 && <SlideBar core={core} project={project} rows={rows} row={row} screen={screen} part={part} setPart={setPart} picture={picture} uploading={uploading} busy={busy}
-          hiddenTitle={hiddenTitle} catalog={catalog} onChange={change} onResize={resize} onTranslate={translate} onChoosePicture={choosePicture}
+          hiddenTitle={hiddenTitle} catalog={catalog} onChange={change} onResize={resize} onTranslate={translate} onChoosePicture={choosePicture} menuOpen={Boolean(menu)}
+          onMenu={box => openMenu(row, box.left, box.bottom + 4)}
           onRemember={layout => fetching(() => rememberSongLayout(layout), 'This song’s size and alignment are saved in the song library for the next services it is added to.')} />}
-        <div className="show-edit__actions">
-          <button type="button" className="button button--primary" onClick={() => setAdding('sermon')}>+ Add</button>
-          <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
-          <button type="button" className="button" onClick={() => move(1)} disabled={!row || slides.indexOf(row) === slides.length - 1} aria-label="Move down">↓</button>
-          <button type="button" className="button" onClick={undo} disabled={!history.length}>Undo</button>
-          <button type="button" className="button show-menu__button" disabled={!row} aria-haspopup="menu" aria-expanded={Boolean(menu)} aria-label="More for this slide" title="More for this slide"
-            onClick={event => { const box = event.currentTarget.getBoundingClientRect(); openMenu(row, box.left, box.bottom + 4) }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg></button>
-          <button type="button" className="button show-edit__delete" disabled={!row} onClick={() => askRemove()}>Delete</button>
-        </div>
         {canvas && <div className="show-edit__canvas-tools" ref={setCanvasTools} />}
         {message && <p className="show-edit__message" role="status">{message}</p>}
         {error && <div className="error show-edit__error" role="alert"><p>{error}</p>
@@ -419,6 +518,7 @@ export default function ShowEditPage() {
           {note && <p className="muted">{note}</p>}
         </div>}
       </section>
+      <button type="button" className="button button--primary show-edit__fab" onClick={() => setAdding('sermon')} aria-label="Add a slide">+ Add</button>
     </main>
 
     {sheet && <WordsSheet core={core} field={sheet} onFormat={setFormatBar} onDone={(text, spans) => { setSheet(null); commit.current(sheet, text, spans) }} onCancel={() => { setSheet(null); setRedraw(value => value + 1) }} />}
@@ -428,7 +528,7 @@ export default function ShowEditPage() {
       onMoveToAsk={() => setMoveFor(menu)}
       onCue={action => action === 'start' ? setCueFor(menu.row) : change(current => setTranslationCue(core, current, menu.row, action))}
       onRestore={() => change(current => restorePassage(core, current, menu.row, screen), { note: 'The edition’s own words are back. Save to keep it.' })}
-      onDelete={() => askRemove(menu.row)} />}
+      onDelete={() => removeSlides(menu.ids)} />}
     {cueFor && <TranslationCueSheet row={cueFor} core={core} onClose={() => setCueFor(null)}
       onSave={settings => { if (change(current => setTranslationCue(core, current, cueFor, 'start', settings), { note: 'Translation starts at this slide. Save to keep it.' })) setCueFor(null) }} />}
     {moveFor && <MoveSheet menu={moveFor} total={slides.length} onClose={() => setMoveFor(null)}
@@ -496,7 +596,7 @@ const PictureIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M
  * Under the slide: what can be set for the kind of slide shown, in one row. Alignment and size
  * apply to the part last typed in (or chosen here).
  */
-function SlideBar({ core, project, rows, row, screen, part, setPart, picture, uploading, busy, hiddenTitle, catalog, onChange, onResize, onTranslate, onChoosePicture, onRemember }) {
+function SlideBar({ core, project, rows, row, screen, part, setPart, picture, uploading, busy, hiddenTitle, catalog, menuOpen, onChange, onResize, onTranslate, onChoosePicture, onRemember, onMenu }) {
   const item = project.items[row.itemId]
   const layout = hasTextLayout(project, row) ? textLayout(core, project, row, screen) : null
   const role = layout?.parts.includes(ALIGN_ROLES[part]) ? ALIGN_ROLES[part] : 'bodyAlign'
@@ -568,8 +668,11 @@ function SlideBar({ core, project, rows, row, screen, part, setPart, picture, up
   </div>)
   if (hiddenTitle) pieces.push(<TextField key={hiddenTitle.key} field={{ ...hiddenTitle, label: 'Sermon title (not shown on this slide; the points after it use it as their heading)' }}
     onCommit={text => onChange(current => hiddenTitle.apply(current, text))} />)
-  if (!pieces.length) return null
-  return <div className="show-edit__bar" role="group" aria-label="Settings for this slide">{pieces}</div>
+  return <div className="show-edit__bar" role="group" aria-label="Settings for this slide">{pieces}
+    <button type="button" className="button show-menu__button show-edit__more" aria-haspopup="menu" aria-expanded={menuOpen} aria-label="More for this slide" title="More for this slide: duplicate, move, translation, delete"
+      onClick={event => onMenu(event.currentTarget.getBoundingClientRect())}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg></button>
+  </div>
 }
 
 /** Smaller and larger text, or a size typed in (written on Enter or when leaving the box). */
@@ -592,17 +695,79 @@ function DescriptionField({ value, onCommit }) {
       onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
 }
 
-function EditList({ rows, selected, onPick, onMenu }) {
+/**
+ * The slides, as parts that open and close. Click shows a slide (a song's or section's title
+ * chooses all of it); Shift or Ctrl/⌘ chooses several; dragging moves them (on a touch screen by
+ * the ⋮⋮ handle, so the list still scrolls); right-click or the menu key offers more.
+ */
+function EditList({ parts, rows, active, selection, isOpen, onToggle, onPick, onMenu, onKeys, dragIds, onDrop }) {
   const list = useRef(null)
-  useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [selected])
-  return <ol className="show__slides" ref={list}>
-    {rows.map(row => row.cue
-      ? <li key={row.id}><button type="button" aria-current={row.id === selected} onClick={() => onPick(row.id)} style={{ paddingLeft: `${0.5 + Math.min(row.depth, 3) * 0.9}rem` }}
-          title="Right-click for more" onContextMenu={event => { event.preventDefault(); onMenu(row, event.clientX, event.clientY) }}
-          onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); onMenu(row, box.left + 16, box.bottom) } }}>
-          <span className="show__number">{row.number}</span>
-          <span>{row.title || row.kind}{row.cue.translationAction && <small className="show-edit__cue">{row.cue.translationAction === 'start' ? '▶ Start translation' : '■ Stop translation'}</small>}</span></button></li>
-      : <li key={row.id}><span className="show__group">{row.title}</span></li>)}
+  const [drop, setDrop] = useState(null)
+  const dragged = useRef(0)
+  const visible = parts.filter(part => part.within.every(isOpen))
+  useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [active])
+
+  const begin = (event, part, handle) => {
+    if (event.button !== 0 || (event.pointerType !== 'mouse' && !handle)) return
+    if (handle) event.preventDefault()
+    const state = { x: event.clientX, y: event.clientY, ids: null, target: null }
+    const move = moved => {
+      if (!state.ids) {
+        if (Math.hypot(moved.clientX - state.x, moved.clientY - state.y) < (handle ? 3 : 6)) return
+        state.ids = dragIds(part.row)
+        window.getSelection()?.removeAllRanges()
+        document.body.classList.add('show-edit--dragging')
+      }
+      moved.preventDefault()
+      // Near the top or bottom of the list (or of the page, on a phone), the list scrolls along.
+      const box = list.current.closest('.show-edit__list')
+      const scrolls = box && box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== 'visible'
+      const area = scrolls ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight }
+      if (moved.clientY < area.top + 48) (scrolls ? box : window).scrollBy(0, -14)
+      else if (moved.clientY > area.bottom - 48) (scrolls ? box : window).scrollBy(0, 14)
+      const over = document.elementFromPoint(moved.clientX, moved.clientY)?.closest('[data-row-id]')
+      if (!over || !list.current.contains(over)) { state.target = null; setDrop(null); return }
+      const rect = over.getBoundingClientRect()
+      state.target = { id: over.dataset.rowId, after: moved.clientY > rect.top + rect.height / 2 }
+      setDrop(state.target)
+    }
+    const end = finished => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel)
+      document.body.classList.remove('show-edit--dragging')
+      setDrop(null)
+      if (!state.ids) return
+      dragged.current = Date.now()
+      const target = finished && state.target && rows.find(item => item.id === state.target.id)
+      if (target) onDrop(state.ids, target, state.target.after)
+    }
+    const up = () => end(true), cancel = () => end(false)
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+  }
+
+  return <ol className="show__slides show-edit__slides" ref={list}>
+    {visible.map(part => {
+      const { row } = part
+      const open = part.head && isOpen(row.id)
+      const chosen = row.cue && selection.has(row.id)
+      return <li key={row.id} style={{ '--depth': Math.min(row.depth, 3) }} data-drop={drop?.id === row.id ? (drop.after ? 'after' : 'before') : undefined} data-chosen={chosen || undefined}>
+        {part.head ? <button type="button" className="show-edit__toggle" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} ${row.title || 'this part'}, ${part.count} slides`}
+          onClick={() => onToggle(row.id, !open)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg></button>
+          : <span className="show-edit__toggle-space" aria-hidden="true" />}
+        <button type="button" data-row-id={row.id} className={`show-edit__row${row.cue ? '' : ' show-edit__row--group'}`} aria-current={row.id === active} aria-pressed={chosen}
+          onPointerDown={event => begin(event, part, false)}
+          onClick={event => { if (Date.now() - dragged.current < 400) return; onPick(row, { shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey }) }}
+          onContextMenu={event => { event.preventDefault(); onMenu(row, event.clientX, event.clientY) }}
+          onKeyDown={event => onKeys(row, event)}>
+          {row.cue && <span className="show__number">{row.number}</span>}
+          <span className="show-edit__row-title">{row.title || row.kind}{row.cue?.translationAction && <small className="show-edit__cue">{row.cue.translationAction === 'start' ? '▶ Start translation' : '■ Stop translation'}</small>}</span>
+          {part.head && !open && <small className="show-edit__count" aria-hidden="true">{part.count}</small>}
+        </button>
+        {row.cue && <span className="show-edit__grip" aria-hidden="true" onPointerDown={event => begin(event, part, true)}>
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" /></svg></span>}
+      </li>
+    })}
   </ol>
 }
 
@@ -685,6 +850,8 @@ function MoveSheet({ menu, total, onMove, onClose }) {
 /** Adding after the chosen slide: a sermon slide, a song, a Bible passage, a picture or a blank. */
 function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture, onAdded, onPicture, onError, onClose }) {
   const [busy, setBusy] = useState(false)
+  // Verses inside the sermon: chosen from the Sermon cards, added without a reading's title or blank.
+  const [verses, setVerses] = useState(false)
   const run = async work => {
     setBusy(true); onError('')
     try { await work() } catch (reason) { onError(failureText(reason)) } finally { setBusy(false) }
@@ -708,14 +875,24 @@ function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture
       </div>
       <button type="button" className="show-add__blank" disabled={busy} onClick={() => add('blank')}>Blank slide</button>
       <div className="show-add__pane" role="tabpanel">
-        {kind === 'sermon' && <ul className="show-add__cards">
-          {SERMON_SLIDES.map(([key, label, hint]) => <li key={key}><button type="button" className="show-add__card" disabled={busy} aria-label={label} onClick={() => add(key)}>
+        {kind === 'sermon' && !verses && <ul className="show-add__cards">
+          {SERMON_SLIDES.map(([key, label, hint]) => <li key={key}><button type="button" className="show-add__card" disabled={busy} aria-label={label} onClick={() => key === 'verses' ? setVerses(true) : add(key)}>
             <SlideSketch kind={key} /><strong>{label}</strong><span className="muted">{hint}</span></button></li>)}
         </ul>}
+        {kind === 'sermon' && verses && <div className="stack">
+          <button type="button" className="button show-add__back" onClick={() => setVerses(false)}>‹ Sermon slides</button>
+          <h2 className="show-add__heading">Bible passage in the sermon</h2>
+          <PassagePicker busy={busy} sermon onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />
+        </div>}
         {kind === 'song' && <SongPicker busy={busy} onPick={syncId => run(async () => {
           const made = await addSong(core, project, syncId, selectedId)
           onAdded(made, made.unaligned ? 'Added. One translation doesn’t follow the same verses, so its screen shows the main language for now.' : '')
         })} />}
+        {kind === 'other' && <div className="show-add__picture">
+          <SlideSketch kind="other" />
+          <p>Text, pictures and shapes (a brace, a circle) placed anywhere on the slide, each language on its own.</p>
+          <button type="button" className="button button--primary" disabled={busy} onClick={() => add('other')}>Add a free-form slide</button>
+        </div>}
         {kind === 'passage' && <PassagePicker busy={busy} onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />}
         {kind === 'picture' && <div className="show-add__picture">
           <SlideSketch kind="picture" />
@@ -731,7 +908,8 @@ function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture
 /** A small line mark for each kind of slide. */
 function KindMark({ kind }) {
   const path = { sermon: 'M5 5h14M5 10h10M5 15h14M5 20h8', song: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
-    passage: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5Zm8 1v14', picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01' }[kind]
+    passage: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5Zm8 1v14', picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+    other: 'M4 4h7v7H4zM17.5 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7ZM7.5 14 11 20H4ZM14 14h6v6h-6z' }[kind]
   return <svg className="show-add__mark" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
 }
 
@@ -741,6 +919,7 @@ function SlideSketch({ kind }) {
     {kind === 'title' && <><b>Walk in the light</b><span>1 John 1:5–7</span></>}
     {kind === 'point' && <><b>From darkness to light</b><span>I. Walk in the light</span><span className="show-add__indent">A. Know the truth</span></>}
     {kind === 'quote' && <><b>I. Walk in the light</b><span>“The truth will set you free.”</span><span className="show-add__source">John 8:32</span></>}
+    {kind === 'verses' && <><b>I. Walk in the light</b><span><sup>5</sup>God is light, and in Him there is no darkness at all.</span><span className="show-add__source">1 John 1:5</span></>}
     {kind === 'other' && <><span className="show-add__free">Your text</span>
       <svg viewBox="0 0 160 90" preserveAspectRatio="none"><path d="M112 24c10 0 10 4 10 14v4c0 4 6 6 12 6-6 0-12 2-12 6v4c0 10 0 14-10 14" /><circle cx="140" cy="62" r="12" /></svg></>}
     {kind === 'picture' && <svg viewBox="0 0 160 90"><path d="M0 70 45 38l30 22 25-16 60 34v12H0Z" /><circle cx="118" cy="24" r="9" /></svg>}
@@ -763,12 +942,12 @@ function SongPicker({ busy, onPick }) {
   </>
 }
 
-function PassagePicker({ busy, onAdd }) {
+function PassagePicker({ busy, onAdd, sermon: inSermon = false }) {
   const [catalog, setCatalog] = useState(null)
   const [reference, setReference] = useState('')
   const [english, setEnglish] = useState('')
   const [russian, setRussian] = useState('')
-  const [sermon, setSermon] = useState(false)
+  const [sermon, setSermon] = useState(inSermon)
   useEffect(() => {
     churchApi('community/service-documents/library/bible-passage').then(result => {
       setCatalog(result)
@@ -786,7 +965,7 @@ function PassagePicker({ busy, onAdd }) {
       <label className="field"><span>Русский</span><select value={russian} onChange={event => setRussian(event.target.value)}>
         {editions('ru').map(edition => <option key={edition.id} value={edition.id}>{edition.name || edition.id}</option>)}</select></label>
     </div>
-    <label className="editor__check"><input type="checkbox" checked={sermon} onChange={event => setSermon(event.target.checked)} /> Part of the sermon (no reading title or blank after it)</label>
-    <button type="submit" className="button button--primary" disabled={busy || !reference.trim()}>{busy ? 'Adding…' : 'Add passage'}</button>
+    {!inSermon && <label className="editor__check"><input type="checkbox" checked={sermon} onChange={event => setSermon(event.target.checked)} /> Part of the sermon (no reading title or blank after it)</label>}
+    <button type="submit" className="button button--primary" disabled={busy || !reference.trim()}>{busy ? 'Adding…' : inSermon ? 'Add to the sermon' : 'Add passage'}</button>
   </form>
 }
