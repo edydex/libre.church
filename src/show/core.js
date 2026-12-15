@@ -74,6 +74,19 @@ export async function assetUrl(syncId, assetId) {
   return assetUrls.get(key)
 }
 
+/**
+ * Pictures and videos a slide brought from elsewhere (a prepared sermon, a slide saved in Media)
+ * show from there until the service is saved with them.
+ */
+export function borrowAssets(syncId, assetIds, pathFor) {
+  for (const assetId of assetIds) assetUrls.set(`${syncId}|${assetId}`, (async () => {
+    const church = currentChurch(), session = currentSession()
+    if (!church || !session) return null
+    const response = await fetch(`${church.apiBaseUrl}/${pathFor(assetId)}`, { credentials: 'omit', headers: { Authorization: `Community ${session.token}` } })
+    return response.ok ? URL.createObjectURL(await response.blob()) : null
+  })().catch(() => null))
+}
+
 /** A picture's bytes, as the church server keeps it for a service. */
 export async function readAssetBytes(syncId, assetId) {
   const church = currentChurch(), session = currentSession()
