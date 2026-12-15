@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { isDark, lineRuns, wordAt } from './marks.js'
+import { isDark, lineRuns, marksAt, wordAt } from './marks.js'
 
 // Two lines of three words each, in slide units.
 const boxes = [
@@ -18,6 +18,17 @@ describe('marks belong to words', () => {
     expect(lineRuns(boxes, 1, 4)).toEqual([{ x: 200, y: 100, w: 170, h: 50 }, { x: 100, y: 170, w: 140, h: 50 }])
     expect(lineRuns(boxes, 4, 1)).toEqual(lineRuns(boxes, 1, 4))
     expect(lineRuns(boxes, 2, 2)).toEqual([{ x: 280, y: 100, w: 90, h: 50 }])
+  })
+  test('the eraser finds every mark on a word, and a pen line near the point', () => {
+    const marks = [{ id: 'h', tool: 'highlight', from: 0, to: 2 }, { id: 'u', tool: 'underline', from: 1, to: 1 }, { id: 'c', tool: 'circle', from: 4, to: 5 },
+      { id: 'p', tool: 'pen', points: [[500, 500], [700, 500], [700, 700]] }]
+    expect(marksAt(boxes, marks, { x: 220, y: 120 })).toEqual(['h', 'u'])
+    expect(marksAt(boxes, marks, { x: 120, y: 120 })).toEqual(['h'])
+    expect(marksAt(boxes, marks, { x: 300, y: 190 })).toEqual(['c'])
+    expect(marksAt(boxes, marks, { x: 600, y: 515 })).toEqual(['p'])
+    expect(marksAt(boxes, marks, { x: 712, y: 650 })).toEqual(['p'])
+    expect(marksAt(boxes, marks, { x: 600, y: 600 })).toEqual([])
+    expect(marksAt(boxes, marks, { x: 600, y: 540 }, 50)).toEqual(['p'])
   })
   test('dark slides color the words; light ones get a band', () => {
     expect(isDark('#000000')).toBe(true)
