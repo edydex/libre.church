@@ -291,7 +291,7 @@ export default function ShowEditPage() {
       if (target?.video) changeNow(current => withVideo(core, current, target.video, {}, asset))
       else {
         const made = addVideoSlide(core, now, asset, where)
-        if (changeNow(() => made.project, { select: made.id, note: 'The video opens paused. On the desktop app, Right or Space plays it.' })) { setAdding(null); setPlace(null) }
+        if (changeNow(() => made.project, { select: made.id, note: 'The video opens paused. On the Show page, Right or Space plays it.' })) { setAdding(null); setPlace(null) }
       }
     } catch (reason) { setError(failureText(reason)) } finally { setUploading(false) }
   }

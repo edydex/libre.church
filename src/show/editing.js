@@ -59,7 +59,7 @@ export function slideFields(core, project, row, screen, { expanded = null } = {}
     })
     return { fields, note: '' }
   }
-  if (item.kind === 'video') return { fields: [], note: 'The video opens paused. On the desktop app, the first Right or Space plays it; Space pauses or resumes; Right goes on to the next slide.' }
+  if (item.kind === 'video') return { fields: [], note: 'The video opens paused. On the Show page and in the desktop app, the first Right or Space plays it; Space pauses or resumes; Right goes on to the next slide.' }
   if (item.kind === 'blank' || item.kind === 'picture') return { fields: [], note: '' }
   const fields = []
   blocks.forEach((block, index) => {
