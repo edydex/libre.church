@@ -52,6 +52,8 @@ const slides = require(${from(heritage, 'src/components/plannerSlides.ts')})
 const reference = require(${from(heritage, 'packages/bible-reference/range.js')})
 const presentation = require(${from(heritage, 'src/components/plannerPresentation.ts')})
 const formatting = require(${from(heritage, 'packages/service-core/node/services/project/SlideFormatting.js')})
+const selection = require(${from(heritage, 'src/components/plannerSelection.ts')})
+const cueSettings = require(${from(heritage, 'packages/service-core/node/services/project/TranslationCueSettings.js')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   normalizeServiceProject: core.normalizeServiceProject,
@@ -78,6 +80,13 @@ module.exports = {
   applyTextStyle: formatting.applyTextStyle,
   remapTextSpans: formatting.remapTextSpans,
   scriptureDisplay: formatting.scriptureDisplay,
+  changePlannerSelection: selection.changePlannerSelection,
+  plannerClickSelection: selection.plannerClickSelection,
+  selectedPlannerSlides: selection.selectedPlannerSlides,
+  translationActionForSlide: slides.translationActionForSlide,
+  setSlideTranslationCue: slides.setSlideTranslationCue,
+  normalizeTranslationCueSettings: cueSettings.normalizeSettings,
+  translationCueReservation: cueSettings.reservation,
 }
 `
 await build({

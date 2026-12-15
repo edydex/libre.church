@@ -218,3 +218,33 @@ export function matchRegions(surface, fields) {
   }
   return matched
 }
+
+// ── The slide menu (right-click on a slide, as in the workspace) ─────────────────────────────────
+
+/** The slides a menu acts on: a song's or a section's first slide stands for all of it, as in the workspace. */
+export const menuSlides = (core, rows, row) => core.plannerClickSelection(rows, row)
+
+/** Copies right after the slides; the result names the copy to select. */
+export const duplicateSlides = (core, project, ids) => core.changePlannerSelection(project, ids, 'duplicate')
+
+/** The slides moved to start at slide `number`. */
+export const moveSlidesTo = (core, project, ids, number) => core.changePlannerSelection(project, ids, 'move', number)
+
+/** Whether a slide starts or stops translation now, and which cue it would get. */
+export const translationCue = (core, rows, row) => ({ current: row.cue?.translationAction || null, next: core.translationActionForSlide(rows, row) })
+
+/** Starts translation at a slide (with its settings), stops it there, or takes the cue off. */
+export const setTranslationCue = (core, project, row, action, settings) => core.setSlideTranslationCue(project, row, action, settings)
+
+/** A Bible passage whose words were changed for this service, on this screen. */
+export const passageEdited = (project, row, screen) => row.kind === 'bible' && project.items[row.itemId]?.passagesByChannel?.[screen]?.displayText !== undefined
+
+/** The edition's own words again (the Russian screen's change was the stage screen's too). */
+export function restorePassage(core, project, row, screen) {
+  const next = copy(project), item = next.items[row.itemId]
+  for (const output of screen === 'russian' && item.passagesByChannel.media ? ['russian', 'media'] : [screen]) {
+    delete item.passagesByChannel[output].displayText
+    delete item.passagesByChannel[output].displaySpans
+  }
+  return core.normalizeServiceProject(next)
+}

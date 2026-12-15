@@ -27,9 +27,9 @@ export default function ShowScreenPage() {
 
   useEffect(() => {
     const live = openLive(syncId, { onState: setState, onStatus: setLink })
-    live.watch()
+    live.watch(screen)
     return () => live.close()
-  }, [syncId])
+  }, [syncId, screen])
 
   // The controller saved a newer version of the service: load it again.
   useEffect(() => {

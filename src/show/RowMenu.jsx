@@ -27,3 +27,30 @@ export default function RowMenu({ label, children }) {
       onClick={event => { if (event.target.closest('[role="menuitem"]')) setOpen(false) }}>{children}</div>}
   </div>
 }
+
+/** The same kind of menu, opened where a row was right-clicked (or under a button). */
+export function ContextMenu({ x, y, label, onClose, children }) {
+  const box = useRef(null)
+  const [place, setPlace] = useState({ left: x, top: y })
+  useEffect(() => {
+    // Kept on screen: it opens up or to the left when there is no room below or to the right.
+    const { width, height } = box.current.getBoundingClientRect()
+    setPlace({ left: Math.max(8, Math.min(x, window.innerWidth - width - 8)), top: y + height > window.innerHeight - 8 ? Math.max(8, y - height) : y })
+    const items = () => [...box.current.querySelectorAll('[role="menuitem"]:not([disabled])')]
+    const away = event => { if (!box.current?.contains(event.target)) onClose() }
+    const keys = event => {
+      if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); onClose(); return }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      event.preventDefault()
+      const list = items(), at = list.indexOf(document.activeElement)
+      list[(at + (event.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus()
+    }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('keydown', keys)
+    window.addEventListener('resize', onClose)
+    items()[0]?.focus()
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', keys); window.removeEventListener('resize', onClose) }
+  }, [x, y, onClose])
+  return <div ref={box} className="show-menu__list show-menu__list--at" role="menu" aria-label={label} style={place}
+    onClick={event => { if (event.target.closest('[role="menuitem"]')) onClose() }} onContextMenu={event => event.preventDefault()}>{children}</div>
+}
