@@ -6,7 +6,7 @@ import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
 import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
-import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, duplicateSlides, matchRegions, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareAdded, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, translationCue, uploadPicture, uuid, withCanvas } from './editing.js'
+import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, duplicateSlides, guidedProject, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareAdded, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, titlePicture, translationCue, uploadPicture, uuid, withCanvas, withTitleLook, withTitlePicture } from './editing.js'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 import Comments from './Comments.jsx'
@@ -19,7 +19,7 @@ import { ExportItems, useTransfer } from './Transfer.jsx'
 const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A passage in each language'], ['picture', 'Picture', 'Fills the screen']]
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
   ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['other', 'Free-form slide', 'Text, pictures and shapes placed anywhere']]
-const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '' }
+const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '', title: '' }
 const draftKey = syncId => `libre-show:draft:${syncId}`
 const readDraft = syncId => { try { return JSON.parse(localStorage.getItem(draftKey(syncId))) } catch { return null } }
 const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draftKey(syncId), JSON.stringify(value)) : localStorage.removeItem(draftKey(syncId)) } catch { /* storage full or off */ } }
@@ -49,6 +49,10 @@ export default function ShowEditPage() {
   const [onSlide, setOnSlide] = useState(() => ({ fields: null, keys: new Set() }))
   const [redraw, setRedraw] = useState(0)
   const commit = useRef(null)
+  // A sub-point opened under an earlier point, and the part to type in once the slide is drawn
+  // again (the next row after Enter, a sub-point just opened).
+  const [expanded, setExpanded] = useState(null)
+  const follow = useRef(null)
   // On a phone the slide's words are too small to type on, so a tap opens them in a sheet instead.
   const [sheet, setSheet] = useState(null)
   // Pictures: for a free-form slide's object, or a whole-screen picture slide.
@@ -102,41 +106,87 @@ export default function ShowEditPage() {
   }, [dirty])
 
   const rows = useMemo(() => core && project ? rowsFor(core, project, screen) : [], [core, project, screen])
-  const deck = useMemo(() => core && project ? deckFor(core, project, syncId) : null, [core, project, syncId])
   const slides = rows.filter(row => row.cue)
   const row = slides.find(item => item.id === selected) || slides[0] || null
+  useEffect(() => { setExpanded(null); follow.current = null }, [row?.id, screen])
+  const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen, { expanded }) : { fields: [], note: '' }, [core, project, row, screen, expanded])
+  // The slide as it is edited: its empty parts show their grey words, which never reach the screens.
+  const deck = useMemo(() => {
+    if (!core || !project) return null
+    try { return deckFor(core, guidedProject(project, row, screen, fields), syncId) } catch { return deckFor(core, project, syncId) }
+  }, [core, project, row, screen, fields, syncId])
   const deckIndex = row && deck ? deck.slides.findIndex(slide => slide.id === row.id) : -1
-  const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen) : { fields: [], note: '' }, [core, project, row, screen])
+  const titleItem = row && project.items[row.itemId]?.sermonTemplate === 'title' ? project.items[row.itemId] : null
+  const picture = titleItem ? titlePicture(titleItem, screen) : null
 
-  // Typing on the slide: a click on its words turns that place into an editor holding the words as
-  // written, with their formatting; leaving it writes them, Escape puts them back.
+  // Typing on the slide: a click on a part of it turns that place into an editor holding the words
+  // as written, with their formatting (an empty part starts empty, its grey words behind the caret);
+  // leaving it writes them, Escape puts them back.
   useEffect(() => {
     if (!slideView?.surface?.isConnected) { setOnSlide(current => current.fields ? { fields: null, keys: current.keys } : current); return undefined }
-    const matched = matchRegions(slideView.surface, fields)
-    const detach = []
+    const matched = slidePlaces(slideView.surface, fields)
+    const detach = [], starters = new Map()
     for (const [field, place] of matched) {
-      let editing = null
+      let editing = null, starting = false
+      const guide = !field.value && Boolean(field.placeholder)
       place.classList.add('show-editable')
+      place.classList.toggle('show-editable--guide', guide)
+      place.closest('.native-outline-row')?.classList.toggle('show-edit__guide-row', guide)
       place.tabIndex = 0
       place.setAttribute('role', 'textbox')
-      place.setAttribute('aria-label', `${field.label}. Click to change.`)
+      place.setAttribute('aria-label', guide ? `${field.label}, empty. Click to type.` : `${field.label}. Click to change.`)
       if (field.multiline) place.setAttribute('aria-multiline', 'true')
       const begin = () => {
-        if (editing) return
+        // Opening the editor focuses the place, which asks to begin again: once is enough.
+        if (editing || starting) return
         if (parseFloat(getComputedStyle(place).fontSize) < 13) { place.blur(); setSheet(field); return }
+        starting = true
         // New lines stay in view while typing; the slide fits them again afterwards.
         place.style.overflow = 'visible'
         if (place.parentElement) place.parentElement.style.overflow = 'visible'
-        editing = editInPlace(place, { core, text: field.value, spans: field.spans, multiline: field.multiline, canFormat: field.canFormat, onFormat: setFormatBar,
+        editing = editInPlace(place, { core, text: field.value, spans: field.spans, placeholder: field.placeholder, multiline: field.multiline, canFormat: field.canFormat, onFormat: setFormatBar,
+          // Enter in an outline row goes on to the next row of its kind.
+          onAdvance: field.part === 'row' ? () => { follow.current = { after: field } } : null,
           onCommit: (text, spans) => { editing = null; commit.current(field, text, spans) },
-          onCancel: () => { editing = null; setRedraw(value => value + 1) } })
+          onCancel: () => { editing = null; if (field.key.endsWith(`|row|${expanded}`)) setExpanded(null); setRedraw(value => value + 1) } })
+        starting = false
       }
+      starters.set(field.key, begin)
       place.addEventListener('focus', begin); place.addEventListener('click', begin)
       detach.push(() => { place.removeEventListener('focus', begin); place.removeEventListener('click', begin); editing?.finish(false) })
+      // "+ A." under an earlier point opens a row for its first sub-point.
+      const line = field.addSubpoint && place.closest('.native-outline-row')
+      if (line) {
+        const chip = document.createElement('button')
+        chip.type = 'button'; chip.className = 'show-edit__chip'; chip.textContent = `+ ${field.addSubpoint.marker}`
+        chip.setAttribute('aria-label', `Add sub-point ${field.addSubpoint.marker} under ${field.label.replace(/^Point /, '')}`)
+        chip.addEventListener('click', event => { event.stopPropagation(); follow.current = { key: field.addSubpoint.key }; setExpanded(field.addSubpoint.id) })
+        line.style.position = 'relative'
+        line.append(chip)
+        detach.push(() => chip.remove())
+      }
     }
     setOnSlide({ fields, keys: new Set([...matched.keys()].map(field => field.key)) })
+    // Typing goes on where it was asked to, now that the slide is drawn again.
+    const wanted = follow.current
+    if (wanted) {
+      follow.current = null
+      let key = wanted.key
+      if (!key) {
+        // After Enter: the next row of its kind under the same point, as in the workspace. A sub-point
+        // row folded into a "+" opens first.
+        const { index, kind, parentId } = wanted.after
+        const lines = fields.filter(field => field.part === 'row')
+        const next = lines.find(field => field.index > index && field.kind === kind && field.parentId === parentId)
+        const folded = !next && kind === 'subpoint' && lines.find(field => field.addSubpoint?.parentId === parentId)?.addSubpoint
+        if (next) key = next.key
+        else if (folded) { follow.current = { key: folded.key }; setExpanded(folded.id) }
+      }
+      const start = key && starters.get(key)
+      if (start) start()
+    }
     return () => { for (const off of detach) off() }
-  }, [slideView, fields, core])
+  }, [slideView, fields, core, expanded])
 
   /** Every change goes through here: it must still make a valid service, or nothing changes. */
   const change = (make, { select, note = '' } = {}) => {
@@ -185,6 +235,8 @@ export default function ShowEditPage() {
       if (target === 'slide') {
         const made = addPictureSlide(core, project, asset, row?.itemId || null)
         if (change(() => made.project, { select: made.id })) setAdding(null)
+      } else if (target?.title) {
+        change(current => withTitlePicture(core, current, target.title, target.screen, asset))
       } else if (row) {
         const object = newCanvasObject('image', { assetId: asset.id, altText: asset.altText, frame: { x: 0.25, y: 0.15, width: 0.5, height: 0.7, rotation: 0 } })
         change(current => withCanvas(core, current, row.itemId, screen, [...canvasObjects(current, row.itemId, screen), object], asset))
@@ -238,8 +290,10 @@ export default function ShowEditPage() {
   if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
   if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
-  // Below the slide: only what can't be typed on it (words not on the slide yet, a new point, a switch).
-  const below = onSlide.fields === fields ? fields.filter(field => !onSlide.keys.has(field.key)) : []
+  // Below the slide: only words the slide doesn't draw where they can be typed on (rare).
+  const below = onSlide.fields === fields ? fields.filter(field => !field.hidden && !onSlide.keys.has(field.key)) : []
+  const guides = onSlide.fields === fields && fields.some(field => onSlide.keys.has(field.key) && !field.value && field.placeholder)
+  const hiddenTitle = fields.find(field => field.hidden && field.part === 'heading')
   return <div className="show show-edit">
     <header className="show__bar">
       <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
@@ -267,11 +321,22 @@ export default function ShowEditPage() {
       <section className="show-edit__slide">
         {row && deckIndex >= 0 ? <div className="show-edit__frame">
           <SlideView key={redraw} show={show} deck={deck} index={deckIndex} screen={screen} animate={false} onView={setSlideView} />
+          {titleItem && !picture && <>
+            <div className="show-edit__picture-area" aria-hidden="true" />
+            <button type="button" className="show-edit__picture" disabled={uploading} onClick={() => choosePicture({ title: row.itemId, screen })}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" /></svg>
+              <span>{uploading ? 'Uploading…' : 'Choose a picture'}</span></button>
+          </>}
           {canvas && <CanvasEditor core={core} project={project} itemId={row.itemId} screen={screen} surface={slideView?.surface} busy={uploading} tools={canvasTools} onFormat={setFormatBar}
             onPicture={() => choosePicture('canvas')}
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
         </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
+        {titleItem && <TitleBar item={titleItem} picture={picture} uploading={uploading} title={hiddenTitle}
+          onPicture={() => choosePicture({ title: row.itemId, screen })}
+          onRemove={() => change(current => withTitlePicture(core, current, row.itemId, screen, null))}
+          onLook={look => change(current => withTitleLook(current, row.itemId, look))}
+          onTitle={text => change(current => hiddenTitle.apply(current, text))} />}
         <div className="show-edit__actions">
           <button type="button" className="button button--primary" onClick={() => setAdding('sermon')}>+ Add</button>
           <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
@@ -291,7 +356,7 @@ export default function ShowEditPage() {
           current={row ? { itemId: row.itemId, screen, fields: [] } : null} onAccept={putInSuggestion}
           onPick={comment => { if (comment.screen && comment.screen !== screen) setScreen(comment.screen); const target = rowsFor(core, project, comment.screen || screen).find(item => item.cue && item.itemId === comment.itemId); if (target) setSelected(target.id) }} />}
         {row && <div className="show-edit__fields">
-          {onSlide.keys.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.keys.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
+          {onSlide.keys.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} {guides ? 'a part of the slide to type in it' : 'the words on the slide to change them'}{fields.some(field => field.canFormat && onSlide.keys.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{guides ? ' Grey words and dashed outlines never show on the screens.' : ''}{fields.some(field => field.part === 'row') ? ' Enter goes to the next point.' : ''}{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
           {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
           {note && <p className="muted">{note}</p>}
         </div>}
@@ -313,9 +378,12 @@ export default function ShowEditPage() {
     <FormatBar state={formatBar} />
     {transfer.panel}
     {sharing && <ShareDialog syncId={syncId} title={project.title} planner={Boolean(access?.planner)} onClose={() => setSharing(false)} />}
-    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} after={row ? `${row.number} · ${row.title || row.kind}` : ''} busyPicture={uploading} onPicture={() => choosePicture('slide')} onAdded={(made, note) => {
+    {adding && <AddSheet core={core} project={project} kind={adding} setKind={setAdding} selectedId={row?.itemId || null} after={row ? `${row.number} · ${row.title || row.kind}` : ''} busyPicture={uploading} onPicture={() => choosePicture('slide')} onAdded={(made, note, kind) => {
       const prepared = prepareAdded(core, project, made.project)
-      if (change(() => prepared, { select: made.id, note })) setAdding(null)
+      if (!change(() => prepared, { select: made.id, note })) return
+      setAdding(null)
+      // A sermon title starts with its picture: the picker opens at once (Cancel leaves the slide's own "Choose a picture").
+      if (kind === 'title') choosePicture({ title: made.id, screen })
     }} onError={setError} onClose={() => setAdding(null)} />}
   </div>
 }
@@ -325,7 +393,7 @@ function WordsSheet({ core, field, onFormat, onDone, onCancel }) {
   const box = useRef(null)
   const editor = useRef(null)
   useEffect(() => {
-    editor.current = editInPlace(box.current, { core, text: field.value, spans: field.spans, multiline: field.multiline, canFormat: field.canFormat, commitOnBlur: false,
+    editor.current = editInPlace(box.current, { core, text: field.value, spans: field.spans, placeholder: field.placeholder, multiline: field.multiline, canFormat: field.canFormat, commitOnBlur: false,
       onFormat, onCommit: onDone, onCancel })
     return () => editor.current?.finish(false)
     // The sheet is made again for each field, so this runs once per field.
@@ -340,13 +408,8 @@ function WordsSheet({ core, field, onFormat, onDone, onCancel }) {
   </div>
 }
 
-/** A field that writes to the slide when you pause typing or leave it. */
+/** Words the slide doesn't draw where they can be typed on: typed here, written when you pause or leave. */
 function TextField({ field, onCommit }) {
-  if (field.toggle) return <label className="editor__check"><input type="checkbox" checked={field.value} onChange={event => onCommit(event.target.checked)} /> {field.label}</label>
-  return <TypedField field={field} onCommit={onCommit} />
-}
-
-function TypedField({ field, onCommit }) {
   const [text, setText] = useState(field.value)
   const timer = useRef(null)
   const last = useRef(field.value)
@@ -356,15 +419,30 @@ function TypedField({ field, onCommit }) {
     if (document.activeElement === input.current || field.value === last.current) return
     last.current = field.value; setText(field.value)
   }, [field.value])
-  const commit = value => { clearTimeout(timer.current); if (value === last.current || (field.key.endsWith('|next') && !value.trim())) return; last.current = value; onCommit(value) }
+  const commit = value => { clearTimeout(timer.current); if (value === last.current) return; last.current = value; onCommit(value) }
   useEffect(() => () => clearTimeout(timer.current), [])
   const props = { ref: input, value: text, placeholder: field.placeholder || '', onBlur: () => commit(text),
-    onChange: event => { const value = event.target.value; setText(value); clearTimeout(timer.current); if (!field.key.endsWith('|next')) timer.current = setTimeout(() => commit(value), 700) } }
+    onChange: event => { const value = event.target.value; setText(value); clearTimeout(timer.current); timer.current = setTimeout(() => commit(value), 700) } }
   return <label className="field">
     <span>{field.label}</span>
     {field.multiline ? <textarea rows={Math.min(8, Math.max(3, text.split('\n').length + 1))} {...props} /> : <input {...props} />}
-    {field.key.endsWith('|next') && <button type="button" className="button" onClick={() => { commit(text); setText('') }} disabled={!text.trim()}>Add point</button>}
   </label>
+}
+
+/**
+ * Under a sermon title: its picture (chosen, changed or taken off) and its look. A title shown
+ * only as its picture is typed here, since the points after it take it as their heading.
+ */
+function TitleBar({ item, picture, uploading, title, onPicture, onRemove, onLook, onTitle }) {
+  const look = { showText: true, darkenBackground: true, ...item.sermonPresentation }
+  return <div className="show-edit__bar" role="group" aria-label="The title’s picture and look">
+    <button type="button" className="button" disabled={uploading} onClick={onPicture}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" /></svg>{uploading ? 'Uploading…' : picture ? 'Change picture' : 'Choose picture'}</button>
+    {picture && <button type="button" className="button" disabled={uploading} onClick={onRemove}>Remove picture</button>}
+    <label className="editor__check"><input type="checkbox" checked={look.showText} onChange={event => onLook({ showText: event.target.checked })} /> Show the title</label>
+    <label className="editor__check"><input type="checkbox" checked={look.darkenBackground} disabled={!picture} onChange={event => onLook({ darkenBackground: event.target.checked })} /> Darken the picture</label>
+    {title && <TextField key={title.key} field={{ ...title, label: 'Sermon title (not on this slide; the points after it use it as their heading)' }} onCommit={onTitle} />}
+  </div>
 }
 
 function EditList({ rows, selected, onPick, onMenu }) {
@@ -464,7 +542,7 @@ function AddSheet({ core, project, kind, setKind, selectedId, after, busyPicture
     setBusy(true); onError('')
     try { await work() } catch (reason) { onError(failureText(reason)) } finally { setBusy(false) }
   }
-  const add = key => run(async () => onAdded(addSlide(core, project, key, selectedId), ADDED_NOTE[key] ?? 'Type the words for each language on the slide.'))
+  const add = key => run(async () => onAdded(addSlide(core, project, key, selectedId), ADDED_NOTE[key] ?? 'Type the words for each language on the slide.', key))
   // A page of its own, over the editor: Escape or Cancel goes back without adding anything.
   useEffect(() => {
     const keys = event => { if (event.key === 'Escape') onClose() }

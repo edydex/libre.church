@@ -26,33 +26,25 @@ export function deckFor(core, project, syncId) {
 
 const ROLE_LABELS = { title: 'Title', body: 'Text', lyrics: 'Words', subtitle: 'Subtitle', credit: 'Credit' }
 
+/** The grey words an empty part of a sermon slide shows while editing. They never go to the screens. */
+export const GUIDES = { title: 'Sermon title', subtitle: 'Subtitle (optional)', heading: 'Heading (optional)', text: 'Click to add your text',
+  credit: 'Author / source (optional)', point: 'Add point…', subpoint: 'Add sub-point…' }
+
+const SERMON_SLIDES = ['title', 'point', 'quote']
+
 /**
  * What can be typed on a slide in one language: each field's label, its text, and the change
- * that writes it. A Bible passage's words come from its edition and are not typed here.
+ * that writes it. A sermon slide's empty parts carry the grey words (`placeholder`) shown in
+ * their place, and a main point's outline is one field per row, with rows for the next point and
+ * sub-point (`expanded` opens a sub-point under an earlier point). Fields marked `hidden` are
+ * not drawn on the slide.
  */
-export function slideFields(core, project, row, screen) {
+export function slideFields(core, project, row, screen, { expanded = null } = {}) {
   const item = project.items[row.itemId]
   if (!item || !row.cue) return { fields: [], note: '' }
-  const blocks = row.cue.channels?.[screen]?.blocks || []
-  const shown = role => blocks.find(block => block.type === 'text' && block.role === role)?.text ?? ''
-  // Each field keeps its formatting: words typed without it (below the slide, or on a phone) keep
-  // the formatting of the words around them.
-  const template = (field, label, value, spans = [], options = {}) => ({ key: `${row.itemId}|${screen}|${field}`, label, value, spans: spans || [],
-    canFormat: field === 'heading' || field === 'body', multiline: field !== 'heading' && field !== 'credit', ...options,
-    apply: (current, text, styled) => core.editTemplateField(current, row.itemId, screen, field, text,
-      field === 'credit' || field === 'next' ? [] : styled ?? core.remapTextSpans(value, text, spans || [])) })
-  if (item.sermonTemplate === 'title') return { fields: [template('heading', 'Title', item.titlesByChannel?.[screen] ?? shown('title'), item.titleSpansByChannel?.[screen]),
-    { key: `${row.itemId}|showText`, label: 'Show the title on the slide', toggle: true, value: item.sermonPresentation?.showText !== false,
-      apply: (current, on) => withTitleText(current, row.itemId, on) }], note: '' }
-  if (item.sermonTemplate === 'quote') return { fields: [template('body', 'Text', item.textByChannel?.[screen] ?? shown('body'), item.spansByChannel?.[screen]),
-    template('credit', 'Source (optional)', item.quoteSourcesByChannel?.[screen] ?? '')], note: '' }
-  if (item.sermonTemplate === 'point') {
-    const pending = (item.pendingPointChannels || []).includes(screen)
-    return { fields: [template('heading', 'Heading (optional)', item.titlesByChannel?.[screen] ?? shown('title'), item.titleSpansByChannel?.[screen]),
-      pending ? template('next', 'New point', '', [], { placeholder: 'The point this slide adds to the outline', canFormat: false })
-        : template('body', 'Points', item.textByChannel?.[screen] ?? shown('body'), item.spansByChannel?.[screen])], note: '' }
-  }
+  if (item.kind === 'sermon' && SERMON_SLIDES.includes(item.sermonTemplate)) return sermonFields(core, project, row, screen, expanded)
   if (item.sermonTemplate === 'other') return { fields: [], note: '', canvas: true }
+  const blocks = row.cue.channels?.[screen]?.blocks || []
   if (item.kind === 'bible') {
     // The words as shown (verse numbers included); a change is kept for this service only.
     const fields = blocks.flatMap((block, index) => {
@@ -83,12 +75,116 @@ export function slideFields(core, project, row, screen) {
   return { fields, note: item.kind === 'song' && !fields.length ? 'These words follow another screen.' : '' }
 }
 
+/** A sermon title, main point or quote: its words as the sermon gives them (a point inherits the outline so far). */
+function sermonFields(core, project, row, screen, expanded) {
+  const id = row.itemId, item = project.items[id]
+  const resolved = core.resolveSermonContext(project)[id]?.item || item
+  const part = (field, label, value, spans, placeholder, options = {}) => ({ key: `${id}|${screen}|${field}`, part: field, label, value: value || '', spans: spans || [], placeholder,
+    canFormat: field === 'heading' || field === 'body', multiline: field === 'body', ...options,
+    apply: (current, text, styled) => core.editTemplateField(current, id, screen, field, text, field === 'credit' ? [] : styled ?? core.remapTextSpans(value || '', text, spans || [])) })
+  const heading = resolved.titlesByChannel?.[screen] || '', headingSpans = resolved.titleSpansByChannel?.[screen]
+  const body = resolved.textByChannel?.[screen] || '', bodySpans = resolved.spansByChannel?.[screen]
+  if (item.sermonTemplate === 'title') {
+    // A title shown only as its picture still names the sermon: the points after it take it as their heading.
+    const hidden = item.sermonPresentation?.showText === false
+    const title = part('heading', 'Sermon title', heading, headingSpans, GUIDES.title, hidden ? { hidden } : { joined: 'title' })
+    return { fields: hidden ? [title] : [title, part('body', 'Subtitle', body, bodySpans, GUIDES.subtitle, { joined: 'subtitle' })], note: '' }
+  }
+  if (item.sermonTemplate === 'quote') return { fields: [part('heading', 'Heading', heading, headingSpans, GUIDES.heading), part('body', 'Text', body, bodySpans, GUIDES.text),
+    part('credit', 'Source', item.quoteSourcesByChannel?.[screen] ?? '', [], GUIDES.credit, { canFormat: false })], note: '' }
+  // A main point: its heading, then the outline row by row, as in the workspace's outline editor.
+  const rows = core.outlineEditorRows(core.parseOutline(body, bodySpans || []), expanded).map(({ row: line, addSubpoint }, index) => ({
+    key: `${id}|${screen}|row|${line.id}`, part: 'row', index, kind: line.kind, parentId: line.parentId, prefix: line.prefix, prefixSpans: line.prefixSpans,
+    label: line.kind === 'subpoint' ? `Sub-point ${line.marker}` : line.kind === 'point' ? `Point ${line.marker}` : 'Outline text',
+    value: line.text, spans: line.spans, placeholder: line.kind === 'subpoint' ? GUIDES.subpoint : GUIDES.point, guide: Boolean(line.guide),
+    addSubpoint: addSubpoint ? { id: addSubpoint.id, marker: addSubpoint.marker, parentId: addSubpoint.parentId, key: `${id}|${screen}|row|${addSubpoint.id}` } : null,
+    canFormat: true, multiline: false,
+    apply: (current, text, styled) => {
+      const now = core.resolveSermonContext(current)[id]?.item
+      const lines = core.parseOutline(now?.textByChannel?.[screen] || '', now?.spansByChannel?.[screen] || [])
+      const next = core.serializeOutline(core.updateOutlineRow(lines, line.id, text, styled ?? core.remapTextSpans(line.text, text, line.spans)))
+      return core.editTemplateField(current, id, screen, 'body', next.text, next.spans)
+    } }))
+  // The whole outline as one text, for suggestions made before points were typed row by row.
+  return { fields: [part('heading', 'Heading', heading, headingSpans, GUIDES.heading), ...rows, part('body', 'Points', body, bodySpans, '', { hidden: true })], note: '' }
+}
+
+/**
+ * The service as the editor draws it: the chosen sermon slide's empty parts hold their grey
+ * words, and a main point's outline has its guide rows. Only for drawing; never saved.
+ */
+export function guidedProject(project, row, screen, fields) {
+  const item = project.items[row?.itemId]
+  if (item?.kind !== 'sermon' || !SERMON_SLIDES.includes(item.sermonTemplate) || !fields.some(field => field.placeholder && !field.hidden)) return project
+  const shown = copy(item)
+  const put = (texts, styles, field) => {
+    shown[texts] = { ...shown[texts], [screen]: field.value || field.placeholder }
+    shown[styles] = { ...shown[styles], [screen]: field.value ? field.spans : [] }
+  }
+  for (const field of fields) {
+    if (field.hidden) continue
+    if (field.part === 'heading') put('titlesByChannel', 'titleSpansByChannel', field)
+    else if (field.part === 'body') put('textByChannel', 'spansByChannel', field)
+    else if (field.part === 'credit') shown.quoteSourcesByChannel = { ...shown.quoteSourcesByChannel, [screen]: field.value || field.placeholder }
+  }
+  const lines = fields.filter(field => field.part === 'row')
+  if (lines.length) {
+    const outline = serializeRows(lines.map(field => ({ prefix: field.prefix, prefixSpans: field.prefixSpans, text: field.value || field.placeholder, spans: field.value ? field.spans : [] })))
+    shown.textByChannel = { ...shown.textByChannel, [screen]: outline.text }
+    shown.spansByChannel = { ...shown.spansByChannel, [screen]: outline.spans }
+  }
+  // Drawn as written here, not as inherited from the slides before.
+  if (item.sermonTemplate !== 'title') shown.sermonInheritance = { ...shown.sermonInheritance, [screen]: { heading: false, pointKeys: [] } }
+  return { ...project, items: { ...project.items, [item.id]: shown } }
+}
+
+/** Outline rows back to one text with its spans, as the workspace saves an outline. */
+function serializeRows(rows) {
+  let text = ''
+  const spans = []
+  for (const row of rows) {
+    if (text) text += '\n'
+    const offset = text.length
+    text += row.prefix + row.text
+    spans.push(...(row.prefixSpans || []).map(span => ({ ...span, start: span.start + offset, end: span.end + offset })),
+      ...(row.spans || []).map(span => ({ ...span, start: span.start + offset + row.prefix.length, end: span.end + offset + row.prefix.length })))
+  }
+  return { text, spans }
+}
+
 /** A sermon title shows its words or only its picture. */
-function withTitleText(project, itemId, on) {
-  const next = copy(project)
-  next.items[itemId].sermonPresentation = { ...next.items[itemId].sermonPresentation, showText: Boolean(on) }
-  next.items[itemId].updatedAt = new Date().toISOString()
+export const withTitleText = (project, itemId, on) => withTitleLook(project, itemId, { showText: Boolean(on) })
+
+/** A sermon title's look: its words shown or not, its picture darkened or not. */
+export function withTitleLook(project, itemId, change) {
+  const next = copy(project), item = next.items[itemId]
+  item.sermonPresentation = { showText: true, darkenBackground: true, ...item.sermonPresentation, ...change }
+  item.updatedAt = new Date().toISOString()
   return next
+}
+
+/** The picture behind a sermon title on one screen. */
+export const titlePicture = (item, screen) => item?.backgroundAssetIdsByChannel?.[screen] || item?.backgroundAssetId || null
+
+/**
+ * A picture behind a sermon title, or none: on this screen and on every screen that showed the
+ * same picture as this one (or none). Screens with a picture of their own keep it.
+ */
+export function withTitlePicture(core, project, itemId, screen, asset) {
+  const next = copy(project), item = next.items[itemId]
+  if (asset) next.assets[asset.id] = asset
+  const before = titlePicture(item, screen)
+  const pictures = {}
+  for (const channel of next.channelIds) {
+    const own = titlePicture(item, channel)
+    const picture = channel === screen || own === before ? asset?.id || null : own
+    if (picture) pictures[channel] = picture
+  }
+  delete item.backgroundAssetId
+  if (Object.keys(pictures).length) item.backgroundAssetIdsByChannel = pictures
+  else delete item.backgroundAssetIdsByChannel
+  item.updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
 }
 
 // ── Pictures and free-form slides ────────────────────────────────────────────────────────────────
@@ -163,8 +259,8 @@ export function addSlide(core, project, kind, selectedId) {
   }
   const id = `sermon-${uuid()}`
   const made = core.createTemplateDraft(project, { id, template: kind, selectedId })
-  // Pictures are added in the workspace for now, so a title made here shows its words.
-  return { id, project: kind === 'title' ? withTitleText(made, id, true) : made }
+  // A title made here shows its words over its picture, darkened so they can be read.
+  return { id, project: kind === 'title' ? withTitleLook(made, id, { showText: true, darkenBackground: true }) : made }
 }
 
 /** A song from the church's library, with every reviewed language. */
@@ -204,19 +300,75 @@ export const REGION_SELECTOR = '.native-scene-title, .native-scene-body, .native
 const bare = text => String(text || '').replace(/[\s\u2060\u00a0]+/g, '')
 
 /**
- * Which place on the drawn slide shows each field's words. Matched by the words themselves, so it
- * holds whatever layout the slide uses (a sermon title is drawn as the slide's body, a two-language
- * song as two parts). Fields with no words yet, or drawn differently, are typed below the slide.
+ * Which place on the drawn slide shows each field's words. Matched by the words themselves (an
+ * empty sermon part by its grey words), so it holds whatever layout the slide uses (a sermon title
+ * is drawn as the slide's body, a two-language song as two parts). Fields drawn differently are
+ * left out.
  */
 export function matchRegions(surface, fields) {
   const places = [...surface.querySelectorAll(REGION_SELECTOR)].filter(place => !place.querySelector('.native-song-primary'))
   const used = new Set(), matched = new Map()
   for (const field of fields) {
-    if (field.toggle || field.key.endsWith('|next') || !bare(field.value)) continue
-    const place = places.find(candidate => !used.has(candidate) && bare(candidate.textContent) === bare(field.value))
+    const shown = typeof field.value === 'string' ? field.value || field.placeholder || '' : ''
+    if (field.toggle || field.hidden || field.part === 'row' || field.key.endsWith('|next') || !bare(shown)) continue
+    const place = places.find(candidate => !used.has(candidate) && bare(candidate.textContent) === bare(shown))
     if (place) { used.add(place); matched.set(field, place) }
   }
   return matched
+}
+
+/**
+ * Every field's place on the drawn slide. A sermon title and its subtitle are drawn as one text,
+ * so each gets its own part of it; a main point's outline rows are the drawn rows, in order.
+ */
+export function slidePlaces(surface, fields) {
+  const matched = matchRegions(surface, fields.filter(field => !field.joined))
+  const title = fields.find(field => field.joined === 'title'), subtitle = fields.find(field => field.joined === 'subtitle')
+  if (title && subtitle) {
+    const top = title.value || title.placeholder, bottom = subtitle.value || subtitle.placeholder
+    let parts = [surface.querySelector('[data-show-part="title"]'), surface.querySelector('[data-show-part="subtitle"]')]
+    if (!parts[0] || !parts[1]) {
+      const body = [...surface.querySelectorAll(REGION_SELECTOR)].find(place => place.textContent === `${top}\n\n${bottom}`)
+      parts = body ? splitTitle(body, top.length) : []
+    }
+    if (parts[0] && parts[1]) { matched.set(title, parts[0]); matched.set(subtitle, parts[1]) }
+  }
+  const rows = fields.filter(field => field.part === 'row')
+  const drawn = [...surface.querySelectorAll('.native-outline-row')]
+  if (rows.length && drawn.length === rows.length) rows.forEach((field, index) => {
+    const text = drawn[index].querySelector('.native-outline-text')
+    if (text) matched.set(field, text)
+  })
+  return matched
+}
+
+/** The characters [start, end) of a drawn place. */
+function rangeOf(node, start, end) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  let offset = 0, begun = false, part
+  while ((part = walker.nextNode())) {
+    const length = part.nodeValue.length
+    if (!begun && start <= offset + length) { range.setStart(part, start - offset); begun = true }
+    if (begun && end <= offset + length) { range.setEnd(part, end - offset); break }
+    offset += length
+  }
+  return range
+}
+
+/** "Title, a blank line, subtitle" drawn as one text becomes two parts, looking the same. */
+function splitTitle(body, length) {
+  const title = document.createElement('span'), subtitle = document.createElement('span')
+  subtitle.append(rangeOf(body, length + 2, body.textContent.length).extractContents())
+  title.append(rangeOf(body, 0, length).extractContents())
+  const style = getComputedStyle(body)
+  const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+  Object.assign(title.style, { display: 'block' })
+  Object.assign(subtitle.style, { display: 'block', marginTop: `${line}px` })
+  title.dataset.showPart = 'title'; subtitle.dataset.showPart = 'subtitle'
+  body.replaceChildren(title, subtitle)
+  return [title, subtitle]
 }
 
 // ── The slide menu (right-click on a slide, as in the workspace) ─────────────────────────────────

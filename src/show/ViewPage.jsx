@@ -62,7 +62,7 @@ export default function ViewPage({ link = false }) {
   if (!loaded || !deck) return <div className="show show--message"><p className="muted" role="status">Opening the service…</p></div>
   const { project, role } = loaded
   const talk = role === 'commenter' || role === 'editor'
-  const fields = row && talk ? slideFields(core, project, row, screen).fields.filter(field => !field.toggle && typeof field.value === 'string') : []
+  const fields = row && talk ? slideFields(core, project, row, screen).fields.filter(field => !field.toggle && !field.hidden && typeof field.value === 'string' && (field.value || !field.placeholder)) : []
   return <div className="show-view">
     <header className="app__header">
       <span className="app__church">{loaded.church?.name || 'Shared service'}<small>libre.show</small></span>
