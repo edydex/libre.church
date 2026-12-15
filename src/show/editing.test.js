@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
-  withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText } from './editing.js'
+  withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText,
+  dropDestination, listParts, regroupSermons, withoutEmptiedGroups } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -329,5 +330,62 @@ describe('the bar under the slide', () => {
     expect(canvasObjects(project, free.id, 'russian')).toMatchObject([{ text: 'Be strong' }])
     expect(readingLook(project, free.id)).toBeNull()
     expect(() => documentSourceFor(core, project)).not.toThrow()
+  })
+})
+
+describe('the slide list', () => {
+  const quotes = (...words) => words.reduce((made, word) => {
+    const next = addSlide(core, made.project, 'quote', made.id)
+    const row = rowsFor(core, next.project, 'english').find(item => item.itemId === next.id)
+    return { id: next.id, project: slideFields(core, next.project, row, 'english').fields.find(field => field.label === 'Text').apply(next.project, word) }
+  }, { id: null, project: blank() }).project
+  const titles = project => rowsFor(core, project, 'english').filter(row => row.cue).map(row => row.title)
+
+  test('rows deeper than the one before belong to it; a head counts its slides', () => {
+    const rows = [{ id: 'a', depth: 0, cue: {} }, { id: 'b', depth: 1, cue: {} }, { id: 'c', depth: 1, cue: {} }, { id: 'g', depth: 0 }, { id: 'd', depth: 1, cue: {} }, { id: 'e', depth: 0, cue: {} }]
+    expect(listParts(rows).map(part => [part.row.id, part.head, part.count, part.within.join()])).toEqual([
+      ['a', true, 3, ''], ['b', false, 0, 'a'], ['c', false, 0, 'a'], ['g', true, 1, ''], ['d', false, 0, 'g'], ['e', false, 0, '']])
+  })
+
+  test('dragging slides lands them before or after the slide dropped on', () => {
+    let project = quotes('One', 'Two', 'Three')
+    const rows = rowsFor(core, project, 'english')
+    const [one, , three] = rows.filter(row => row.cue)
+    expect(dropDestination(core, rows, [three.id], one, false)).toBe(1)
+    project = core.changePlannerSelection(project, [three.id], 'move', 1).project
+    expect(titles(project)).toEqual(['Three', 'One', 'Two'])
+    const again = rowsFor(core, project, 'english')
+    expect(dropDestination(core, again, [again[0].id], again[0], true)).toBeNull()
+    const both = again.filter(row => row.cue).slice(0, 2).map(row => row.id)
+    project = core.changePlannerSelection(project, both, 'move', dropDestination(core, again, both, again.filter(row => row.cue)[2], true)).project
+    expect(titles(project)).toEqual(['Two', 'Three', 'One'])
+  })
+
+  test('deleting a sermon title takes its whole sermon, leaving no empty heading', () => {
+    const title = addSlide(core, blank(), 'title', null)
+    let project = regroupSermons(core, slideFields(core, title.project, rowsFor(core, title.project, 'english')[0], 'english').fields[0].apply(title.project, 'Strong'))
+    const point = addSlide(core, project, 'point', title.id)
+    project = regroupSermons(core, point.project)
+    let rows = rowsFor(core, project, 'english')
+    expect(rows.filter(row => !row.cue)).toEqual([])
+    const ids = core.plannerClickSelection(rows, rows.find(row => row.itemId === title.id))
+    expect(ids).toHaveLength(2)
+    const after = core.changePlannerSelection(project, ids, 'delete').project
+    expect(rowsFor(core, withoutEmptiedGroups(core, project, after), 'english')).toEqual([])
+  })
+
+  test('a section emptied by deleting its slides goes; one left empty on purpose stays', () => {
+    let project = quotes('One', 'Two')
+    const next = JSON.parse(JSON.stringify(project))
+    const [first, second] = next.rootItemIds
+    next.items.part = { id: 'part', kind: 'group', groupKind: 'section', title: 'Part', operatorNotes: '', createdAt: next.createdAt, updatedAt: next.updatedAt, childIds: [first] }
+    next.items.empty = { id: 'empty', kind: 'group', groupKind: 'section', title: 'Later', operatorNotes: '', createdAt: next.createdAt, updatedAt: next.updatedAt, childIds: [] }
+    next.rootItemIds = ['part', second, 'empty']
+    project = core.normalizeServiceProject(next)
+    const rows = rowsFor(core, project, 'english')
+    const after = core.changePlannerSelection(project, [rows.find(row => row.itemId === first).id], 'delete').project
+    const cleaned = withoutEmptiedGroups(core, project, after)
+    expect(cleaned.rootItemIds).toEqual([second, 'empty'])
+    expect(cleaned.items.part).toBeUndefined()
   })
 })
