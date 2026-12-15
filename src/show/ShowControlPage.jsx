@@ -7,6 +7,7 @@ import { loadDeck, screenName } from './core.js'
 import { COLORS, markId, marksAt, wordAt } from './marks.js'
 import { openLive } from './live.js'
 import { failureText } from '../lib/toast.js'
+import { notesForOperator } from './editing.js'
 
 const TOOL_LABELS = { highlight: 'Highlight', underline: 'Underline', circle: 'Circle', pen: 'Pen', eraser: 'Eraser' }
 const TOOL_ICONS = {
@@ -209,6 +210,8 @@ export default function ShowControlPage() {
   if (!show || !slide) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
   const next = deck.slides[index + 1]
+  // Notes for the operator, as written in Edit (not the ones the workspace writes itself).
+  const notes = notesForOperator(slide.cue?.operatorNotes)
   const choices = [...deck.screens, ...(deck.stage ? [deck.stage] : [])]
   const { count } = following
   const status = count > 0 ? `Presenting on ${count}` : 'Present'
@@ -299,6 +302,7 @@ export default function ShowControlPage() {
           <button type="button" className="button button--primary" onClick={() => go(1)} disabled={index >= deck.slides.length - 1}>Next ›</button>
         </div>
         {wide && tools}
+        {notes && <p className="show-run__notes"><small>Notes</small>{notes}</p>}
         {second ? <div className="show-run__second">
           <small className="show-run__live-label">{second === deck.stage ? 'Stage-facing screen' : `${screenName(second)} screen`}</small>
           <div className="show__next">

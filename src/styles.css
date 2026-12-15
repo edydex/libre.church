@@ -493,9 +493,19 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__error p { margin: 0 0 .5rem; }
 .show-edit__fields { display: grid; gap: .8rem; }
 .show-edit__fields .field > span { font-weight: 600; font-size: .95rem; }
-.show-edit__fields textarea, .show-edit__fields input:not([type="checkbox"]), .show__sheet .field input, .show__sheet .field select { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line);
+.show-edit__fields textarea, .show-edit__fields input:not([type="checkbox"]), .show__sheet .field input, .show__sheet .field select, .show__sheet .field textarea { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line);
   border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
 .show-edit__fields textarea { resize: vertical; line-height: 1.45; }
+.show__sheet .field textarea { resize: vertical; line-height: 1.45; }
+.show-edit__settings .field small { font-size: .85rem; }
+.show-edit__settings .editor__check small { display: block; font-size: .85rem; }
+/* A free-form object's exact place, size, turn and line width. */
+.show-canvas__numbers { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: end; margin-top: .5rem; }
+.show-canvas__numbers label { display: grid; gap: .15rem; color: var(--muted); font-size: .8rem; }
+.show-canvas__numbers input { width: 4.6rem; min-height: 2.4rem; padding: .3rem .45rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; }
+/* Notes for the operator, under the slide on the Show page. */
+.show-run__notes { margin: .5rem 0 0; padding: .5rem .7rem; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 8px 8px 0; white-space: pre-wrap; font-size: .95rem; }
+.show-run__notes small { display: block; color: var(--muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .show-edit__fields .field .button { justify-self: start; margin-top: .3rem; }
 .show-edit__cue { display: block; color: var(--muted); font-size: .78rem; font-weight: 600; }
 .show-edit__cue-sheet select { width: 100%; }
