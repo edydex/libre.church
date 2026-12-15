@@ -35,7 +35,15 @@ export default function SlideView({ show, deck, index, screen, marks = [], draft
       }
       container.replaceChildren(built.element)
       // A slide in a hidden box (the next-slide preview on a sideways phone) has nothing to fit yet.
-      const relayout = () => { try { built.relayout(); return true } catch { return false /* no size yet; the next resize fits it */ } }
+      // The renderer keeps each text box's last height limit when it fits the words again, so a slide
+      // that grows (a phone turned sideways, a screen window made full screen) would cut its words
+      // off at the old size: the limits go before each fit, and the fit sets them anew.
+      const relayout = () => {
+        try {
+          for (const node of built.element.querySelectorAll('[style*="max-height"]')) node.style.maxHeight = ''
+          built.relayout(); return true
+        } catch { return false /* no size yet; the next resize fits it */ }
+      }
       await built.prepare().catch(() => {})
       await document.fonts?.ready
       if (!live) return

@@ -4,21 +4,23 @@ import { SHOW_HOME, servicePath } from './paths.js'
 import qrcode from 'qrcode-generator'
 import SlideView from './SlideView.jsx'
 import { loadDeck, screenName } from './core.js'
-import { COLORS, markId, wordAt } from './marks.js'
+import { COLORS, markId, marksAt, wordAt } from './marks.js'
 import { openLive } from './live.js'
 import { failureText } from '../lib/toast.js'
 
-const TOOL_LABELS = { highlight: 'Highlight', underline: 'Underline', circle: 'Circle', arrow: 'Arrow', pen: 'Pen' }
+const TOOL_LABELS = { highlight: 'Highlight', underline: 'Underline', circle: 'Circle', pen: 'Pen', eraser: 'Eraser' }
 const TOOL_ICONS = {
   highlight: 'M4 20h16M7 16l9-9 3 3-9 9H7v-3z',
   underline: 'M7 4v7a5 5 0 0 0 10 0V4M5 20h14',
   circle: 'M12 5c5 0 8.5 3 8.5 7s-3.5 7-8.5 7-8.5-3-8.5-7 3.5-6.5 7-7',
-  arrow: 'M4 17c5-9 11-10 16-8M16 6l4 3-3 4',
+  eraser: 'M8 20h12M4.6 15.4l9.2-9.2a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 18H7.2l-2.6-2.6zM9.4 10.6l5 5',
   pen: 'M4 20c3-1 4-3 6-6s4-8 8-10M4 20l1-4',
 }
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 
 const WIDE = '(min-width: 1000px)'
+// Wide enough to mark the slide in the middle with the parts and the controls still beside it.
+const ROOMY = '(min-width: 1440px)'
 const SHORT_NAMES = { english: 'Eng', russian: 'Рус', media: 'Stage' }
 const THUMB_SIZES = [8, 9.5, 11, 13, 15.5, 18.5]
 
@@ -42,11 +44,12 @@ export default function ShowControlPage() {
   const { syncId } = useParams()
   const [show, setShow] = useState(null)
   const [error, setError] = useState('')
-  const saved = useMemo(() => ({ at: store(`libre-show:at:${syncId}`), marks: store(`libre-show:marks:${syncId}`) }), [syncId])
+  const saved = useMemo(() => ({ at: store(`libre-show:at:${syncId}`) }), [syncId])
   const [index, setIndex] = useState(() => saved.at.read(0))
   const [blank, setBlank] = useState(false)
   const [screen, setScreen] = useState('english')
-  const [marks, setMarks] = useState(() => saved.marks.read({}))
+  // Marks last as long as the presentation: a reload starts with clean slides.
+  const [marks, setMarks] = useState({})
   const [history, setHistory] = useState([])
   const [tool, setTool] = useState(null)
   const [color, setColor] = useState('yellow')
@@ -57,6 +60,7 @@ export default function ShowControlPage() {
   const sizes = useMemo(() => store('libre-show:thumb-size'), [])
   const [size, setSize] = useState(() => Math.min(THUMB_SIZES.length - 1, Math.max(0, sizes.read(2))))
   const wide = useMedia(WIDE)
+  const roomy = useMedia(ROOMY)
   const live = useRef(null)
   const view = useRef(null)
   const gesture = useRef(null)
@@ -94,7 +98,8 @@ export default function ShowControlPage() {
     saved.at.write(index)
   }, [deck, slide, index, blank, marks, draft, screen, saved])
 
-  useEffect(() => { saved.marks.write(marks) }, [marks, saved])
+  // Marks kept on this device by an earlier version are dropped.
+  useEffect(() => { try { localStorage.removeItem(`libre-show:marks:${syncId}`) } catch { /* storage off */ } }, [syncId])
   useEffect(() => { sizes.write(size) }, [size, sizes])
 
   const go = useCallback(step => {
@@ -138,15 +143,28 @@ export default function ShowControlPage() {
     if (!at) return
     event.currentTarget.setPointerCapture?.(event.pointerId)
     if (!tool) { gesture.current = { x: event.clientX, y: event.clientY, swipe: true }; return }
+    if (tool === 'eraser') { gesture.current = { erase: { key: keyFor(slide.id, screen), before: slideMarks, gone: new Set() } }; erase(at); return }
     if (tool === 'pen') { const mark = { id: markId(), tool, color, points: [[Math.round(at.x), Math.round(at.y)]] }; gesture.current = { mark }; setDraft(mark); return }
     const word = wordAt(view.current.boxes, at)
     if (word < 0) { gesture.current = null; return }
     const mark = { id: markId(), tool, color, from: word, to: word }
     gesture.current = { mark, moved: false }
-    setDraft(tool === 'arrow' ? null : mark)
+    setDraft(mark)
+  }
+  // The eraser takes off every mark it touches on its way; one Undo brings them all back.
+  const erase = at => {
+    const { key, before, gone } = gesture.current.erase
+    const hits = marksAt(view.current.boxes, before, at, Math.max(18, 16 / (view.current.scale || 1))).filter(id => !gone.has(id))
+    if (!hits.length) return
+    for (const id of hits) gone.add(id)
+    setMarks(current => ({ ...current, [key]: before.filter(mark => !gone.has(mark.id)) }))
+  }
+  const erased = current => {
+    if (current?.erase?.gone.size) setHistory(list => [...list.slice(-49), { key: current.erase.key, marks: current.erase.before }])
   }
   const move = event => {
     const current = gesture.current
+    if (current?.erase) { const at = point(event); if (at) erase(at); return }
     if (!current?.mark) return
     const at = point(event)
     if (!at) return
@@ -160,11 +178,12 @@ export default function ShowControlPage() {
     if (word < 0 || word === current.mark.to) return
     current.moved = true
     current.mark = { ...current.mark, to: word }
-    setDraft(current.mark.tool === 'arrow' && word === current.mark.from ? null : current.mark)
+    setDraft(current.mark)
   }
   const up = event => {
     const current = gesture.current
     gesture.current = null
+    if (current?.erase) { erased(current); return }
     if (current?.swipe) {
       const dx = event.clientX - current.x, dy = event.clientY - current.y
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1)
@@ -174,7 +193,6 @@ export default function ShowControlPage() {
     const mark = current?.mark
     if (!mark) return
     if (mark.tool === 'pen') { if (mark.points.length > 1) change([...slideMarks, mark]); return }
-    if (mark.tool === 'arrow') { if (mark.from !== mark.to) change([...slideMarks, mark]); return }
     // A tap on a word already marked this way takes the mark off.
     if (!current.moved) {
       const existing = slideMarks.find(other => other.tool === mark.tool && other.from !== undefined
@@ -197,12 +215,15 @@ export default function ShowControlPage() {
   // Beside what is on screen: the stage-facing screen (or, when that is the one shown, the first audience screen).
   const second = deck.stage ? (screen === deck.stage ? deck.screens[0] : deck.stage) : null
   const pick = value => { setDraft(null); setIndex(value) }
-  // On a computer the slides fill the middle and marking opens the slide large there; on a phone
-  // or tablet the slide on screen is marked where it is, above the slides.
-  const marking = wide && tool
+  // On a large screen marking opens the slide in the middle, the parts and controls still beside it;
+  // on a smaller one the slide, the tools and the way back are all there is while marking.
+  const marking = roomy && Boolean(tool)
+  const focus = !roomy && Boolean(tool)
+  const markHead = <div className="show-run__mark-head"><strong>Marking slide {index + 1}{choices.length > 1 ? ` · ${screenName(screen)}` : ''}</strong>
+    <button type="button" className="button" onClick={() => setTool(null)}>Back to the slides</button></div>
   const frame = interactive => <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
     <SlideView show={show} deck={deck} index={index} screen={screen} marks={slideMarks} draft={draft} onView={interactive ? onView : undefined} />
-    {interactive && <div className="show__touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setDraft(null) }} />}
+    {interactive && <div className="show__touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { erased(gesture.current); gesture.current = null; setDraft(null) }} />}
     {blank && <span className="show__blank-note">The screen is blank</span>}
   </div>
   const tools = <div className="show__tools" role="toolbar" aria-label="Mark the slide">
@@ -217,7 +238,7 @@ export default function ShowControlPage() {
       <button type="button" className="show__tool" onClick={clear} disabled={!slideMarks.length}><Icon d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3" /><span>Clear</span></button>
     </span>
   </div>
-  const hint = <p className="show__hint muted">{tool === 'pen' ? 'Draw on the slide.' : tool === 'arrow' ? 'Drag from one word to another.'
+  const hint = <p className="show__hint muted">{tool === 'pen' ? 'Draw on the slide.' : tool === 'eraser' ? 'Tap a mark to take it off, or drag across marks. Undo brings them back.'
     : tool ? 'Drag across words, or tap one. Tap a marked word again to take it off.' : wide ? 'Pick a tool to mark the slide.' : 'Pick a tool to mark the slide. Swipe the slide to move on.'}</p>
 
   return <div className={`show show-run${tool ? ' show--marking' : ''}`}>
@@ -237,15 +258,16 @@ export default function ShowControlPage() {
       </div>
     </header>
 
-    <main className="show-run__stage">
+    {focus ? <main className="show-run__focus" aria-label="Mark the slide">
+      <div className="show-run__focus-body">{markHead}{frame(true)}{tools}{hint}</div>
+    </main> : <main className="show-run__stage">
       <nav className="show-run__sections" aria-label="Parts of the service">
         <SectionList sections={sections} index={index} onPick={section => grid.current?.querySelector(`[data-section="${section.start}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })} />
       </nav>
 
       <section className="show-run__middle" aria-label={marking ? 'Mark the slide' : 'Slides'}>
         {marking ? <div className="show-run__mark">
-          <div className="show-run__mark-head"><strong>Marking slide {index + 1}</strong>
-            <button type="button" className="button" onClick={() => setTool(null)}>Back to the slides</button></div>
+          {markHead}
           {frame(true)}
           {hint}
         </div> : <>
@@ -295,7 +317,7 @@ export default function ShowControlPage() {
           </div>
         </div>}
       </section>
-    </main>
+    </main>}
 
     {panel === 'screen' && <PresentSheet syncId={syncId} choices={choices} stage={deck.stage} following={following} link={link} onClose={() => setPanel(null)} />}
   </div>
