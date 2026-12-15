@@ -62,6 +62,7 @@ const reflow = require(${from(heritage, 'src/components/plannerScriptureReflow.t
 const translations = require(${from(heritage, 'src/components/plannerScriptureTranslations.ts')})
 const songLanguages = require(${from(heritage, 'src/components/plannerSongLanguages.ts')})
 const reading = require(${from(heritage, 'src/components/readingTemplates.ts')})
+const sermonSections = require(${from(heritage, 'src/components/plannerSermonSections.ts')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   normalizeServiceProject: core.normalizeServiceProject,
@@ -112,6 +113,7 @@ module.exports = {
   setSongAudienceLanguage: songLanguages.setSongAudienceLanguage,
   isSongTitleSlide: slides.isSongTitleSlide,
   setReadingTemplate: reading.setReadingTemplate,
+  groupSermonSections: sermonSections.groupSermonSections,
 }
 `
 await build({
