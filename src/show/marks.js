@@ -2,7 +2,8 @@
 // covers, so every screen (phone, tablet, projector) draws it on those same words at its own size.
 // Only the pen draws free lines, in the slide's own 1920×1080 units.
 
-export const TOOLS = ['highlight', 'underline', 'circle', 'arrow', 'pen']
+// The eraser makes no mark: it takes off the marks it touches.
+export const TOOLS = ['highlight', 'underline', 'circle', 'pen', 'eraser']
 export const COLORS = { yellow: '#ffd24a', blue: '#5fb8ff', red: '#ff6a55' }
 const SVG = 'http://www.w3.org/2000/svg'
 const SKIP = '.native-scene-attribution, .native-singer-next, .native-song-title-credit, .show-layer'
@@ -60,6 +61,29 @@ export function wordAt(boxes, point, reach = 60) {
     if (distance < bestDistance) { best = index; bestDistance = distance }
   })
   return bestDistance <= reach ? best : -1
+}
+
+/** How far a point is from a pen line (in slide units). */
+function fromLine(points, { x, y }) {
+  let best = Infinity
+  for (let index = 0; index < points.length; index++) {
+    const [ax, ay] = points[index], [bx, by] = points[index + 1] || points[index]
+    const length = (bx - ax) ** 2 + (by - ay) ** 2
+    const along = length ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length)) : 0
+    best = Math.min(best, Math.hypot(x - (ax + along * (bx - ax)), y - (ay + along * (by - ay))))
+  }
+  return best
+}
+
+/** The marks under a point, for the eraser: a pen line near it, and every mark on the word there. */
+export function marksAt(boxes, marks, point, reach = 24) {
+  const word = wordAt(boxes, point, 20)
+  return marks.filter(mark => {
+    if (mark.tool === 'pen') return mark.points?.length > 0 && fromLine(mark.points, point) <= reach
+    if (word < 0 || mark.from === undefined) return false
+    if (mark.tool === 'arrow') return word === mark.from || word === mark.to
+    return Math.min(mark.from, mark.to) <= word && word <= Math.max(mark.from, mark.to)
+  }).map(mark => mark.id)
 }
 
 /** Words from..to split into lines, each with its own box. */

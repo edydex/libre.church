@@ -408,6 +408,9 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-run__mark { display: grid; gap: .6rem; align-content: start; }
 .show-run__mark-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .show-run__following { color: var(--muted); }
+/* Marking on a smaller screen: only the slide, the tools and the way back, the slide as large as fits. */
+.show-run__focus { display: grid; padding: .8rem 1rem 1rem; min-height: 0; overflow-y: auto; }
+.show-run__focus-body { display: grid; gap: .6rem; align-content: start; justify-self: center; width: min(100%, calc((100dvh - 16rem) * 16 / 9)); min-width: min(100%, 20rem); }
 .show__short { display: none; }
 .show-run__second { display: grid; gap: .35rem; }
 .show-present { gap: .9rem; }
@@ -446,6 +449,16 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   .show-run__side > .show__next, .show-run__side > .show-run__second { grid-area: next; }
   .show-run__side > .show__hint { display: none; }
   .show-run__live .show-slide { max-height: calc(100dvh - 7rem); width: auto; margin: 0 auto; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .show-run__focus { padding: .5rem 1rem; }
+  .show-run__focus-body { width: 100%; grid-template-columns: minmax(0, 1fr) 13rem; grid-template-areas: "frame head" "frame tools"; gap: .5rem 1rem; align-items: start; }
+  .show-run__focus .show__frame { grid-area: frame; width: min(100%, calc((100dvh - 5.5rem) * 16 / 9)); }
+  .show-run__focus .show__frame .show-slide { max-height: none; width: 100%; }
+  .show-run__focus .show-run__mark-head { grid-area: head; flex-direction: column; align-items: stretch; }
+  .show-run__focus .show__tools { grid-area: tools; flex-wrap: wrap; }
+  .show-run__focus .show__tools-end { margin-left: 0; flex-wrap: wrap; }
+  .show-run__focus .show__hint { display: none; }
 }
 @media (max-width: 600px) { .show-run__thumbs { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--thumb, 11rem) * .72), 100%), 1fr)); } }
 @media (max-width: 430px) {
