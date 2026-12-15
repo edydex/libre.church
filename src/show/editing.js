@@ -243,6 +243,17 @@ export function addPictureSlide(core, project, asset, selectedId) {
   return { id, project: next }
 }
 
+/** The workspace's note for the operator on a new video slide (it describes the desktop app). */
+export const VIDEO_NOTE = 'First Right or Space starts playback. Space pauses or resumes; Right advances.'
+
+// Notes the workspace writes by itself (where a song or passage came from), which aren't for reading during a service.
+const MADE_NOTES = [/^From Community song \S+ v\d+\.$/, /^Exact Bible text and attribution pinned/, /^Arrangement item \d+$/]
+/** A slide's notes for the operator as people wrote them, or nothing. */
+export const notesForOperator = notes => {
+  const text = String(notes || '').trim()
+  return !text || text === VIDEO_NOTE || MADE_NOTES.some(pattern => pattern.test(text)) ? '' : text
+}
+
 /** A video slide after the selected one, as the workspace adds them: it opens paused; the first screen plays its sound. */
 export function addVideoSlide(core, project, asset, selectedId) {
   const id = `video-${uuid()}`
@@ -250,7 +261,7 @@ export function addVideoSlide(core, project, asset, selectedId) {
   const next = copy(project)
   next.assets[asset.id] = asset
   const { parentId, index } = core.insertionPoint(project, selectedId)
-  next.items[id] = { id, kind: 'video', title: asset.altText || 'Video', operatorNotes: 'First Right or Space starts playback. Space pauses or resumes; Right advances.',
+  next.items[id] = { id, kind: 'video', title: asset.altText || 'Video', operatorNotes: VIDEO_NOTE,
     createdAt: now, updatedAt: now, assetId: asset.id, channelIds: [...next.channelIds], audioChannelId: next.channelIds[0], fit: 'fit', presetId: 'video-fullscreen' }
   if (parentId) next.items[parentId].childIds.splice(index, 0, id)
   else next.rootItemIds.splice(index, 0, id)
@@ -772,3 +783,62 @@ export function withoutEmptiedGroups(core, before, after) {
   next.rootItemIds = keep(next.rootItemIds)
   return changed ? core.normalizeServiceProject(next) : after
 }
+
+// ── Slide settings: a slide's name and notes for the operator, and what its kind or its sermon adds ──
+
+/** The sermon a slide is part of: its title slide, and whether it follows the preacher's own slides. */
+function sermonAround(project, itemId) {
+  const parentOf = id => Object.values(project.items).find(item => item.kind === 'group' && item.childIds.includes(id))
+  for (let id = itemId; id; id = parentOf(id)?.id) {
+    const group = project.items[id]
+    if (group?.kind !== 'group' || group.groupKind !== 'sermon') continue
+    const title = project.items[group.childIds[0]]
+    const origin = project.resources[group.sermonResourceId]?.origin
+    return { titleId: title?.kind === 'sermon' ? title.id : null, hints: title?.sermonPresentation?.showNextSlideHints ?? true,
+      following: origin?.provider === LINKED_SERMON ? { resourceId: group.sermonResourceId, sermonSyncId: origin.itemId } : null }
+  }
+  return null
+}
+
+/** What a slide's settings offer, as the workspace's Slide settings do. */
+export function slideSettings(project, row) {
+  const item = project.items[row.itemId]
+  const sermon = sermonAround(project, row.itemId)
+  const presentation = item.kind === 'song' ? item.songPresentation : null
+  const stageMode = item.variants?.media?.mode
+  // Notes the workspace wrote itself start empty here; they stay unless notes are typed.
+  return { name: item.title || '', notes: notesForOperator(item.operatorNotes),
+    hints: sermon?.titleId ? sermon.hints : null, following: sermon?.following ? true : null,
+    credits: presentation ? presentation.credits || '' : null,
+    main: presentation ? presentation.primaryChannelId : null,
+    languages: presentation ? project.channelIds.filter(id => item.variants?.[id]?.mode === 'content') : [],
+    stage: item.kind === 'song' && project.channelIds.includes('media') && stageMode && stageMode !== 'content'
+      ? stageMode === 'derive-next-text' || stageMode === 'derive' ? 'next' : stageMode : null,
+    credit: item.kind === 'picture' ? item.attribution || '' : null }
+}
+
+/** A slide's settings changed (only the values given), as one change. */
+export function withSlideSettings(core, project, row, values) {
+  let next = copy(project)
+  const item = next.items[row.itemId], now = new Date().toISOString()
+  if (values.name !== undefined) item.title = values.name.trim().slice(0, 200) || item.title
+  if (values.notes !== undefined) item.operatorNotes = values.notes.trim()
+  if (values.credit !== undefined) item.attribution = values.credit.trim()
+  const sermon = sermonAround(next, row.itemId)
+  if (values.hints !== undefined && sermon?.titleId) {
+    const title = next.items[sermon.titleId]
+    title.sermonPresentation = { showText: true, darkenBackground: true, ...title.sermonPresentation, showNextSlideHints: Boolean(values.hints) }
+    title.updatedAt = now
+  }
+  // No longer following: the section stays as it is, like a sermon copied without following.
+  if (values.following === false && sermon?.following) next.resources[sermon.following.resourceId].origin = { provider: 'local-sermon-library', itemId: sermon.following.sermonSyncId }
+  if (values.credits !== undefined) item.songPresentation = { ...item.songPresentation, credits: values.credits.trim() }
+  if (values.main && values.main !== item.songPresentation?.primaryChannelId)
+    item.songPresentation = { ...item.songPresentation, primaryChannelId: values.main, secondaryChannelId: core.presentationSecondaryChannelId(item, values.main) }
+  item.updatedAt = now
+  next = core.normalizeServiceProject(next)
+  if (values.stage) next = core.setSongChannelTreatment(next, { itemId: row.itemId, channelId: 'media', mode: values.stage === 'next' ? 'derive-next-text' : values.stage,
+    sourceChannelId: values.stage === 'hidden' ? null : next.items[row.itemId].songPresentation?.primaryChannelId || next.items[row.itemId].primaryChannelId || null, now })
+  return next
+}
+
