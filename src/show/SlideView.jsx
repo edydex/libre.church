@@ -1,18 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CANVAS, assetUrl, sceneAssets, sceneFor } from './core.js'
 import { indexWords, isDark, markLayer, paintMarks, wordBoxes } from './marks.js'
+import { WANDER, follow } from './video.js'
+
+/** Stops waiting for a click to turn the sound on; answers whether it was waiting. */
+function letGo(holding) {
+  const listener = holding.current
+  if (!listener) return false
+  holding.current = null
+  window.removeEventListener('pointerdown', listener, true)
+  window.removeEventListener('keydown', listener, true)
+  return true
+}
 
 const EMPTY_PICTURE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 /**
  * One slide, drawn by SyncShow's projector renderer, with its marks on top. `onView` gets what
  * marking needs (the words, their boxes, a way to turn screen points into slide units).
+ *
+ * A video slide follows `video` (where the controller says the video is). Only a screen that is
+ * given `sound` plays it aloud, and only if the slide puts the sound on that screen; previews are
+ * silent. `onVideo` hears the video's length, and whether the browser held the sound back.
  */
-export default function SlideView({ show, deck, index, screen, marks = [], draft = null, animate = true, onView, className = '' }) {
+export default function SlideView({ show, deck, index, screen, marks = [], draft = null, animate = true, onView, video = null, sound = false, onVideo, className = '' }) {
   const { core, renderer } = show
   const host = useRef(null)
   const [view, setView] = useState(null)
   const seen = useRef(new Set())
+  const clip = useRef(null)
+  const [clipReady, setClipReady] = useState(0)
+  const heard = useRef(onVideo)
+  heard.current = onVideo
+  // While the browser holds the sound back: what turns it on at the next click or key.
+  const holding = useRef(null)
   const scene = useMemo(() => sceneFor(core, deck, index, screen), [core, deck, index, screen])
 
   useEffect(() => {
@@ -50,6 +71,13 @@ export default function SlideView({ show, deck, index, screen, marks = [], draft
       // A box that is still being laid out (a page that just changed) gets a few frames to take its size.
       for (let frame = 0; frame < 30 && live && !relayout(); frame++) await new Promise(resolve => requestAnimationFrame(resolve))
       if (!live) return
+      const found = built.element.querySelector('video')
+      if (found) {
+        if (!sound) found.muted = true
+        clip.current = found
+        setClipReady(value => value + 1)
+        heard.current?.({ duration: found.duration })
+      }
       const surface = built.element.querySelector('.native-scene-surface')
       const words = indexWords(surface)
       const under = markLayer(surface, CANVAS, true), over = markLayer(surface, CANVAS, false)
@@ -67,8 +95,35 @@ export default function SlideView({ show, deck, index, screen, marks = [], draft
       observer.observe(container)
       observer.observe(built.element)
     })()
-    return () => { live = false; observer?.disconnect(); built?.destroy?.(); container.replaceChildren() }
-  }, [scene, renderer, deck.syncId])
+    return () => {
+      live = false; clip.current = null
+      if (letGo(holding)) heard.current?.({ held: false })
+      observer?.disconnect(); built?.destroy?.(); container.replaceChildren()
+    }
+  }, [scene, renderer, deck.syncId, sound])
+
+  // The video goes where the controller says, and is checked every few seconds while it plays.
+  const { state: playState, at: playAt, since: playSince } = video || {}
+  useEffect(() => {
+    const element = clip.current
+    if (!element) return undefined
+    const playback = playState ? { state: playState, at: playAt, since: playSince } : null
+    let current = true
+    const apply = (tolerance = undefined) => follow(element, playback, Date.now(), tolerance)?.catch(reason => {
+      // The browser won't play sound before someone clicks in this window: play it silently until then.
+      if (!current || reason?.name !== 'NotAllowedError' || element.muted || holding.current) return
+      element.muted = true
+      element.play().catch(() => {})
+      heard.current?.({ held: true })
+      const listener = () => { letGo(holding); element.muted = false; heard.current?.({ held: false }) }
+      holding.current = listener
+      window.addEventListener('pointerdown', listener, true)
+      window.addEventListener('keydown', listener, true)
+    })
+    apply()
+    const timer = playState === 'playing' ? setInterval(() => apply(WANDER), 3000) : null
+    return () => { current = false; if (timer) clearInterval(timer) }
+  }, [playState, playAt, playSince, clipReady])
 
   useEffect(() => {
     if (!view) return

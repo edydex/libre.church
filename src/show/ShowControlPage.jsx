@@ -3,11 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import qrcode from 'qrcode-generator'
 import SlideView from './SlideView.jsx'
-import { loadDeck, screenName } from './core.js'
+import { fetchVideosAhead, loadDeck, screenName } from './core.js'
 import { COLORS, markId, marksAt, wordAt } from './marks.js'
 import { openLive } from './live.js'
 import { failureText } from '../lib/toast.js'
 import { notesForOperator } from './editing.js'
+import { armed, clock, forward, isOver, pause, play, positionOf, seek, toStart } from './video.js'
 
 const TOOL_LABELS = { highlight: 'Highlight', underline: 'Underline', circle: 'Circle', pen: 'Pen', eraser: 'Eraser' }
 const TOOL_ICONS = {
@@ -58,6 +59,11 @@ export default function ShowControlPage() {
   const [following, setFollowing] = useState({ count: 0, here: [] })
   const [link, setLink] = useState('connecting')
   const [panel, setPanel] = useState(null)
+  // A video slide: where its video is (as the screens are told) and how long it is.
+  const [video, setVideo] = useState(null)
+  const [length, setLength] = useState(NaN)
+  // Screen windows on this computer whose browser holds a video's sound back.
+  const [held, setHeld] = useState({})
   const sizes = useMemo(() => store('libre-show:thumb-size'), [])
   const [size, setSize] = useState(() => Math.min(THUMB_SIZES.length - 1, Math.max(0, sizes.read(2))))
   const wide = useMedia(WIDE)
@@ -80,7 +86,10 @@ export default function ShowControlPage() {
 
   useEffect(() => {
     const link = openLive(syncId, { onStatus: setLink })
-    link.control(setFollowing)
+    link.control(setFollowing, { sound: ({ from, screen, held: value }) => setHeld(current => {
+      if (!value) { if (!(from in current)) return current; const { [from]: _gone, ...rest } = current; return rest }
+      return current[from] === screen ? current : { ...current, [from]: screen }
+    }) })
     live.current = link
     return () => link.close()
   }, [syncId])
@@ -89,15 +98,19 @@ export default function ShowControlPage() {
   const slide = deck?.slides[index]
   const keyFor = (cueId, which) => `${cueId}|${which}`
   const slideMarks = slide ? marks[keyFor(slide.id, screen)] ?? [] : []
+  // Each time a video slide comes on screen, its video waits on its first frame, as in the desktop app.
+  const playback = useMemo(() => slide?.kind === 'video' ? (video?.cueId === slide.id ? video : armed(slide.id)) : null, [slide, video])
+  useEffect(() => { setVideo(null); setLength(NaN) }, [slide?.id])
+  useEffect(() => { if (show) void fetchVideosAhead(show.deck).catch(() => {}) }, [show])
 
   // Everything a screen needs, sent whenever anything changes.
   useEffect(() => {
     if (!deck || !slide) return
     const current = Object.fromEntries([...deck.screens, ...(deck.stage ? [deck.stage] : [])].map(which => [which, marks[keyFor(slide.id, which)] ?? []]))
     live.current?.publish({ revision: deck.revision, index, cueId: slide.id, blank, marks: current,
-      draft: draft ? { screen, mark: draft } : null })
+      draft: draft ? { screen, mark: draft } : null, video: video?.cueId === slide.id ? video : null })
     saved.at.write(index)
-  }, [deck, slide, index, blank, marks, draft, screen, saved])
+  }, [deck, slide, index, blank, marks, draft, screen, saved, video])
 
   // Marks kept on this device by an earlier version are dropped.
   useEffect(() => { try { localStorage.removeItem(`libre-show:marks:${syncId}`) } catch { /* storage off */ } }, [syncId])
@@ -123,13 +136,25 @@ export default function ShowControlPage() {
   }
   const clear = () => slideMarks.length && change([])
 
+  // Blanking the screen pauses a playing video, as clearing does in the desktop app.
+  const toggleBlank = () => {
+    if (!blank && playback?.state === 'playing') setVideo(pause(playback, Date.now(), length))
+    setBlank(!blank)
+  }
+  const playOrPause = () => playback && setVideo(playback.state === 'playing' && !isOver(playback, Date.now(), length) ? pause(playback, Date.now(), length) : play(playback, Date.now(), length))
+  // Right or Space on a video slide: the first plays the video; then Space pauses or resumes it, and Right goes on.
+  const ahead = input => {
+    const next = blank ? null : forward(playback, input, Date.now(), length)
+    if (next) setVideo(next); else go(1)
+  }
+
   // Clickers and keyboards: arrows, Page Up/Down, space; B blanks; 1–5 pick a tool; Esc puts it down.
   useEffect(() => {
     const keys = event => {
       if (event.target.closest?.('input, select, textarea')) return
-      if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); go(1) }
+      if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); ahead(event.key === ' ' ? 'space' : 'right') }
       else if (['ArrowLeft', 'PageUp'].includes(event.key)) { event.preventDefault(); go(-1) }
-      else if (event.key === 'b' || event.key === 'B' || event.key === '.') setBlank(value => !value)
+      else if (event.key === 'b' || event.key === 'B' || event.key === '.') toggleBlank()
       else if (event.key === 'Escape') setTool(null)
       else if ((event.ctrlKey || event.metaKey) && event.key === 'z') { event.preventDefault(); undo() }
       else if (/^[1-5]$/.test(event.key)) setTool(current => { const next = Object.keys(TOOL_LABELS)[Number(event.key) - 1]; return current === next ? null : next })
@@ -204,6 +229,7 @@ export default function ShowControlPage() {
   }
 
   const onView = useCallback(value => { view.current = value }, [])
+  const onVideo = useCallback(({ duration }) => { if (duration > 0) setLength(duration) }, [])
   const sections = useMemo(() => show ? sectionsOf(show.deck) : [], [show])
 
   if (error) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{error}</p></div>
@@ -225,7 +251,7 @@ export default function ShowControlPage() {
   const markHead = <div className="show-run__mark-head"><strong>Marking slide {index + 1}{choices.length > 1 ? ` · ${screenName(screen)}` : ''}</strong>
     <button type="button" className="button" onClick={() => setTool(null)}>Back to the slides</button></div>
   const frame = interactive => <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
-    <SlideView show={show} deck={deck} index={index} screen={screen} marks={slideMarks} draft={draft} onView={interactive ? onView : undefined} />
+    <SlideView show={show} deck={deck} index={index} screen={screen} marks={slideMarks} draft={draft} onView={interactive ? onView : undefined} video={playback} onVideo={onVideo} />
     {interactive && <div className="show__touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { erased(gesture.current); gesture.current = null; setDraft(null) }} />}
     {blank && <span className="show__blank-note">The screen is blank</span>}
   </div>
@@ -294,11 +320,14 @@ export default function ShowControlPage() {
         <div className="show-run__live">
           <small className="show-run__live-label"><span className="show-run__dot" aria-hidden="true" />{blank ? 'Blank on screen' : `On screen · slide ${index + 1}`}</small>
           {frame(!wide)}
+          {playback && <VideoBar playback={playback} length={length} sound={screenName(deck.project.items?.[slide.cue.itemId]?.audioChannelId || '')}
+            held={[...new Set(Object.values(held))].map(screenName)} onPlay={playOrPause} onStart={() => setVideo(toStart(playback))}
+            onSeek={seconds => setVideo(seek(playback, seconds, Date.now()))} />}
         </div>
         {!wide && <>{tools}{hint}</>}
         <div className="show__nav">
           <button type="button" className="button" onClick={() => go(-1)} disabled={index === 0}>‹ Back</button>
-          <button type="button" className={`button${blank ? ' button--primary' : ''}`} aria-pressed={blank} onClick={() => setBlank(!blank)}>{blank ? 'Show' : 'Blank'}</button>
+          <button type="button" className={`button${blank ? ' button--primary' : ''}`} aria-pressed={blank} onClick={toggleBlank}>{blank ? 'Show' : 'Blank'}</button>
           <button type="button" className="button button--primary" onClick={() => go(1)} disabled={index >= deck.slides.length - 1}>Next ›</button>
         </div>
         {wide && tools}
@@ -307,7 +336,7 @@ export default function ShowControlPage() {
           <small className="show-run__live-label">{second === deck.stage ? 'Stage-facing screen' : `${screenName(second)} screen`}</small>
           <div className="show__next">
             <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
-              <SlideView show={show} deck={deck} index={index} screen={second} marks={marks[keyFor(slide.id, second)] ?? []} animate={false} />
+              <SlideView show={show} deck={deck} index={index} screen={second} marks={marks[keyFor(slide.id, second)] ?? []} animate={false} video={playback} onVideo={onVideo} />
             </div>
             <div className="show__next-text"><small className="muted">Next</small><span>{next ? slideLabel(next) : 'End of the service'}</span></div>
           </div>
@@ -324,6 +353,33 @@ export default function ShowControlPage() {
     </main>}
 
     {panel === 'screen' && <PresentSheet syncId={syncId} choices={choices} stage={deck.stage} following={following} link={link} onClose={() => setPanel(null)} />}
+  </div>
+}
+
+/** A video slide's controls: play or pause, back to the start, where it is, and which screen has the sound. */
+function VideoBar({ playback, length, sound, held, onPlay, onStart, onSeek }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    setNow(Date.now())
+    if (playback.state !== 'playing') return undefined
+    const timer = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(timer)
+  }, [playback])
+  const over = isOver(playback, now, length)
+  const at = positionOf(playback, now, length)
+  const label = over ? 'Play again' : playback.state === 'playing' ? 'Pause' : 'Play'
+  // The seek bar lets go of the keyboard after a drag, so a clicker's next press moves the slides, not the video.
+  return <div className="show-run__video" role="group" aria-label="Video">
+    <div className="show-run__video-row">
+      <button type="button" className="button button--primary" onClick={onPlay}>{label}</button>
+      <button type="button" className="button" onClick={onStart} disabled={playback.state === 'armed'}>Back to the start</button>
+      <span className="show-run__video-time" aria-live="off">{clock(at)} / {Number.isFinite(length) ? clock(length) : '…'}</span>
+    </div>
+    <input type="range" className="show-run__video-seek" aria-label="Where the video is" min="0" max={Number.isFinite(length) ? length : 0} step="0.1"
+      value={at} disabled={!Number.isFinite(length)} onChange={event => onSeek(Number(event.target.value))} onPointerUp={event => event.currentTarget.blur()} />
+    <small className="muted">{over ? 'The video is over. Right goes on.' : playback.state === 'armed' ? 'Right or Space plays it.' : 'Space pauses or resumes; Right goes on.'}
+      {sound ? ` Sound: ${sound} screen.` : ''}</small>
+    {held.length > 0 && <p className="show-run__video-held" role="alert">{held.join(', ')} window: the browser is keeping the sound off. Click inside that window once to turn it on.</p>}
   </div>
 }
 

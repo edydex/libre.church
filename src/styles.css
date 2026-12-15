@@ -505,6 +505,13 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-canvas__numbers input { width: 4.6rem; min-height: 2.4rem; padding: .3rem .45rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; }
 /* Notes for the operator, under the slide on the Show page. */
 .show-run__notes { margin: .5rem 0 0; padding: .5rem .7rem; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 8px 8px 0; white-space: pre-wrap; font-size: .95rem; }
+.show-run__video { display: grid; gap: .4rem; margin-top: .3rem; }
+.show-run__video-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.show-run__video-row .button { min-height: 2.6rem; }
+.show-run__video-time { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.show-run__video-seek { width: 100%; margin: 0; accent-color: var(--accent); }
+.show-run__video-held { margin: 0; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 8px; }
+.show-screen__sound { position: absolute; right: 1.5rem; bottom: 1.5rem; margin: 0; padding: .45rem .8rem; border-radius: 8px; background: #000c; color: #e6ece9; font-size: 1rem; cursor: pointer; }
 .show-run__notes small { display: block; color: var(--muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .show-edit__fields .field .button { justify-self: start; margin-top: .3rem; }
 .show-edit__cue { display: block; color: var(--muted); font-size: .78rem; font-weight: 600; }
