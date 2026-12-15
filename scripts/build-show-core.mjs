@@ -63,6 +63,8 @@ const translations = require(${from(heritage, 'src/components/plannerScriptureTr
 const songLanguages = require(${from(heritage, 'src/components/plannerSongLanguages.ts')})
 const reading = require(${from(heritage, 'src/components/readingTemplates.ts')})
 const sermonSections = require(${from(heritage, 'src/components/plannerSermonSections.ts')})
+const sermonImport = require(${from(heritage, 'src/components/importSermonPresentation.ts')})
+const reusable = require(${from(heritage, 'src/components/plannerReusableSlides.ts')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   normalizeServiceProject: core.normalizeServiceProject,
@@ -114,6 +116,10 @@ module.exports = {
   isSongTitleSlide: slides.isSongTitleSlide,
   setReadingTemplate: reading.setReadingTemplate,
   groupSermonSections: sermonSections.groupSermonSections,
+  importSermonPresentation: sermonImport.importSermonPresentation,
+  insertReusableSlide: reusable.insertReusableSlide,
+  extractReusableSlide: reusable.extractReusableSlide,
+  passageSelectionChoices: reference.passageSelectionChoices,
 }
 `
 await build({

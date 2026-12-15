@@ -581,6 +581,8 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__slides li[data-drop]::after { content: ''; position: absolute; left: calc(var(--depth, 0) * .85rem); right: 0; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .show-edit__slides li[data-drop="before"]::after { top: -2px; }
 .show-edit__slides li[data-drop="after"]::after { bottom: -2px; }
+.show-edit__slides li[data-drop="into"]::after { display: none; }
+.show-edit__slides li[data-drop="into"] .show-edit__row { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
 .show-edit--dragging, .show-edit--dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .show-edit__list-tip { margin: .6rem .5rem 0; font-size: .8rem; }
 /* Stepping through the slides, and adding one, where the list is below the slide (phones, tablets). */
@@ -735,6 +737,46 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   .show-add__blank { align-self: start; padding-left: 1.1rem; font-size: 1.15rem; }
 }
 .show-add__bar .show__title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Below the kinds: a blank slide, a section divider. */
+.show-add__extras { grid-area: blank; display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; align-items: start; }
+.show-add__extras .show-add__blank[aria-pressed="true"] { color: var(--text); text-decoration-thickness: 2px; }
+.show-add__hint { margin: -.3rem 0 0; font-size: .9rem; }
+.show-add__more { display: grid; gap: .6rem; max-width: 36rem; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.show-add__more p { margin: 0; }
+.show-add__more .button { justify-self: start; }
+/* Songs: the languages each has words in, and a new song when none fits. */
+.show-add__song { display: flex; align-items: baseline; gap: .5rem; }
+.show-add__languages { display: inline-flex; gap: .25rem; }
+.show-add__languages small { padding: 0 .3rem; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: .7rem; font-weight: 600; letter-spacing: .03em; }
+.show-edit__songs .show-add__create { gap: .1rem; }
+.show-edit__songs .show-add__create strong { color: var(--accent); }
+.show-add__song-form textarea { min-height: 10rem; }
+/* A passage typed or chosen by hand. */
+.show-add__status { margin: -.4rem 0 0; color: var(--muted); font-size: .9rem; }
+.show-add__status--problem { color: var(--danger, #b3261e); }
+.show-add__books { display: flex; flex-wrap: wrap; gap: .4rem; }
+.show-add__manual summary { cursor: pointer; color: var(--muted); }
+.show-add__verses { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: .6rem; }
+@media (max-width: 599px) { .show-add__verses { grid-template-columns: repeat(3, minmax(0, 1fr)); } .show-add__verses > :first-child { grid-column: 1 / -1; } }
+/* Media: saved slides, keeping the slide shown, a picture or video. */
+.show-add__media { display: grid; gap: 1.75rem; max-width: 40rem; }
+.show-add__media section, .show-add__keep { display: grid; gap: .6rem; }
+.show-add__media p { margin: 0; }
+.show-add__keep { padding: 1rem; border: 1px solid var(--line); border-radius: 12px; }
+.show-add__keep .button { justify-self: start; }
+.show-add__saved { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
+.show-add__saved li { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--line); }
+.show-add__saved-pick { flex: 1; display: grid; gap: .1rem; min-width: 0; min-height: 3rem; padding: .55rem .3rem; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.show-add__saved-pick:hover strong { text-decoration: underline; }
+.show-add__saved-remove { flex: none; }
+.show-add__section { max-width: 32rem; }
+
+/* A section divider chosen in the list, where the slide would be. */
+.show-edit__section { display: grid; gap: .7rem; align-content: start; padding: 1.25rem; border: 1px dashed var(--line); border-radius: 12px; }
+.show-edit__section p { margin: 0; }
+.show-edit__section-kind { color: var(--muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.show-edit__section-name { width: 100%; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.5rem; font-weight: 600; }
+.show-edit__section-tip { font-size: .9rem; }
 
 /* libre.show's tabs along the top: Services, Songs, Sermons. */
 .show-tabs { display: flex; gap: .25rem; justify-content: center; padding: 0 1rem; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; scrollbar-width: none; }

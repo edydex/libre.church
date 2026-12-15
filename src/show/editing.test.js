@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
   withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText,
-  dropDestination, listParts, regroupSermons, withoutEmptiedGroups } from './editing.js'
+  dropDestination, listParts, regroupSermons, withoutEmptiedGroups, addSection, withSectionName, withoutSection, moveToPlace, sectionPlace, passageChoices, passageName,
+  addVideoSlide, withVideo, insertMediaSlide } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -389,3 +390,83 @@ describe('the slide list', () => {
     expect(cleaned.items.part).toBeUndefined()
   })
 })
+
+describe('adding more: section dividers, verses chosen by hand, videos, slides kept in Media', () => {
+  const quotes = (...words) => words.reduce((made, word) => {
+    const next = addSlide(core, made.project, 'quote', made.id)
+    const row = rowsFor(core, next.project, 'english').find(item => item.itemId === next.id)
+    return { id: next.id, project: slideFields(core, next.project, row, 'english').fields.find(field => field.label === 'Text').apply(next.project, word) }
+  }, { id: null, project: blank() }).project
+  const outline = project => rowsFor(core, project, 'english').map(row => `${'  '.repeat(row.depth)}${row.cue ? row.title : `[${row.title}]`}`)
+  const slideIds = (project, ...words) => rowsFor(core, project, 'english').filter(row => row.cue && words.includes(row.title)).map(row => row.id)
+
+  test('a section divider goes after the slide shown; slides move into it, even when it is empty, and out again', () => {
+    let project = quotes('One', 'Two', 'Three')
+    const one = project.rootItemIds[0]
+    const made = addSection(core, project, '  Worship ', one)
+    expect(outline(made.project)).toEqual(['One', '[Worship]', 'Two', 'Three'])
+    project = moveToPlace(core, made.project, slideIds(made.project, 'Two', 'Three'), sectionPlace(made.project, made.id, true)).project
+    expect(outline(project)).toEqual(['One', '[Worship]', '  Two', '  Three'])
+    // Just before the section.
+    project = moveToPlace(core, project, slideIds(project, 'Three'), sectionPlace(project, made.id, false)).project
+    expect(outline(project)).toEqual(['One', 'Three', '[Worship]', '  Two'])
+    project = withSectionName(core, project, made.id, 'Praise')
+    expect(outline(project)).toEqual(['One', 'Three', '[Praise]', '  Two'])
+    expect(outline(withoutSection(core, project, made.id))).toEqual(['One', 'Three', 'Two'])
+    // Chosen in the list, a section is followed by the new one, not filled with it.
+    const next = addSection(core, project, 'Announcements', made.id)
+    expect(outline(next.project)).toEqual(['One', 'Three', '[Praise]', '  Two', '[Announcements]'])
+    expect(core.compileServiceProject(next.project, { allowEmpty: true }).cueIds).toHaveLength(3)
+  })
+
+  test('a section divider after a sermon ends it, rather than becoming one of its points', () => {
+    const title = addSlide(core, blank(), 'title', null)
+    let project = regroupSermons(core, slideFields(core, title.project, rowsFor(core, title.project, 'english')[0], 'english').fields[0].apply(title.project, 'Strong'))
+    const point = addSlide(core, project, 'point', title.id)
+    project = regroupSermons(core, point.project)
+    const made = addSection(core, project, 'Announcements', point.id)
+    const after = regroupSermons(core, made.project)
+    expect(after.rootItemIds).toHaveLength(2)
+    expect(after.rootItemIds[1]).toBe(made.id)
+    // A blank added in the section stays in it, and the sermon keeps its two slides.
+    const blankSlide = addSlide(core, after, 'blank', null)
+    const placed = moveToPlace(core, blankSlide.project, slideIds(blankSlide.project, 'Blank'), sectionPlace(blankSlide.project, made.id, true)).project
+    const settled = regroupSermons(core, placed)
+    expect(settled.items[made.id].childIds).toHaveLength(1)
+    expect(settled.items[settled.rootItemIds[0]]).toMatchObject({ groupKind: 'sermon', childIds: [title.id, point.id] })
+  })
+
+  test('a passage typed as people write it, with the church’s books; an unclear book offers each', () => {
+    const catalog = { books: [{ id: 'JOS', name: 'Joshua' }, { id: 'JOB', name: 'Job' }, { id: 'JOL', name: 'Joel' }, { id: 'JON', name: 'Jonah' }, { id: 'JHN', name: 'John' }], translations: [] }
+    const [john] = passageChoices(core, catalog, 'John 3:16-18')
+    expect(john).toMatchObject({ bookId: 'JHN', chapter: 3, startVerse: 16, endVerse: 18, invalidReason: '' })
+    expect(passageName(john)).toBe('John 3:16–18')
+    const [list] = passageChoices(core, catalog, 'Joh 8:31-32,44')
+    expect(passageName(list)).toBe('John 8:31,32,44')
+    expect(passageChoices(core, catalog, 'Jo 1:1').map(choice => choice.book)).toEqual(['Joshua', 'Job', 'Joel', 'Jonah', 'John'])
+    expect(passageChoices(core, catalog, 'Jn 3:16-4:2')[0].invalidReason).toMatch(/one chapter/)
+    expect(passageChoices(core, catalog, 'Ruth 1:1')[0].invalidReason).toMatch(/not in this church/)
+    expect(passageChoices(core, catalog, '  ')).toEqual([])
+  })
+
+  test('a video slide opens paused on every screen; the screen with its sound always shows it', () => {
+    const asset = { id: `sha256:${'a'.repeat(64)}`, kind: 'video', mediaType: 'video/webm', fileName: 'clip.webm', storedName: `${'a'.repeat(64)}.webm`, size: 1000, sha256: 'a'.repeat(64),
+      createdAt: '2027-01-01T00:00:00.000Z', altText: 'clip', attribution: '' }
+    let { id, project } = addVideoSlide(core, quotes('One'), asset, null)
+    expect(project.items[id]).toMatchObject({ kind: 'video', channelIds: ['english', 'russian', 'media'], audioChannelId: 'english', fit: 'fit', presetId: 'video-fullscreen' })
+    project = withVideo(core, project, id, { channelIds: ['english', 'media'] })
+    project = withVideo(core, project, id, { audioChannelId: 'russian', fit: 'fill' })
+    expect(project.items[id]).toMatchObject({ channelIds: ['english', 'russian', 'media'], audioChannelId: 'russian', fit: 'fill' })
+    expect(core.compileServiceProject(project, { allowEmpty: true }).cueIds).toHaveLength(2)
+  })
+
+  test('a slide kept in Media comes back as a copy in another service', () => {
+    const source = quotes('Welcome')
+    const documentSource = core.extractReusableSlide(source, source.rootItemIds[0])
+    const made = insertMediaSlide(core, quotes('One', 'Two'), { id: 'slide-1', title: 'Welcome', documentSource }, null)
+    expect(rowsFor(core, made.project, 'english').map(row => row.title)).toEqual(['One', 'Two', 'Welcome'])
+    expect(made.id).toMatch(/^media-/)
+    expect(made.assets).toEqual([])
+  })
+})
+
