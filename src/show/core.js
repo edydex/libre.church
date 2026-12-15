@@ -87,6 +87,15 @@ export function borrowAssets(syncId, assetIds, pathFor) {
   })().catch(() => null))
 }
 
+/**
+ * The service's videos, fetched one after another as soon as it opens, so a video slide is ready
+ * when it comes (a video can be large; pictures are quick enough to fetch when their slide shows).
+ */
+export async function fetchVideosAhead(deck) {
+  const ids = new Set(deck.slides.filter(slide => slide.kind === 'video').map(slide => deck.project.items?.[slide.cue.itemId]?.assetId).filter(Boolean))
+  for (const id of ids) await assetUrl(deck.syncId, id)
+}
+
 /** A picture's bytes, as the church server keeps it for a service. */
 export async function readAssetBytes(syncId, assetId) {
   const church = currentChurch(), session = currentSession()

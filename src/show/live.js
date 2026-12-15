@@ -20,7 +20,7 @@ export function openLive(syncId, { onState, onStatus } = {}) {
   const localScreens = new Map()
 
   const status = () => onStatus?.(server)
-  let onLocalScreens = null, onServerScreens = null, onScreenLeft = null
+  let onLocalScreens = null, onServerScreens = null, onScreenLeft = null, onSound = null
   const screens = () => onLocalScreens?.([...localScreens.values()].map(({ screen }) => screen))
 
   channel?.addEventListener('message', ({ data }) => {
@@ -28,10 +28,13 @@ export function openLive(syncId, { onState, onStatus } = {}) {
     if (data.type === 'state') onState?.(data.state, 'local')
     // Screens on this computer say hello, so the controller can show that one is watching.
     if (data.type === 'hello' && onLocalScreens) { localScreens.set(data.from, { at: Date.now(), screen: data.screen || '' }); screens() }
+    if (data.type === 'bye') onSound?.({ from: data.from, held: false })
     if (data.type === 'bye' && localScreens.delete(data.from)) { onScreenLeft?.(); screens() }
     // A controller that just opened asks which screens are already there.
     if (data.type === 'roll' && watching) sayHello()
     if (data.type === 'want') latest && channel.postMessage({ type: 'state', from: self, state: latest })
+    // A screen here whose browser holds a video's sound back until someone clicks in its window.
+    if (data.type === 'sound') onSound?.({ from: data.from, screen: data.screen || '', held: data.held === true })
   })
   let latest = null
   const sayHello = () => channel?.postMessage({ type: 'hello', from: self, screen: watching })
@@ -104,12 +107,15 @@ export function openLive(syncId, { onState, onStatus } = {}) {
       channel?.postMessage({ type: 'want', from: self })
       void follow('screen')
     },
+    /** A screen: say (on this computer) whether its browser is holding a video's sound back. */
+    soundHeld(held) { channel?.postMessage({ type: 'sound', from: self, screen: watching, held }) },
     /**
      * A controller: how many screens follow this service, and which of them are on this computer.
      * The server counts every screen, these included, but notices a closed one only after a while;
      * a screen here that said goodbye is taken off at once.
      */
-    control(onScreens) {
+    control(onScreens, { sound } = {}) {
+      onSound = sound || null
       let serverCount = 0, left = 0
       const report = () => {
         const here = [...localScreens.values()].map(({ screen }) => screen)
