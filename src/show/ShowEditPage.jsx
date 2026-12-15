@@ -6,11 +6,11 @@ import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
 import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
-import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, matchRegions, newCanvasObject, prepareAdded, prepareLoaded, rowsFor, slideFields, uploadPicture, uuid, withCanvas } from './editing.js'
+import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, duplicateSlides, matchRegions, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareAdded, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, translationCue, uploadPicture, uuid, withCanvas } from './editing.js'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 import Comments from './Comments.jsx'
-import RowMenu from './RowMenu.jsx'
+import RowMenu, { ContextMenu } from './RowMenu.jsx'
 import ShareDialog from './ShareDialog.jsx'
 import { readComments } from './sharing.js'
 import { ExportItems, useTransfer } from './Transfer.jsx'
@@ -44,7 +44,9 @@ export default function ShowEditPage() {
   const [loadError, setLoadError] = useState('')
   // The drawn slide, the fields typed straight on it, and a redraw after typing that changed nothing.
   const [slideView, setSlideView] = useState(null)
-  const [onSlide, setOnSlide] = useState(() => new Set())
+  // Which fields are typed on the drawn slide, and for which fields that was worked out: until the
+  // slide just chosen is drawn, nothing shows below it (its fields would flash there and go).
+  const [onSlide, setOnSlide] = useState(() => ({ fields: null, keys: new Set() }))
   const [redraw, setRedraw] = useState(0)
   const commit = useRef(null)
   // On a phone the slide's words are too small to type on, so a tap opens them in a sheet instead.
@@ -61,6 +63,11 @@ export default function ShowEditPage() {
   const [comments, setComments] = useState([])
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [sharing, setSharing] = useState(false)
+  // The slide menu (right-click a slide, or ⋯ under it), and the dialogs it opens.
+  const [menu, setMenu] = useState(null)
+  const [cueFor, setCueFor] = useState(null)
+  const [moveFor, setMoveFor] = useState(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const navigate = useNavigate()
   const transfer = useTransfer()
 
@@ -104,7 +111,7 @@ export default function ShowEditPage() {
   // Typing on the slide: a click on its words turns that place into an editor holding the words as
   // written, with their formatting; leaving it writes them, Escape puts them back.
   useEffect(() => {
-    if (!slideView?.surface?.isConnected) { setOnSlide(new Set()); return undefined }
+    if (!slideView?.surface?.isConnected) { setOnSlide(current => current.fields ? { fields: null, keys: current.keys } : current); return undefined }
     const matched = matchRegions(slideView.surface, fields)
     const detach = []
     for (const [field, place] of matched) {
@@ -127,7 +134,7 @@ export default function ShowEditPage() {
       place.addEventListener('focus', begin); place.addEventListener('click', begin)
       detach.push(() => { place.removeEventListener('focus', begin); place.removeEventListener('click', begin); editing?.finish(false) })
     }
-    setOnSlide(new Set([...matched.keys()].map(field => field.key)))
+    setOnSlide({ fields, keys: new Set([...matched.keys()].map(field => field.key)) })
     return () => { for (const off of detach) off() }
   }, [slideView, fields, core])
 
@@ -192,10 +199,22 @@ export default function ShowEditPage() {
     if (!target) return
     change(current => core.movePlannerSlide(current, row, target, step > 0))
   }
-  const remove = () => {
-    if (!row) return
-    const index = slides.indexOf(row)
-    if (change(current => core.deletePlannerSlide(current, row))) setSelected(slides[index + 1]?.id || slides[index - 1]?.id || null)
+  const remove = (target = row) => {
+    if (!target) return
+    const index = slides.indexOf(target)
+    if (change(current => core.deletePlannerSlide(current, target))) setSelected(slides[index + 1]?.id || slides[index - 1]?.id || null)
+  }
+  const askRemove = (target = row) => target && window.confirm(target.kind === 'song' && target.index === 0 ? 'Delete the whole song?'
+    : target.readingTitle ? 'Delete the whole reading?' : 'Delete this slide?') && remove(target)
+
+  /** Duplicate or move with the workspace's own steps; the copy (or the moved slide) is chosen after. */
+  const runOnSlides = make => {
+    let result = null
+    if (change(current => (result = make(current)).project)) setSelected(result.activeId)
+  }
+  const openMenu = (target, x, y) => {
+    setSelected(target.id)
+    setMenu({ row: target, ids: menuSlides(core, rows, target), x, y })
   }
 
   const save = async () => {
@@ -220,12 +239,13 @@ export default function ShowEditPage() {
   if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
   // Below the slide: only what can't be typed on it (words not on the slide yet, a new point, a switch).
-  const below = slideView ? fields.filter(field => !onSlide.has(field.key)) : []
+  const below = onSlide.fields === fields ? fields.filter(field => !onSlide.keys.has(field.key)) : []
   return <div className="show show-edit">
     <header className="show__bar">
       <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
       <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
       <div className="show__bar-end">
+        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
         <div className="show__screens" role="group" aria-label="Language">
           {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
         </div>
@@ -236,14 +256,13 @@ export default function ShowEditPage() {
           <button type="button" role="menuitem" onClick={() => setCommentsOpen(open => !open)}>{commentsOpen ? 'Hide comments' : 'Comments'}</button>
           <ExportItems onPick={(kind, label) => { if (!dirty || window.confirm('Export the saved service? Your unsaved changes aren’t in it.')) transfer.exportIt(syncId, kind, `${project.title || 'the service'} as ${label}`) }} />
         </RowMenu>
-        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
         <button type="button" className="button button--primary" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
     </header>
 
     <main className="show-edit__stage">
       <aside className="show-edit__list" aria-label="Slides">
-        <EditList rows={rows} selected={row?.id} onPick={setSelected} />
+        <EditList rows={rows} selected={row?.id} onPick={setSelected} onMenu={openMenu} />
       </aside>
       <section className="show-edit__slide">
         {row && deckIndex >= 0 ? <div className="show-edit__frame">
@@ -258,8 +277,10 @@ export default function ShowEditPage() {
           <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
           <button type="button" className="button" onClick={() => move(1)} disabled={!row || slides.indexOf(row) === slides.length - 1} aria-label="Move down">↓</button>
           <button type="button" className="button" onClick={undo} disabled={!history.length}>Undo</button>
-          <button type="button" className="button show-edit__delete" disabled={!row} onClick={() => window.confirm(
-            row.kind === 'song' && row.index === 0 ? 'Delete the whole song?' : row.readingTitle ? 'Delete the whole reading?' : 'Delete this slide?') && remove()}>Delete</button>
+          <button type="button" className="button show-menu__button" disabled={!row} aria-haspopup="menu" aria-expanded={Boolean(menu)} aria-label="More for this slide" title="More for this slide"
+            onClick={event => { const box = event.currentTarget.getBoundingClientRect(); openMenu(row, box.left, box.bottom + 4) }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg></button>
+          <button type="button" className="button show-edit__delete" disabled={!row} onClick={() => askRemove()}>Delete</button>
         </div>
         {canvas && <div className="show-edit__canvas-tools" ref={setCanvasTools} />}
         {message && <p className="show-edit__message" role="status">{message}</p>}
@@ -270,7 +291,7 @@ export default function ShowEditPage() {
           current={row ? { itemId: row.itemId, screen, fields: [] } : null} onAccept={putInSuggestion}
           onPick={comment => { if (comment.screen && comment.screen !== screen) setScreen(comment.screen); const target = rowsFor(core, project, comment.screen || screen).find(item => item.cue && item.itemId === comment.itemId); if (target) setSelected(target.id) }} />}
         {row && <div className="show-edit__fields">
-          {onSlide.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
+          {onSlide.keys.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the words on the slide to change them{fields.some(field => field.canFormat && onSlide.keys.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
           {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
           {note && <p className="muted">{note}</p>}
         </div>}
@@ -278,6 +299,17 @@ export default function ShowEditPage() {
     </main>
 
     {sheet && <WordsSheet core={core} field={sheet} onFormat={setFormatBar} onDone={(text, spans) => { setSheet(null); commit.current(sheet, text, spans) }} onCancel={() => { setSheet(null); setRedraw(value => value + 1) }} />}
+    {menu && <SlideMenu core={core} project={project} rows={rows} slides={slides} screen={screen} menu={menu} onClose={closeMenu}
+      onDuplicate={() => runOnSlides(current => duplicateSlides(core, current, menu.ids))}
+      onMoveTo={number => runOnSlides(current => moveSlidesTo(core, current, menu.ids, number))}
+      onMoveToAsk={() => setMoveFor(menu)}
+      onCue={action => action === 'start' ? setCueFor(menu.row) : change(current => setTranslationCue(core, current, menu.row, action))}
+      onRestore={() => change(current => restorePassage(core, current, menu.row, screen), { note: 'The edition’s own words are back. Save to keep it.' })}
+      onDelete={() => askRemove(menu.row)} />}
+    {cueFor && <TranslationCueSheet row={cueFor} core={core} onClose={() => setCueFor(null)}
+      onSave={settings => { if (change(current => setTranslationCue(core, current, cueFor, 'start', settings), { note: 'Translation starts at this slide. Save to keep it.' })) setCueFor(null) }} />}
+    {moveFor && <MoveSheet menu={moveFor} total={slides.length} onClose={() => setMoveFor(null)}
+      onMove={number => { setMoveFor(null); runOnSlides(current => moveSlidesTo(core, current, moveFor.ids, number)) }} />}
     <FormatBar state={formatBar} />
     {transfer.panel}
     {sharing && <ShareDialog syncId={syncId} title={project.title} planner={Boolean(access?.planner)} onClose={() => setSharing(false)} />}
@@ -335,15 +367,94 @@ function TypedField({ field, onCommit }) {
   </label>
 }
 
-function EditList({ rows, selected, onPick }) {
+function EditList({ rows, selected, onPick, onMenu }) {
   const list = useRef(null)
   useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [selected])
   return <ol className="show__slides" ref={list}>
     {rows.map(row => row.cue
-      ? <li key={row.id}><button type="button" aria-current={row.id === selected} onClick={() => onPick(row.id)} style={{ paddingLeft: `${0.5 + Math.min(row.depth, 3) * 0.9}rem` }}>
-          <span className="show__number">{row.number}</span><span>{row.title || row.kind}</span></button></li>
+      ? <li key={row.id}><button type="button" aria-current={row.id === selected} onClick={() => onPick(row.id)} style={{ paddingLeft: `${0.5 + Math.min(row.depth, 3) * 0.9}rem` }}
+          title="Right-click for more" onContextMenu={event => { event.preventDefault(); onMenu(row, event.clientX, event.clientY) }}
+          onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); onMenu(row, box.left + 16, box.bottom) } }}>
+          <span className="show__number">{row.number}</span>
+          <span>{row.title || row.kind}{row.cue.translationAction && <small className="show-edit__cue">{row.cue.translationAction === 'start' ? '▶ Start translation' : '■ Stop translation'}</small>}</span></button></li>
       : <li key={row.id}><span className="show__group">{row.title}</span></li>)}
   </ol>
+}
+
+/** What can be done to a slide, as in the workspace's right-click menu. */
+function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDuplicate, onMoveTo, onMoveToAsk, onCue, onRestore, onDelete }) {
+  const { row, ids } = menu
+  const chosen = slides.filter(slide => ids.includes(slide.id))
+  const first = chosen[0]?.number || row.number || 1
+  const last = slides.length - chosen.length + 1
+  const cue = translationCue(core, rows, row)
+  return <ContextMenu x={menu.x} y={menu.y} label="Slide actions" onClose={onClose}>
+    <p className="show-menu__label">{chosen.length > 1 ? `${row.title || 'Slides'} · ${chosen.length} slides` : `Slide ${row.number}`}</p>
+    <button type="button" role="menuitem" onClick={onDuplicate}>Duplicate</button>
+    <button type="button" role="menuitem" disabled={first <= 1} onClick={() => onMoveTo(first - 1)}>Move up</button>
+    <button type="button" role="menuitem" disabled={first >= last} onClick={() => onMoveTo(first + 1)}>Move down</button>
+    <button type="button" role="menuitem" disabled={last <= 1} onClick={onMoveToAsk}>Move to…</button>
+    <p className="show-menu__label">Translation</p>
+    {cue.current === 'start' && <button type="button" role="menuitem" onClick={() => onCue('start')}>Translation settings…</button>}
+    {!cue.current && <button type="button" role="menuitem" onClick={() => onCue(cue.next)}>{cue.next === 'start' ? 'Add “Start translation” cue…' : 'Add “Stop translation” cue'}</button>}
+    {cue.current && <button type="button" role="menuitem" onClick={() => onCue(null)}>Remove translation cue</button>}
+    {passageEdited(project, row, screen) && <>
+      <p className="show-menu__label">Bible passage</p>
+      <button type="button" role="menuitem" onClick={onRestore}>Restore the original words</button>
+    </>}
+    <button type="button" role="menuitem" className="show-menu__danger" onClick={onDelete}>Delete…</button>
+  </ContextMenu>
+}
+
+/** Where translation starts, and how it shows: the workspace's translation cue settings. */
+function TranslationCueSheet({ core, row, onSave, onClose }) {
+  const [settings, setSettings] = useState(() => core.normalizeTranslationCueSettings(row.cue?.translationSettings))
+  const update = value => setSettings(current => ({ ...current, ...value }))
+  const band = core.translationCueReservation(settings, settings.captionChannel === 'both' ? 'english' : settings.captionChannel)
+  useEffect(() => {
+    const keys = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [onClose])
+  return <form className="show__sheet show-edit__cue-sheet" role="dialog" aria-label={`Translation from slide ${row.number}`} onSubmit={event => { event.preventDefault(); onSave(settings) }}>
+    <div className="show__sheet-head"><strong>Translation from slide {row.number}</strong></div>
+    <p className="muted">The desktop app gets the sound ready on the slide before this one and translates from this slide until a “Stop translation” cue.</p>
+    <label className="field"><span>Speaker’s language</span>
+      <select value={settings.sourceLanguage} onChange={event => update({ sourceLanguage: event.target.value, targetLanguage: event.target.value === 'en' ? 'ru' : 'en', captionChannel: event.target.value === 'en' ? 'russian' : 'english' })}>
+        <option value="en">English → Russian</option><option value="ru">Russian → English</option></select></label>
+    <label className="editor__check"><input type="checkbox" checked={settings.speechEnabled} onChange={event => update({ speechEnabled: event.target.checked })} /> Translated audio for listeners on their phones</label>
+    <label className="field"><span>Translation on the screen</span>
+      <select value={settings.captionStyle} onChange={event => update({ captionStyle: event.target.value })}>
+        <option value="hidden">Off</option><option value="ticker">A scrolling line at the bottom (12% of the screen)</option><option value="lower-third">Sentences appearing at the bottom (29% of the screen)</option></select></label>
+    {band > 0 && <>
+      <label className="field"><span>Show it on</span>
+        <select value={settings.captionChannel} onChange={event => update({ captionChannel: event.target.value })}>
+          <option value="english">The English screen</option><option value="russian">The Russian screen</option><option value="both">Both audience screens</option></select></label>
+      <p className="muted">The slide keeps its full width above the translation; its words get smaller only if they need to. The stage-facing screen keeps its whole layout.</p>
+    </>}
+    <p className="muted">Choose the sound source (the mixer or this computer) in the desktop app before the service.</p>
+    <div className="editor__actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button button--primary">Save translation cue</button></div>
+  </form>
+}
+
+/** Move to a slide number, as the workspace's Move To. */
+function MoveSheet({ menu, total, onMove, onClose }) {
+  const count = menu.ids.length
+  const last = Math.max(1, total - count + 1)
+  const [number, setNumber] = useState(String(Math.min(menu.row.number || 1, last)))
+  const value = Number(number)
+  const valid = Number.isInteger(value) && value >= 1 && value <= last
+  useEffect(() => {
+    const keys = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [onClose])
+  return <form className="show__sheet" role="dialog" aria-label="Move to" onSubmit={event => { event.preventDefault(); if (valid) onMove(value) }}>
+    <div className="show__sheet-head"><strong>Move {count > 1 ? `${count} slides` : `slide ${menu.row.number}`}</strong></div>
+    <label className="field"><span>{count > 1 ? 'Starting at slide' : 'To slide'} (1–{last})</span>
+      <input type="number" inputMode="numeric" min="1" max={last} autoFocus value={number} onChange={event => setNumber(event.target.value)} /></label>
+    <div className="editor__actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button button--primary" disabled={!valid}>Move</button></div>
+  </form>
 }
 
 /** Adding after the chosen slide: a sermon slide, a song, a Bible passage, a picture or a blank. */

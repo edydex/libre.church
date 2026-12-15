@@ -18,6 +18,19 @@ const TOOL_ICONS = {
 }
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 
+const WIDE = '(min-width: 1000px)'
+const THUMB_SIZES = [8, 9.5, 11, 13, 15.5, 18.5]
+
+function useMedia(query) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const list = window.matchMedia(query), on = () => setMatches(list.matches)
+    list.addEventListener('change', on); on()
+    return () => list.removeEventListener('change', on)
+  }, [query])
+  return matches
+}
+
 const store = key => ({
   read: fallback => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } },
   write: value => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage full or off */ } },
@@ -37,19 +50,24 @@ export default function ShowControlPage() {
   const [tool, setTool] = useState(null)
   const [color, setColor] = useState('yellow')
   const [draft, setDraft] = useState(null)
-  const [screens, setScreens] = useState(0)
+  const [following, setFollowing] = useState({ count: 0, here: [] })
+  const [hadScreen, setHadScreen] = useState(false)
   const [link, setLink] = useState('connecting')
   const [panel, setPanel] = useState(null)
+  const sizes = useMemo(() => store('libre-show:thumb-size'), [])
+  const [size, setSize] = useState(() => Math.min(THUMB_SIZES.length - 1, Math.max(0, sizes.read(2))))
+  const wide = useMedia(WIDE)
   const live = useRef(null)
   const view = useRef(null)
   const gesture = useRef(null)
+  const grid = useRef(null)
 
   useEffect(() => {
     let alive = true
     loadDeck(syncId).then(({ core, renderer, deck }) => {
       if (!alive) return
       setShow({ core, renderer, deck })
-      setScreen(current => deck.screens.includes(current) ? current : deck.screens[0] || 'english')
+      setScreen(current => deck.screens.includes(current) || current === deck.stage ? current : deck.screens[0] || 'english')
       setIndex(current => Math.min(current, Math.max(0, deck.slides.length - 1)))
     }, reason => alive && setError(failureText(reason)))
     return () => { alive = false }
@@ -57,7 +75,7 @@ export default function ShowControlPage() {
 
   useEffect(() => {
     const link = openLive(syncId, { onStatus: setLink })
-    link.control(setScreens)
+    link.control(value => { setFollowing(value); if (value.count) setHadScreen(true) })
     live.current = link
     return () => link.close()
   }, [syncId])
@@ -70,13 +88,14 @@ export default function ShowControlPage() {
   // Everything a screen needs, sent whenever anything changes.
   useEffect(() => {
     if (!deck || !slide) return
-    const current = Object.fromEntries(deck.screens.map(which => [which, marks[keyFor(slide.id, which)] ?? []]))
+    const current = Object.fromEntries([...deck.screens, ...(deck.stage ? [deck.stage] : [])].map(which => [which, marks[keyFor(slide.id, which)] ?? []]))
     live.current?.publish({ revision: deck.revision, index, cueId: slide.id, blank, marks: current,
       draft: draft ? { screen, mark: draft } : null })
     saved.at.write(index)
   }, [deck, slide, index, blank, marks, draft, screen, saved])
 
   useEffect(() => { saved.marks.write(marks) }, [marks, saved])
+  useEffect(() => { sizes.write(size) }, [size, sizes])
 
   const go = useCallback(step => {
     if (!deck) return
@@ -166,58 +185,94 @@ export default function ShowControlPage() {
   }
 
   const onView = useCallback(value => { view.current = value }, [])
-  const screenUrl = `${window.location.origin}${servicePath(syncId, 'screen')}?screen=${encodeURIComponent(screen)}`
+  const sections = useMemo(() => show ? sectionsOf(show.deck) : [], [show])
 
   if (error) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{error}</p></div>
   if (!show || !slide) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
   const next = deck.slides[index + 1]
-  const status = screens > 0 ? `${screens} screen${screens === 1 ? '' : 's'}` : 'No screen yet'
-  return <div className={`show${tool ? ' show--marking' : ''}`}>
+  const choices = [...deck.screens, ...(deck.stage ? [deck.stage] : [])]
+  const { count } = following
+  const status = count > 0 ? `${count} screen${count === 1 ? '' : 's'}` : hadScreen ? 'No screens' : 'No screens yet'
+  const pick = value => { setDraft(null); setIndex(value) }
+  // On a computer the slides fill the middle and marking opens the slide large there; on a phone
+  // or tablet the slide on screen is marked where it is, above the slides.
+  const marking = wide && tool
+  const frame = interactive => <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
+    <SlideView show={show} deck={deck} index={index} screen={screen} marks={slideMarks} draft={draft} onView={interactive ? onView : undefined} />
+    {interactive && <div className="show__touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setDraft(null) }} />}
+    {blank && <span className="show__blank-note">The screen is blank</span>}
+  </div>
+  const tools = <div className="show__tools" role="toolbar" aria-label="Mark the slide">
+    {Object.entries(TOOL_LABELS).map(([key, label]) => <button key={key} type="button" className="show__tool" aria-pressed={tool === key}
+      onClick={() => setTool(tool === key ? null : key)} title={label}><Icon d={TOOL_ICONS[key]} /><span>{label}</span></button>)}
+    <span className="show__tools-end">
+      <span className="show__colors">
+        {Object.entries(COLORS).map(([key, value]) => <button key={key} type="button" className="show__color" aria-pressed={color === key}
+          aria-label={`${key[0].toUpperCase()}${key.slice(1)}`} style={{ '--swatch': value }} onClick={() => setColor(key)} />)}
+      </span>
+      <button type="button" className="show__tool" onClick={undo} disabled={!history.length}><Icon d="M9 7H4V2M4 7c3-3 6-4 9-4a8 8 0 1 1-7.5 10.8" /><span>Undo</span></button>
+      <button type="button" className="show__tool" onClick={clear} disabled={!slideMarks.length}><Icon d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3" /><span>Clear</span></button>
+    </span>
+  </div>
+  const hint = <p className="show__hint muted">{tool === 'pen' ? 'Draw on the slide.' : tool === 'arrow' ? 'Drag from one word to another.'
+    : tool ? 'Drag across words, or tap one. Tap a marked word again to take it off.' : wide ? 'Pick a tool to mark the slide.' : 'Pick a tool to mark the slide. Swipe the slide to move on.'}</p>
+
+  return <div className={`show show-run${tool ? ' show--marking' : ''}`}>
     <header className="show__bar">
       <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
       <div className="show__title"><strong>{deck.title}</strong><small>{index + 1} of {deck.slides.length}{slide.group.length ? ` · ${slide.group.at(-1)}` : ''}</small></div>
       <div className="show__bar-end">
         <Link className="button show__edit" to={servicePath(syncId, 'edit')}>Edit</Link>
-        {deck.screens.length > 1 && <div className="show__screens" role="group" aria-label="Screen">
-          {deck.screens.map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
+        {choices.length > 1 && <div className="show__screens" role="group" aria-label="Screen">
+          {choices.map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}
+            title={which === deck.stage ? 'Stage-facing screen: for singers and the speaker' : undefined}>{which === deck.stage ? 'Stage' : screenName(which)}</button>)}
         </div>}
-        <button type="button" className={`show__link${screens ? ' show__link--on' : ''}`} onClick={() => setPanel(panel === 'screen' ? null : 'screen')}
-          aria-label={`${status}. Show on a screen`}><Icon d="M3 4h18v12H3zM8 20h8M12 16v4" />{status}</button>
+        <button type="button" className={`show__link${count ? ' show__link--on' : ''}`} onClick={() => setPanel(panel === 'screen' ? null : 'screen')}
+          aria-label={`${status}. Show on a screen`}><Icon d="M3 4h18v12H3zM8 20h8M12 16v4" /><span className="show__link-long">{status}</span><span className="show__link-short" aria-hidden="true">{count}</span></button>
       </div>
     </header>
 
-    <main className="show__stage">
-      <aside className="show__list" aria-label="Slides">
-        <SlideList deck={deck} index={index} onPick={value => { setIndex(value); setPanel(null) }} />
-      </aside>
-      <section className="show__current">
-        <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
-          <SlideView show={show} deck={deck} index={index} screen={screen} marks={slideMarks} draft={draft} onView={onView} />
-          <div className="show__touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setDraft(null) }} />
-          {blank && <span className="show__blank-note">The screen is blank</span>}
-        </div>
-        <div className="show__tools" role="toolbar" aria-label="Mark the slide">
-          {Object.entries(TOOL_LABELS).map(([key, label]) => <button key={key} type="button" className="show__tool" aria-pressed={tool === key}
-            onClick={() => setTool(tool === key ? null : key)} title={label}><Icon d={TOOL_ICONS[key]} /><span>{label}</span></button>)}
-          <span className="show__tools-end">
-          <span className="show__colors">
-            {Object.entries(COLORS).map(([key, value]) => <button key={key} type="button" className="show__color" aria-pressed={color === key}
-              aria-label={`${key[0].toUpperCase()}${key.slice(1)}`} style={{ '--swatch': value }} onClick={() => setColor(key)} />)}
-          </span>
-          <button type="button" className="show__tool" onClick={undo} disabled={!history.length}><Icon d="M9 7H4V2M4 7c3-3 6-4 9-4a8 8 0 1 1-7.5 10.8" /><span>Undo</span></button>
-          <button type="button" className="show__tool" onClick={clear} disabled={!slideMarks.length}><Icon d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3" /><span>Clear</span></button>
-          </span>
-        </div>
-        <p className="show__hint muted">{tool === 'pen' ? 'Draw on the slide.' : tool === 'arrow' ? 'Drag from one word to another.'
-          : tool ? 'Drag across words, or tap one. Tap a marked word again to take it off.' : 'Pick a tool to mark the slide. Swipe the slide to move on.'}</p>
+    <main className="show-run__stage">
+      <nav className="show-run__sections" aria-label="Parts of the service">
+        <SectionList sections={sections} index={index} onPick={section => grid.current?.querySelector(`[data-section="${section.start}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })} />
+      </nav>
+
+      <section className="show-run__middle" aria-label={marking ? 'Mark the slide' : 'Slides'}>
+        {marking ? <div className="show-run__mark">
+          <div className="show-run__mark-head"><strong>Marking slide {index + 1}</strong>
+            <button type="button" className="button" onClick={() => setTool(null)}>Back to the slides</button></div>
+          {frame(true)}
+          {hint}
+        </div> : <>
+          <div className="show-run__grid-head">
+            <strong>Slides</strong>
+            {!wide && sections.length > 1 && <label className="show-run__jump"><span className="sr-only">Go to a part of the service</span>
+              <select value="" onChange={event => grid.current?.querySelector(`[data-section="${event.target.value}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
+                <option value="" disabled>Go to…</option>
+                {sections.map(section => <option key={section.start} value={section.start}>{section.title}</option>)}
+              </select></label>}
+            <span className="show-run__size" role="group" aria-label="Slide size">
+              <button type="button" className="button" onClick={() => setSize(value => Math.max(0, value - 1))} disabled={size === 0} aria-label="Smaller slides">−</button>
+              <button type="button" className="button" onClick={() => setSize(value => Math.min(THUMB_SIZES.length - 1, value + 1))} disabled={size === THUMB_SIZES.length - 1} aria-label="Larger slides">+</button>
+            </span>
+          </div>
+          <SlideGrid show={show} deck={deck} sections={sections} index={index} screen={screen} size={THUMB_SIZES[size]} scroller={wide ? grid : null} gridRef={grid} onPick={pick} />
+        </>}
       </section>
-      <section className="show__side">
+
+      <section className="show-run__side" aria-label="On screen">
+        <div className="show-run__live">
+          <small className="show-run__live-label"><span className="show-run__dot" aria-hidden="true" />{blank ? 'Blank on screen' : `On screen · slide ${index + 1}`}</small>
+          {frame(!wide)}
+        </div>
+        {!wide && <>{tools}{hint}</>}
         <div className="show__nav">
           <button type="button" className="button" onClick={() => go(-1)} disabled={index === 0}>‹ Back</button>
           <button type="button" className={`button${blank ? ' button--primary' : ''}`} aria-pressed={blank} onClick={() => setBlank(!blank)}>{blank ? 'Show' : 'Blank'}</button>
           <button type="button" className="button button--primary" onClick={() => go(1)} disabled={index >= deck.slides.length - 1}>Next ›</button>
         </div>
+        {wide && tools}
         <div className="show__next">
           {next ? <button type="button" className="show__next-slide" onClick={() => go(1)} aria-label="Go to the next slide">
             <SlideView show={show} deck={deck} index={index + 1} screen={screen} marks={marks[keyFor(next.id, screen)] ?? []} animate={false} />
@@ -225,17 +280,12 @@ export default function ShowControlPage() {
           <div className="show__next-text">
             <small className="muted">Next</small>
             <span>{next ? slideLabel(next) : 'End of the service'}</span>
-            <button type="button" className="button show__all" onClick={() => setPanel(panel === 'slides' ? null : 'slides')}>All slides</button>
           </div>
         </div>
       </section>
     </main>
 
-    {panel === 'slides' && <div className="show__sheet" role="dialog" aria-label="All slides">
-      <div className="show__sheet-head"><strong>All slides</strong><button type="button" className="button" onClick={() => setPanel(null)}>Done</button></div>
-      <SlideList deck={deck} index={index} onPick={value => { setIndex(value); setPanel(null) }} />
-    </div>}
-    {panel === 'screen' && <ScreenSheet url={screenUrl} screen={screen} link={link} onClose={() => setPanel(null)} />}
+    {panel === 'screen' && <ScreenSheet syncId={syncId} choices={choices} stage={deck.stage} screen={screen} following={following} link={link} onClose={() => setPanel(null)} />}
   </div>
 }
 
@@ -256,36 +306,96 @@ function slideLabel(item) {
   return title
 }
 
-function SlideList({ deck, index, onPick }) {
+/** The service in parts (a song, a reading, the sermon), as the desktop Show lists them. */
+function sectionsOf(deck) {
+  const sections = []
+  for (const slide of deck.slides) {
+    const group = slide.group[0] || ''
+    const key = group ? `group:${group}` : `item:${slide.cue.itemId || slide.id}`
+    const last = sections.at(-1)
+    if (last?.key === key) { last.slides.push(slide); continue }
+    const item = deck.project.items?.[slide.cue.itemId]
+    sections.push({ key, start: slide.index, slides: [slide], title: group || (item?.kind !== 'blank' && item?.title) || slideLabel(slide) })
+  }
+  return sections
+}
+
+function SectionList({ sections, index, onPick }) {
   const list = useRef(null)
-  useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [index])
-  let lastGroup = ''
-  return <ol className="show__slides" ref={list}>
-    {deck.slides.map(item => {
-      // One heading per song, reading or section.
-      const group = item.group[0] || ''
-      const heading = group && group !== lastGroup ? group : ''
-      lastGroup = group || lastGroup
-      return <li key={item.id}>
-        {heading && <span className="show__group">{heading}</span>}
-        <button type="button" aria-current={item.index === index} onClick={() => onPick(item.index)}>
-          <span className="show__number">{item.index + 1}</span><span>{slideLabel(item)}</span>
-        </button>
-      </li>
-    })}
+  const live = sections.findLast(section => section.start <= index)
+  useEffect(() => { list.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'nearest' }) }, [live])
+  return <ol className="show-run__section-list" ref={list}>
+    {sections.map(section => <li key={section.start}>
+      <button type="button" aria-current={section === live ? 'location' : undefined} onClick={() => onPick(section)}>
+        <span>{section.title}</span><small>{section.slides.length}</small></button>
+    </li>)}
   </ol>
 }
 
-function ScreenSheet({ url, screen, link, onClose }) {
+/** Every slide, drawn small, in its part of the service; the one on screen is outlined. */
+function SlideGrid({ show, deck, sections, index, screen, size, scroller, gridRef, onPick }) {
+  // Where the slides scroll on their own (a computer), the one on screen stays in view.
+  useEffect(() => { if (scroller) gridRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [index, gridRef, scroller])
+  return <div className="show-run__grid" ref={gridRef} style={{ '--thumb': `${size}rem` }}>
+    {sections.map(section => <section key={section.start} className="show-run__part" data-section={section.start} aria-label={section.title}>
+      <h3 className="show-run__part-title"><span>{section.title}</span><small>{section.slides.length} slide{section.slides.length === 1 ? '' : 's'}</small></h3>
+      <ol className="show-run__thumbs">
+        {section.slides.map(item => <li key={item.id}>
+          <button type="button" className="show-run__thumb" aria-current={item.index === index} onClick={() => onPick(item.index)}
+            aria-label={`Slide ${item.index + 1}: ${slideLabel(item)}`}>
+            <span className="show-run__thumb-head"><span>{item.index + 1}</span>
+              {item.cue.translationAction && <span className="show-run__cue">{item.cue.translationAction === 'start' ? '▶ Translate' : '■ Stop translating'}</span>}
+              {item.index === index && <span className="show-run__on">On screen</span>}</span>
+            <LazySlide show={show} deck={deck} index={item.index} screen={screen} scroller={scroller} />
+            <span className="show-run__thumb-text">{slideLabel(item)}</span>
+          </button>
+        </li>)}
+      </ol>
+    </section>)}
+  </div>
+}
+
+/** A slide drawn only once it comes near the visible part of the list (a service can have hundreds). */
+function LazySlide({ scroller, ...props }) {
+  const box = useRef(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    if (near || !box.current) return undefined
+    const watcher = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true) },
+      { root: scroller?.current || null, rootMargin: '400px 0px' })
+    watcher.observe(box.current)
+    return () => watcher.disconnect()
+  }, [near, scroller])
+  return <div ref={box} className="show-run__thumb-slide">{near ? <SlideView {...props} animate={false} /> : <div className="show-slide" />}</div>
+}
+
+function ScreenSheet({ syncId, choices, stage, screen, following, link, onClose }) {
+  const [which, setWhich] = useState(screen)
+  const url = `${window.location.origin}${servicePath(syncId, 'screen')}?screen=${encodeURIComponent(which)}`
   const code = useMemo(() => { const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }, [url])
   const [copied, setCopied] = useState(false)
+  useEffect(() => { setCopied(false) }, [url])
+  useEffect(() => {
+    const keys = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [onClose])
+  const here = following.here.filter(Boolean)
   return <div className="show__sheet" role="dialog" aria-label="Show on a screen">
     <div className="show__sheet-head"><strong>Show on a screen</strong><button type="button" className="button" onClick={onClose}>Done</button></div>
-    <p>Open this on the computer that drives the TV or projector, signed in to libre.church. It shows the {screenName(screen)} slides full screen.</p>
+    <p className="show-run__following" role="status">{following.count
+      ? `${following.count} screen${following.count === 1 ? ' follows' : 's follow'} this service${here.length ? ` · on this computer: ${here.map(screenName).join(', ')}` : ''}.`
+      : 'No screen follows this service right now.'}</p>
+    {choices.length > 1 && <div className="show__screens" role="group" aria-label="Which screen">
+      {choices.map(choice => <button key={choice} type="button" aria-pressed={which === choice} onClick={() => setWhich(choice)}>{screenName(choice)}</button>)}
+    </div>}
+    <p>{which === stage
+      ? 'The stage-facing screen is for singers and the speaker: the words on screen now and what comes next. Open it on the computer that drives the screen facing the stage, signed in to libre.church.'
+      : `Open this on the computer that drives the TV or projector, signed in to libre.church. It shows the ${screenName(which)} slides full screen.`}</p>
     <div className="show__qr" dangerouslySetInnerHTML={{ __html: code }} />
     <p className="show__url">{url}</p>
     <div className="editor__actions">
-      <button type="button" className="button button--primary" onClick={() => window.open(url, 'libre-show-screen', 'popup,width=960,height=540')}>Open on this computer</button>
+      <button type="button" className="button button--primary" onClick={() => window.open(url, `libre-show-screen-${which}`, 'popup,width=960,height=540')}>Open on this computer</button>
       <button type="button" className="button" onClick={() => navigator.clipboard?.writeText(url).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy link'}</button>
     </div>
     {link === 'unavailable' && <p className="muted">The church server doesn’t pass slides between devices yet, so a screen must be opened on this computer for now.</p>}
