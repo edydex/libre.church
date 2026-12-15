@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest'
-import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, titlePicture, translationCue, withCanvas, withTitleLook, withTitlePicture, withTitleText } from './editing.js'
+import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
+  withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -260,5 +261,73 @@ describe('the slide menu, with the workspace’s own steps', () => {
     expect(core.translationCueReservation(rows[0].cue.translationSettings, 'english')).toBeCloseTo(0.12)
     project = setTranslationCue(core, project, rows[0], null)
     expect(rowsFor(core, project, 'english')[0].cue.translationAction).toBeUndefined()
+  })
+})
+
+describe('the bar under the slide', () => {
+  const outline = (project, id, text) => slideFields(core, project, rowsFor(core, project, 'english').find(row => row.itemId === id), 'english').fields.filter(field => field.part === 'row' && !field.value).at(-1).apply(project, text)
+
+  test('a quote is aligned part by part and sized; the screens draw it so', () => {
+    let { id, project } = addSlide(core, blank(), 'quote', null)
+    const row = () => rowsFor(core, project, 'english').find(item => item.itemId === id)
+    project = slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Source').apply(project, 'Paul')
+    expect(textLayout(core, project, row(), 'english')).toMatchObject({ parts: ['bodyAlign', 'creditAlign'], creditAlign: 'right', sized: true })
+    project = withAlignment(core, project, id, 'creditAlign', 'left')
+    project = withTextSize(core, project, id, 999).project
+    expect(project.items[id].textStyle).toEqual({ creditAlign: 'left', bodySize: 160 })
+    expect(textLayout(core, project, row(), 'english')).toMatchObject({ creditAlign: 'left', size: 160 })
+    expect(deckFor(core, project, 'service-test').slides[0].cue.textStyle).toMatchObject({ creditAlign: 'left', bodySize: 160 })
+  })
+
+  test('a main point can show the sermon title or an earlier point as its heading', () => {
+    let title = addSlide(core, blank(), 'title', null)
+    let project = slideFields(core, title.project, rowsFor(core, title.project, 'english')[0], 'english').fields[0].apply(title.project, 'Strong in the Lord')
+    const first = addSlide(core, project, 'point', title.id)
+    project = outline(first.project, first.id, 'Remember')
+    const second = addSlide(core, project, 'point', first.id)
+    project = outline(second.project, second.id, 'Gird yourselves')
+    const choice = headingChoice(core, project, second.id, 'english')
+    expect(choice.value).toBe('auto')
+    expect(choice.options.map(option => option.label)).toEqual(['Automatic · the latest point', 'Sermon title · Strong in the Lord', 'I. Remember', 'II. Gird yourselves'])
+    project = withHeadingChoice(core, project, second.id, choice.options[2].value)
+    expect(project.items[second.id].sermonHeading).toEqual({ source: 'point', key: 'I' })
+    const cueId = rowsFor(core, project, 'english').find(row => row.itemId === second.id).id
+    const shown = deckFor(core, project, 'service-test').slides.find(slide => slide.id === cueId)
+    expect(shown.cue.channels.english.blocks.find(block => block.role === 'title').text).toBe('I. Remember')
+    expect(withHeadingChoice(core, project, second.id, 'auto').items[second.id].sermonHeading).toBeUndefined()
+  })
+
+  test('a Bible passage gets a size for all its pages, and says which translation it shows', () => {
+    const now = '2027-01-01T00:00:00.000Z'
+    const verses = Array.from({ length: 12 }, (_, index) => ({ number: index + 1, text: `In the beginning was the Word, and the Word was with God, and the Word was God, verse ${index + 1}.` }))
+    const passage = { type: 'bible', reference: 'John 1:1-12', translationId: 'BSB', attribution: '(BSB)', spans: [], verses }
+    let project = blank()
+    project.items['bible-1'] = { id: 'bible-1', kind: 'bible', title: 'John 1:1-12', presetId: 'wotbc-sermon-scripture', createdAt: now, updatedAt: now, operatorNotes: '',
+      range: { bookId: 'John', start: { chapter: 1, verse: 1 }, end: { chapter: 1, verse: 12 } }, passagesByChannel: { english: { ...passage }, russian: { ...passage }, media: { ...passage } } }
+    project.rootItemIds.push('bible-1')
+    project = prepareLoaded(core, project)
+    expect(passageTranslation(core, project, 'bible-1', 'english')).toEqual({ value: 'BSB', edited: false })
+    const result = withTextSize(core, project, 'bible-1', 120)
+    const pages = rowsFor(core, result.project, 'english').filter(row => row.cue && row.kind === 'bible')
+    expect(pages.length).toBeGreaterThan(1)
+    expect(pages.every(row => result.project.items[row.itemId].textStyle?.bodySize === 120)).toBe(true)
+    expect(result.project.items[result.selectedId]).toBeTruthy()
+  })
+
+  test('a picture’s fit and description, a blank’s screens, a free-form layout on every screen', () => {
+    const picture = { id: `sha256:${'c'.repeat(64)}`, kind: 'image', mediaType: 'image/png', fileName: 'cross.png', storedName: `${'c'.repeat(64)}.png`, size: 140,
+      sha256: 'c'.repeat(64), createdAt: '2027-01-01T00:00:00.000Z', width: 64, height: 36, orientation: 1, altText: 'cross', attribution: '' }
+    let slide = addPictureSlide(core, blank(), picture, null)
+    let project = withPictureSlide(core, slide.project, slide.id, { fit: 'fill', altText: 'A cross on a hill' })
+    expect(project.items[slide.id]).toMatchObject({ fit: 'fill', altText: 'A cross on a hill' })
+    const blankSlide = addSlide(core, project, 'blank', slide.id)
+    project = withBlankScreens(core, blankSlide.project, blankSlide.id, ['russian', 'english'])
+    expect(project.items[blankSlide.id].channelIds).toEqual(['english', 'russian'])
+    const free = addSlide(core, project, 'other', blankSlide.id)
+    project = withCanvas(core, free.project, free.id, 'english', [newCanvasObject('text', { text: 'Be strong' })])
+    project = withCanvasEverywhere(core, project, free.id, 'english')
+    expect(canvasObjects(project, free.id, 'russian')).toMatchObject([{ text: 'Be strong' }])
+    expect(readingLook(project, free.id)).toBeNull()
+    expect(() => documentSourceFor(core, project)).not.toThrow()
   })
 })
