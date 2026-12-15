@@ -1,6 +1,7 @@
 // Editing a service in the Show editor, with the workspace planner's own steps (bundled in
 // vendor/show-core), so a service built here is the same as one built in the workspace.
 import { churchApi, currentChurch, currentSession } from '../lib/church.js'
+import { records, songRecord } from './library.js'
 
 export const uuid = () => globalThis.crypto.randomUUID()
 const copy = value => JSON.parse(JSON.stringify(value))
@@ -58,7 +59,8 @@ export function slideFields(core, project, row, screen, { expanded = null } = {}
     })
     return { fields, note: '' }
   }
-  if (item.kind === 'blank' || item.kind === 'picture' || item.kind === 'video') return { fields: [], note: '' }
+  if (item.kind === 'video') return { fields: [], note: 'The video opens paused. On the desktop app, the first Right or Space plays it; Space pauses or resumes; Right goes on to the next slide.' }
+  if (item.kind === 'blank' || item.kind === 'picture') return { fields: [], note: '' }
   const fields = []
   blocks.forEach((block, index) => {
     if (block.type !== 'text' || !core.editablePreviewBlock(project, row, screen, block)) return
@@ -190,24 +192,31 @@ export function withTitlePicture(core, project, itemId, screen, asset) {
 // ── Pictures and free-form slides ────────────────────────────────────────────────────────────────
 
 const PICTURE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+const VIDEO_TYPES = { 'video/mp4': 'mp4', 'video/webm': 'webm' }
 
-/** Sends a picture to the church server (kept by its SHA-256, as the planner does) and describes it. */
-export async function uploadPicture(file) {
-  if (!PICTURE_TYPES[file?.type]) throw new Error('Choose a PNG, JPEG or WebP picture.')
-  if (file.size < 1 || file.size > 75 * 1024 * 1024) throw new Error('Choose a picture no larger than 75 MB.')
+/** Sends a picture or video to the church server (kept by its SHA-256, as the planner does) and describes it. */
+async function uploadMedia(file, kind) {
+  const types = kind === 'video' ? VIDEO_TYPES : PICTURE_TYPES
+  if (!types[file?.type]) throw new Error(kind === 'video' ? 'Choose an MP4 or WebM video.' : 'Choose a PNG, JPEG or WebP picture.')
+  const limit = kind === 'video' ? 250 : 75
+  if (file.size < 1 || file.size > limit * 1024 * 1024) throw new Error(`Choose a ${kind === 'video' ? 'video' : 'picture'} no larger than ${limit} MB.`)
   const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(value => value.toString(16).padStart(2, '0')).join('')
   const assetId = `sha256:${sha256}`
   const church = currentChurch(), session = currentSession()
   const response = await fetch(`${church.apiBaseUrl}/community/service-documents/assets/${encodeURIComponent(assetId)}`, { method: 'PUT', credentials: 'omit', cache: 'no-store',
     headers: { Accept: 'application/json', 'Content-Type': file.type, Authorization: `Community ${session.token}` }, body: file })
   const result = await response.json().catch(() => null)
-  if (!response.ok || !result?.asset) throw new Error(result?.error || `The picture did not upload (${response.status}).`)
+  if (!response.ok || !result?.asset) throw new Error(result?.error || `The ${kind === 'video' ? 'video' : 'picture'} did not upload (${response.status}).`)
   const name = (file.name || '').normalize('NFC').replace(/[\\/\p{Cc}]/gu, '-').trim().slice(0, 180)
   const metadata = result.asset
-  return { url: URL.createObjectURL(file), asset: { id: assetId, kind: 'image', mediaType: metadata.mediaType, fileName: name || `picture.${PICTURE_TYPES[file.type]}`,
-    storedName: `${sha256}.${PICTURE_TYPES[metadata.mediaType] || PICTURE_TYPES[file.type]}`, size: metadata.size, sha256, createdAt: new Date().toISOString(),
-    width: metadata.width, height: metadata.height, orientation: metadata.orientation, altText: name.replace(/\.[^.]+$/u, ''), attribution: '' } }
+  const extension = types[metadata.mediaType] || types[file.type]
+  const asset = { id: assetId, kind, mediaType: metadata.mediaType, fileName: name || `${kind === 'video' ? 'video' : 'picture'}.${extension}`, storedName: `${sha256}.${extension}`,
+    size: metadata.size, sha256, createdAt: new Date().toISOString(), altText: name.replace(/\.[^.]+$/u, ''), attribution: '' }
+  if (kind !== 'video') Object.assign(asset, { width: metadata.width, height: metadata.height, orientation: metadata.orientation })
+  return { url: URL.createObjectURL(file), asset }
 }
+export const uploadPicture = file => uploadMedia(file, 'image')
+export const uploadVideo = file => uploadMedia(file, 'video')
 
 /** A picture from a libre.show file, sent to the church server under the same SHA-256 name. */
 export async function uploadPictureBytes(asset, bytes) {
@@ -232,6 +241,31 @@ export function addPictureSlide(core, project, asset, selectedId) {
   if (parentId) next.items[parentId].childIds.splice(index, 0, id)
   else next.rootItemIds.splice(index, 0, id)
   return { id, project: next }
+}
+
+/** A video slide after the selected one, as the workspace adds them: it opens paused; the first screen plays its sound. */
+export function addVideoSlide(core, project, asset, selectedId) {
+  const id = `video-${uuid()}`
+  const now = new Date().toISOString()
+  const next = copy(project)
+  next.assets[asset.id] = asset
+  const { parentId, index } = core.insertionPoint(project, selectedId)
+  next.items[id] = { id, kind: 'video', title: asset.altText || 'Video', operatorNotes: 'First Right or Space starts playback. Space pauses or resumes; Right advances.',
+    createdAt: now, updatedAt: now, assetId: asset.id, channelIds: [...next.channelIds], audioChannelId: next.channelIds[0], fit: 'fit', presetId: 'video-fullscreen' }
+  if (parentId) next.items[parentId].childIds.splice(index, 0, id)
+  else next.rootItemIds.splice(index, 0, id)
+  return { id, project: core.normalizeServiceProject(next) }
+}
+
+/** A video slide's fit, its screens, the screen that plays its sound, or a new video. */
+export function withVideo(core, project, itemId, change, asset = null) {
+  const next = copy(project), item = next.items[itemId]
+  if (asset) { next.assets[asset.id] = asset; item.assetId = asset.id; item.title = asset.altText || item.title }
+  Object.assign(item, change)
+  // The screen with the sound always shows the video.
+  if (!item.channelIds.includes(item.audioChannelId)) item.channelIds = next.channelIds.filter(id => id === item.audioChannelId || item.channelIds.includes(id))
+  item.updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
 }
 
 /** A new object for a free-form slide, as the workspace makes them. */
@@ -270,19 +304,84 @@ export async function addSong(core, project, syncId, selectedId) {
   return { id: added.itemId, project: added.project, unaligned: added.unaligned }
 }
 
-/** "John 3:16-18" → the passage in the chosen English and Russian editions. */
-export async function addPassage(core, project, { reference, catalog, english, russian, sermon, selectedId }) {
-  const choice = core.passageReferenceChoices(reference).find(option => !option.invalidReason)
-  const problem = core.passageReferenceChoices(reference).find(option => option.invalidReason)?.invalidReason
-  if (!choice) throw new Error(problem || 'Type a passage such as John 3:16-18.')
-  if (choice.endChapter !== choice.startChapter) throw new Error('Choose verses from one chapter. Add the next chapter as another passage.')
-  const book = catalog.books.find(entry => entry.name === choice.book)
-  if (!book) throw new Error(`${choice.book} is not in this church’s Bible list.`)
-  const { passage } = await churchApi('community/service-documents/library/bible-passage', { method: 'POST', body: {
-    schemaVersion: 1, bookId: book.id, chapter: choice.startChapter, startVerse: choice.startVerse, endVerse: choice.endVerse, translations: { english, russian } } })
+/**
+ * What a typed passage could mean ("John 3:16-18", "1 chr 3 7-10", "John 8:31-32,44"), each with the
+ * church's own book, or why it can't be used. More than one choice means the book was unclear.
+ */
+export function passageChoices(core, catalog, text) {
+  if (!String(text || '').trim()) return []
+  return core.passageSelectionChoices(text).map(choice => {
+    const bookId = catalog.books.find(book => book.name === choice.book)?.id || ''
+    const invalidReason = choice.invalidReason || (choice.endChapter !== choice.startChapter ? 'Choose verses from one chapter. Add the next chapter as another passage.'
+      : !bookId ? `${choice.book} is not in this church’s Bible list.` : '')
+    return { book: choice.book, bookId, chapter: choice.startChapter, startVerse: choice.startVerse, endVerse: choice.endVerse, verseNumbers: choice.verseNumbers, invalidReason }
+  })
+}
+
+/** A passage as people write it: John 3:16–18, or John 8:31,32,44. */
+export const passageName = choice => `${choice.book} ${choice.chapter}:${choice.verseNumbers ? choice.verseNumbers.join(',')
+  : choice.endVerse === choice.startVerse ? choice.startVerse : `${choice.startVerse}–${choice.endVerse}`}`
+
+/** The chosen verses in the chosen English and Russian editions: a reading (title, pages, blank) or verses in the sermon. */
+export async function addPassage(core, project, { passage, catalog, english, russian, sermon, readingTemplate = 'centered', selectedId }) {
+  const { bookId, chapter, startVerse, endVerse, verseNumbers } = passage
+  if (!bookId || !(chapter >= 1) || !(startVerse >= 1) || !(endVerse >= startVerse)) throw new Error('Choose a book, a chapter and the verses.')
+  const result = await churchApi('community/service-documents/library/bible-passage', { method: 'POST', body: {
+    schemaVersion: 1, bookId, chapter, startVerse, endVerse, ...(verseNumbers ? { verseNumbers } : {}), translations: { english, russian } } })
   const name = id => catalog.translations.find(edition => edition.id === id)?.name || id
-  const added = core.addPassageToProject(project, passage, { selectedId, uuid, sermonPassage: sermon, translationNames: { english: name(english), russian: name(russian) } })
+  const added = core.addPassageToProject(project, result.passage, { selectedId, uuid, sermonPassage: sermon, readingTemplate,
+    translationNames: { english: name(english), russian: name(russian) } })
   return { id: added.selectId, project: added.project }
+}
+
+// ── From the church's libraries: a prepared sermon, saved Media slides ───────────────────────────
+
+/** The sermons prepared on the Sermons page, newest first. */
+export const listPreparedSermons = () => churchApi('community/sermon-presentations').then(result => result.items || [])
+
+const LINKED_SERMON = 'heritage-community-linked-sermon'
+
+/**
+ * A prepared sermon's slides, copied in whole as a sermon section after the selected slide (as the
+ * workspace's "Add whole sermon"). Following, the church server rebuilds that section whenever
+ * the preacher saves the sermon's slides.
+ */
+export async function addPreparedSermon(core, project, { syncId, follow, selectedId }) {
+  const result = await churchApi(`community/sermon-presentations/${encodeURIComponent(syncId)}`)
+  if (!result.serviceDocument) throw new Error('This sermon has no slides yet. Prepare them under Sermons first.')
+  const deck = core.parseHeritageServiceDocumentSource(result.serviceDocument.documentSource, { requireCanonical: false }).project
+  const origin = follow ? { provider: LINKED_SERMON, providerId: `slides-${syncId}`, itemId: syncId, revision: String(result.serviceDocument.revision || '') } : null
+  const imported = core.importSermonPresentation(project, deck, result.sermonDocument, selectedId, uuid, { origin })
+  return { id: imported.selectedId, project: imported.project, from: result.serviceDocument.syncId, assets: Object.keys(deck.assets) }
+}
+
+/** Slides kept in the church's Media to use in any service (a welcome, the offering, announcements). */
+export const listMediaSlides = () => churchApi('community/service-documents/library/slides').then(result => result.items || [])
+
+/** The kinds of slide that can be kept in Media, as in the workspace. */
+export const MEDIA_KINDS = ['picture', 'blank', 'notice', 'sermon']
+
+/** A copy of a saved slide after the selected one. */
+export function insertMediaSlide(core, project, template, selectedId) {
+  const added = core.insertReusableSlide(project, template.documentSource, selectedId, `media-${uuid()}`)
+  const assets = Object.keys(core.parseHeritageServiceDocumentSource(template.documentSource).project.assets)
+  return { id: added.selectedId, project: added.project, assets }
+}
+
+/** The slide kept in Media under a name; it may start every new service. Answers the new list. */
+export async function saveMediaSlide(core, project, itemId, { title, autoStart }) {
+  const documentSource = core.extractReusableSlide(project, itemId)
+  const result = await churchApi(`community/service-documents/library/slides/slide-${uuid()}`, { method: 'PUT', body: { title: title.trim(), autoStart: Boolean(autoStart), documentSource } })
+  return result.items || []
+}
+
+export const removeMediaSlide = id => churchApi(`community/service-documents/library/slides/${encodeURIComponent(id)}`, { method: 'PUT', body: { remove: true } }).then(result => result.items || [])
+
+/** A song saved to the church's library from here (as the Songs page saves one); answers its library id. */
+export async function createSong(form) {
+  const result = await records('songs?depth=0', { method: 'POST', body: songRecord(form) })
+  if (!result.doc?.syncId) throw new Error('The song was saved, but its library entry isn’t ready yet. Find it in the song search in a moment.')
+  return result.doc.syncId
 }
 
 /** The document the church server keeps, from the edited project. */
@@ -590,10 +689,71 @@ export function dropDestination(core, rows, ids, target, after) {
   return slides.slice(0, boundary).filter(row => !chosen.has(row.id)).length + 1
 }
 
-/** Sermon sections follow the slide order, as in the workspace: a title starts one; a song or reading ends it. */
+/** Sermon sections follow the slide order, as in the workspace: a title starts one; a song, reading or section divider ends it. */
 export function regroupSermons(core, project) {
   const next = copy(project)
   return core.groupSermonSections(next) ? core.normalizeServiceProject(next) : project
+}
+
+// ── Section dividers: headings in the slide list, made by hand (never shown on a screen) ─────────
+
+/** A section divider: a section made by hand (not a song's, reading's or sermon's own group). */
+export const isDivider = (project, item) => item?.kind === 'group' && item.groupKind === 'section' && item.id.startsWith('group-')
+
+/** A new section after the selected slide (after its song, reading or sermon), as the workspace's "Section divider". */
+export function addSection(core, project, name, selectedId) {
+  const id = `group-${uuid()}`, now = new Date().toISOString()
+  const next = copy(project)
+  // Chosen in the list, a section is followed by the new one, not filled with it.
+  const after = isDivider(project, project.items[selectedId]) && sectionPlace(project, selectedId, false)
+  const { parentId, index } = after ? { parentId: after.parentId, index: after.index + 1 } : core.insertionPoint(next, selectedId, false, true)
+  next.items[id] = { id, kind: 'group', groupKind: 'section', title: name.trim() || 'Section', operatorNotes: '', createdAt: now, updatedAt: now, childIds: [] }
+  ;(parentId ? next.items[parentId].childIds : next.rootItemIds).splice(index, 0, id)
+  return { id, project: core.normalizeServiceProject(next) }
+}
+
+/** A section's name in the slide list. */
+export function withSectionName(core, project, id, name) {
+  const next = copy(project)
+  next.items[id].title = name.trim() || 'Section'
+  next.items[id].updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
+}
+
+/** The divider goes; its slides stay where they are. */
+export function withoutSection(core, project, id) {
+  const next = copy(project)
+  const list = Object.values(next.items).find(item => item.kind === 'group' && item.childIds.includes(id))?.childIds || next.rootItemIds
+  list.splice(list.indexOf(id), 1, ...next.items[id].childIds)
+  delete next.items[id]
+  return core.normalizeServiceProject(next)
+}
+
+/**
+ * Slides moved to a place in the service's outline (the end of a section, just before one), with the
+ * workspace's own Move: a blank marks the place, the slides move to it, and the blank goes again.
+ */
+export function moveToPlace(core, project, ids, place) {
+  const holder = `blank-${uuid()}`
+  const marked = core.addProjectItem(project, { id: holder, kind: 'blank', title: 'Blank', channelIds: [...project.channelIds], presetId: 'blank-black', operatorNotes: '' },
+    { ...place, now: new Date().toISOString() })
+  const rows = core.plannerSlides(marked)
+  const chosen = new Set(core.selectedPlannerSlides(rows, ids).map(row => row.id))
+  const destination = rows.filter(row => row.cue && !chosen.has(row.id)).findIndex(row => row.itemId === holder) + 1
+  const result = core.changePlannerSelection(marked, ids, 'move', destination)
+  const next = copy(result.project)
+  const list = Object.values(next.items).find(item => item.kind === 'group' && item.childIds.includes(holder))?.childIds || next.rootItemIds
+  list.splice(list.indexOf(holder), 1)
+  delete next.items[holder]
+  const gone = new Set(core.plannerSlides(result.project).filter(row => row.itemId === holder).map(row => row.id))
+  return { project: core.normalizeServiceProject(next), selectedIds: result.selectedIds.filter(id => !gone.has(id)), activeId: gone.has(result.activeId) ? null : result.activeId }
+}
+
+/** Where a section is: inside it at the end, or just before it. */
+export function sectionPlace(project, id, into) {
+  if (into) return { parentId: id, index: project.items[id].childIds.length }
+  const parent = Object.values(project.items).find(item => item.kind === 'group' && item.childIds.includes(id))
+  return { parentId: parent?.id || null, index: (parent?.childIds || project.rootItemIds).indexOf(id) }
 }
 
 /** Sections a deletion left empty go too (an empty section made on purpose stays). */
