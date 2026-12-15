@@ -156,8 +156,31 @@ export default function CanvasEditor({ core, project, itemId, screen, surface, t
         <button type="button" className="button" onClick={() => order(-1)} aria-label="Send backward">Back</button>
         <button type="button" className="button show-edit__delete" onClick={remove}>Remove</button>
       </span>}
+      {selected && <span className="show-canvas__numbers" role="group" aria-label="Exact place and size">
+        {[['x', 'Left %'], ['y', 'Top %'], ['width', 'Width %'], ['height', 'Height %']].map(([key, label]) => <NumberField key={`${selected.id}|${key}`} label={label}
+          value={Math.round(selected.frame[key] * 100)} min={key === 'x' || key === 'y' ? 0 : 1} max={100} onCommit={value => patch({ frame: inside({ ...selected.frame, [key]: value / 100 }) })} />)}
+        <NumberField key={`${selected.id}|rotation`} label="Turn °" value={Math.round(selected.frame.rotation)} min={-180} max={180} onCommit={value => patch({ frame: { ...selected.frame, rotation: value } })} />
+        {selected.type === 'text' && <NumberField key={`${selected.id}|size`} label="Text size" value={selected.fontSize} min={16} max={240} onCommit={value => patch({ fontSize: value })} />}
+        {['brace', 'circle'].includes(selected.type) && <NumberField key={`${selected.id}|line`} label="Line width" value={selected.lineWidth} min={1} max={30} onCommit={value => patch({ lineWidth: value })} />}
+      </span>}
     </div>
     <p className="muted show-edit__tip">{selected ? (selected.type === 'text' ? 'Drag to move, the corner to resize, the dot to turn. Tap the text again (or double-click) to type; select words to format them.' : 'Drag to move, the corner to resize, the dot to turn.') : 'Choose an object on the slide, or add one.'} Each language has its own layout.</p>
     </>, tools)}
   </>
 }
+
+/** A number typed in: written on Enter or when leaving the box, kept within its limits; Escape puts it back. */
+function NumberField({ label, value, min, max, onCommit }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => { setText(String(value)) }, [value])
+  const commit = () => {
+    const typed = Number(text)
+    if (text.trim() === '' || !Number.isFinite(typed)) { setText(String(value)); return }
+    const next = clamp(Math.round(typed), min, max)
+    setText(String(next))
+    if (next !== value) onCommit(next)
+  }
+  return <label><span>{label}</span><input type="number" inputMode="numeric" min={min} max={max} value={text} onChange={event => setText(event.target.value)} onBlur={commit}
+    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit() } else if (event.key === 'Escape') { event.stopPropagation(); setText(String(value)) } }} /></label>
+}
+

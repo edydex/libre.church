@@ -10,7 +10,7 @@ import { ALIGN_ROLES, MEDIA_KINDS, addPictureSlide, addVideoSlide, canvasObjects
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
   withHeadingChoice, withPictureSlide, withReadingLook, withSectionName, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture, withTitleTranslation, withTranslation, withVideo,
-  withoutSection } from './editing.js'
+  withoutSection, slideSettings, withSlideSettings } from './editing.js'
 import AddSheet from './AddSheet.jsx'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
@@ -93,6 +93,7 @@ export default function ShowEditPage() {
   const [menu, setMenu] = useState(null)
   const [cueFor, setCueFor] = useState(null)
   const [moveFor, setMoveFor] = useState(null)
+  const [settingsFor, setSettingsFor] = useState(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const navigate = useNavigate()
   const transfer = useTransfer()
@@ -568,11 +569,13 @@ export default function ShowEditPage() {
       onCue={action => action === 'start' ? setCueFor(menu.row) : change(current => setTranslationCue(core, current, menu.row, action))}
       onRestore={() => change(current => restorePassage(core, current, menu.row, screen), { note: 'The edition’s own words are back. Save to keep it.' })}
       onDelete={() => removeSlides(menu.ids)}
-      onKeep={() => { setPlace(null); setAdding('media') }} onOpenSection={id => { setPlace(id); fresh.current = id }}
+      onKeep={() => { setPlace(null); setAdding('media') }} onSettings={() => setSettingsFor(menu.row)} onOpenSection={id => { setPlace(id); fresh.current = id }}
       onAddInto={id => { setPlace(id); setAdding('sermon') }}
       onUngroup={id => change(current => withoutSection(core, current, id), { note: 'The divider is gone; its slides stay where they were.' })} />}
     {cueFor && <TranslationCueSheet row={cueFor} core={core} onClose={() => setCueFor(null)}
       onSave={settings => { if (change(current => setTranslationCue(core, current, cueFor, 'start', settings), { note: 'Translation starts at this slide. Save to keep it.' })) setCueFor(null) }} />}
+    {settingsFor && project.items[settingsFor.itemId] && <SettingsSheet project={project} row={settingsFor} onClose={() => setSettingsFor(null)}
+      onSave={values => { if (!Object.keys(values).length || change(current => withSlideSettings(core, current, settingsFor, values), { note: 'Slide settings changed. Save to keep them.' })) setSettingsFor(null) }} />}
     {moveFor && <MoveSheet menu={moveFor} total={slides.length} onClose={() => setMoveFor(null)}
       onMove={number => { setMoveFor(null); runOnSlides(current => moveSlidesTo(core, current, moveFor.ids, number)) }} />}
     <FormatBar state={formatBar} />
@@ -835,7 +838,7 @@ function EditList({ parts, rows, active, selection, isOpen, onToggle, onPick, on
 }
 
 /** What can be done to a slide, as in the workspace's right-click menu. */
-function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDuplicate, onMoveTo, onMoveToAsk, onCue, onRestore, onDelete, onKeep, onOpenSection, onAddInto, onUngroup }) {
+function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDuplicate, onMoveTo, onMoveToAsk, onCue, onRestore, onDelete, onKeep, onSettings, onOpenSection, onAddInto, onUngroup }) {
   const { row, ids } = menu
   const chosen = slides.filter(slide => ids.includes(slide.id) || core.selectedPlannerSlides(rows, ids).some(found => found.id === slide.id))
   const first = chosen[0]?.number || row.number || 1
@@ -857,6 +860,7 @@ function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDupli
   const keepable = chosen.length <= 1 && MEDIA_KINDS.includes(project.items[row.itemId]?.kind)
   return <ContextMenu x={menu.x} y={menu.y} label="Slide actions" onClose={onClose}>
     <p className="show-menu__label">{chosen.length > 1 ? `${row.title || 'Slides'} · ${chosen.length} slides` : `Slide ${row.number}`}</p>
+    {(chosen.length <= 1 || row.sectionItemId || core.isSongTitleSlide(row)) && <button type="button" role="menuitem" onClick={() => { onClose(); onSettings() }}>Slide settings…</button>}
     <button type="button" role="menuitem" onClick={onDuplicate}>Duplicate</button>
     <button type="button" role="menuitem" disabled={first <= 1} onClick={() => onMoveTo(first - 1)}>Move up</button>
     <button type="button" role="menuitem" disabled={first >= last} onClick={() => onMoveTo(first + 1)}>Move down</button>
@@ -923,6 +927,46 @@ function TranslationCueSheet({ core, row, onSave, onClose }) {
     </>}
     <p className="muted">Choose the sound source (the mixer or this computer) in the desktop app before the service.</p>
     <div className="editor__actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button button--primary">Save translation cue</button></div>
+  </form>
+}
+
+/**
+ * A slide's settings, as the workspace's: its name and notes for the operator, and what its kind
+ * or its sermon adds. Written together with Done, as one change (one Undo).
+ */
+function SettingsSheet({ project, row, onSave, onClose }) {
+  const start = useMemo(() => slideSettings(project, row), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [values, setValues] = useState(start)
+  const set = change => setValues(current => ({ ...current, ...change }))
+  const changed = () => Object.fromEntries(Object.entries(values).filter(([key, value]) => key !== 'languages' && value !== null && JSON.stringify(value) !== JSON.stringify(start[key])))
+  useEffect(() => {
+    const keys = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [onClose])
+  const kind = project.items[row.itemId].kind
+  return <form className="show__sheet show-edit__settings" role="dialog" aria-label={`Settings for slide ${row.number}`} onSubmit={event => { event.preventDefault(); onSave(changed()) }}>
+    <div className="show__sheet-head"><strong>Slide {row.number} settings</strong></div>
+    <label className="field"><span>Name</span><input aria-label="Name" value={values.name} maxLength={200} autoFocus onChange={event => set({ name: event.target.value })} />
+      <small className="muted">What the operator sees on the Show page and in the desktop app.</small></label>
+    <label className="field"><span>Notes for the operator</span><textarea aria-label="Notes for the operator" rows={3} value={values.notes} placeholder="A cue, a reminder, who speaks next" onChange={event => set({ notes: event.target.value })} />
+      <small className="muted">Shown under the slide on the Show page and in the desktop app; never on the screens.</small></label>
+    {values.credit !== null && <label className="field"><span>Picture credit</span><input aria-label="Picture credit" value={values.credit} placeholder="Photographer or source" onChange={event => set({ credit: event.target.value })} /></label>}
+    {values.credits !== null && <label className="field"><span>Song credit (bottom right of the title slide)</span><input aria-label="Song credit (bottom right of the title slide)" value={values.credits} maxLength={500} placeholder="Words and music by…" onChange={event => set({ credits: event.target.value })} /></label>}
+    {values.main !== null && values.languages.length > 1 && <label className="field"><span>Song’s main language</span>
+      <select aria-label="Song’s main language" value={values.main} onChange={event => set({ main: event.target.value })}>
+        {values.languages.map(id => <option key={id} value={id}>{screenName(id)}</option>)}</select>
+      <small className="muted">Slides set to another language on their own keep it.</small></label>}
+    {values.stage !== null && <label className="field"><span>Stage-facing screen</span>
+      <select aria-label="Stage-facing screen for this song" value={values.stage} onChange={event => set({ stage: event.target.value })}>
+        {start.stage === 'inherit' && <option value="inherit">The song’s lyrics</option>}
+        <option value="next">The line being sung and the next one</option><option value="hidden">Nothing</option></select></label>}
+    {values.hints !== null && <label className="editor__check"><input type="checkbox" checked={values.hints} onChange={event => set({ hints: event.target.checked })} />
+      <span>The stage-facing screen shows what comes next <small className="muted">(for every slide in this sermon)</small></span></label>}
+    {values.following !== null && <label className="editor__check"><input type="checkbox" checked={values.following} onChange={event => set({ following: event.target.checked })} />
+      <span>Keep this sermon updated from the preacher’s slides <small className="muted">(when they save, this section changes; slides added inside it here are replaced)</small></span></label>}
+    {kind === 'bible' && <p className="muted">The passage keeps each edition’s exact words. To show other verses, add another passage.</p>}
+    <div className="editor__actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button button--primary">Done</button></div>
   </form>
 }
 
