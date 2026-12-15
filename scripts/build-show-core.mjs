@@ -54,6 +54,8 @@ const presentation = require(${from(heritage, 'src/components/plannerPresentatio
 const formatting = require(${from(heritage, 'packages/service-core/node/services/project/SlideFormatting.js')})
 const selection = require(${from(heritage, 'src/components/plannerSelection.ts')})
 const cueSettings = require(${from(heritage, 'packages/service-core/node/services/project/TranslationCueSettings.js')})
+const outline = require(${from(heritage, 'src/components/plannerOutline.ts')})
+const sermonContext = require(${from(heritage, 'packages/service-core/node/services/project/SermonContext.js')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   normalizeServiceProject: core.normalizeServiceProject,
@@ -87,6 +89,13 @@ module.exports = {
   setSlideTranslationCue: slides.setSlideTranslationCue,
   normalizeTranslationCueSettings: cueSettings.normalizeSettings,
   translationCueReservation: cueSettings.reservation,
+  parseOutline: outline.parseOutline,
+  serializeOutline: outline.serializeOutline,
+  outlineWithGuides: outline.outlineWithGuides,
+  outlineEditorRows: outline.outlineEditorRows,
+  updateOutlineRow: outline.updateOutlineRow,
+  nextPointPrefix: templates.nextPointPrefix,
+  resolveSermonContext: sermonContext.resolveSermonContext,
 }
 `
 await build({
