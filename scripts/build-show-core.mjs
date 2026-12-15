@@ -65,6 +65,7 @@ const reading = require(${from(heritage, 'src/components/readingTemplates.ts')})
 const sermonSections = require(${from(heritage, 'src/components/plannerSermonSections.ts')})
 const sermonImport = require(${from(heritage, 'src/components/importSermonPresentation.ts')})
 const reusable = require(${from(heritage, 'src/components/plannerReusableSlides.ts')})
+const songPresentation = require(${from(heritage, 'packages/service-core/node/services/project/SongPresentation.js')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   normalizeServiceProject: core.normalizeServiceProject,
@@ -120,6 +121,8 @@ module.exports = {
   insertReusableSlide: reusable.insertReusableSlide,
   extractReusableSlide: reusable.extractReusableSlide,
   passageSelectionChoices: reference.passageSelectionChoices,
+  setSongChannelTreatment: core.setSongChannelTreatment,
+  presentationSecondaryChannelId: songPresentation.presentationSecondaryChannelId,
 }
 `
 await build({

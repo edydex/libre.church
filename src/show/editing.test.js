@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
   withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText,
   dropDestination, listParts, regroupSermons, withoutEmptiedGroups, addSection, withSectionName, withoutSection, moveToPlace, sectionPlace, passageChoices, passageName,
-  addVideoSlide, withVideo, insertMediaSlide } from './editing.js'
+  addVideoSlide, withVideo, insertMediaSlide, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -467,6 +467,52 @@ describe('adding more: section dividers, verses chosen by hand, videos, slides k
     expect(rowsFor(core, made.project, 'english').map(row => row.title)).toEqual(['One', 'Two', 'Welcome'])
     expect(made.id).toMatch(/^media-/)
     expect(made.assets).toEqual([])
+  })
+})
+
+describe('slide settings', () => {
+  const rowOf = (project, itemId) => rowsFor(core, project, 'english').find(row => row.cue && row.itemId === itemId)
+
+  test('a slide’s name and notes for the operator, written as one change', () => {
+    const made = addSlide(core, blank(), 'quote', null)
+    const row = rowOf(made.project, made.id)
+    expect(slideSettings(made.project, row)).toMatchObject({ notes: '', hints: null, following: null, credits: null, credit: null, stage: null })
+    const project = withSlideSettings(core, made.project, row, { name: 'Welcome', notes: '  Wait for the band  ' })
+    expect(project.items[made.id]).toMatchObject({ title: 'Welcome', operatorNotes: 'Wait for the band' })
+    expect(core.compileServiceProject(project, { allowEmpty: true }).cues[row.id].operatorNotes).toBe('Wait for the band')
+    // An empty name keeps the old one.
+    expect(withSlideSettings(core, project, row, { name: '  ' }).items[made.id].title).toBe('Welcome')
+  })
+
+  test('next-slide hints are set once for the whole sermon, from any of its slides', () => {
+    const title = addSlide(core, blank(), 'title', null)
+    let project = regroupSermons(core, title.project)
+    const point = addSlide(core, project, 'point', title.id)
+    project = regroupSermons(core, point.project)
+    const row = rowOf(project, point.id)
+    expect(slideSettings(project, row).hints).toBe(true)
+    project = withSlideSettings(core, project, row, { hints: false })
+    expect(project.items[title.id].sermonPresentation).toEqual({ showText: true, darkenBackground: true, showNextSlideHints: false })
+    expect(slideSettings(project, rowOf(project, title.id)).hints).toBe(false)
+    expect(core.compileServiceProject(project, { allowEmpty: true }).cues[row.id].showNextSlideHints).toBe(false)
+  })
+
+  test('a picture’s credit', () => {
+    const asset = { id: `sha256:${'b'.repeat(64)}`, kind: 'image', mediaType: 'image/png', fileName: 'sky.png', storedName: `${'b'.repeat(64)}.png`, size: 10, sha256: 'b'.repeat(64),
+      createdAt: '2027-01-01T00:00:00.000Z', width: 1920, height: 1080, orientation: 1, altText: 'sky', attribution: '' }
+    const made = addPictureSlide(core, blank(), asset, null)
+    const row = rowOf(made.project, made.id)
+    expect(slideSettings(made.project, row).credit).toBe('')
+    expect(withSlideSettings(core, made.project, row, { credit: 'Photo: J. Doe ' }).items[made.id].attribution).toBe('Photo: J. Doe')
+  })
+
+  test('the Show page shows notes people wrote, not the ones the workspace writes itself', () => {
+    expect(notesForOperator('  Pause for prayer ')).toBe('Pause for prayer')
+    const made = addSlide(core, blank(), 'quote', null)
+    const marked = JSON.parse(JSON.stringify(made.project)); marked.items[made.id].operatorNotes = 'From Community song song-abc v3.'
+    expect(slideSettings(core.normalizeServiceProject(marked), rowOf(made.project, made.id)).notes).toBe('')
+    for (const made of ['From Community song song-abc v3.', 'Exact Bible text and attribution pinned from the selected editions.\nEnglish source: x', 'Arrangement item 2', VIDEO_NOTE, '', undefined])
+      expect(notesForOperator(made)).toBe('')
   })
 })
 
