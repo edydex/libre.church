@@ -694,7 +694,8 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__picture { display: grid; gap: .7rem; max-width: 26rem; }
 .show-add__back { justify-self: start; }
 .show-add__heading { margin: 0; }
-.show-add__slide sup { font-size: .6em; vertical-align: .55em; line-height: 0; }
+/* A passage in the sermon starts with its reference, in the heading's color. */
+.show-add__slide .show-add__ref { font-size: 1em; }
 .show-add__sketch--other { background: #000; }
 .show-add__picture p { margin: 0; }
 .show-add__picture .button { justify-self: start; }
