@@ -56,6 +56,12 @@ const selection = require(${from(heritage, 'src/components/plannerSelection.ts')
 const cueSettings = require(${from(heritage, 'packages/service-core/node/services/project/TranslationCueSettings.js')})
 const outline = require(${from(heritage, 'src/components/plannerOutline.ts')})
 const sermonContext = require(${from(heritage, 'packages/service-core/node/services/project/SermonContext.js')})
+const typography = require(${from(heritage, 'packages/service-core/node/services/project/SlideTypography.js')})
+const plannerTypography = require(${from(heritage, 'src/components/plannerTypography.ts')})
+const reflow = require(${from(heritage, 'src/components/plannerScriptureReflow.ts')})
+const translations = require(${from(heritage, 'src/components/plannerScriptureTranslations.ts')})
+const songLanguages = require(${from(heritage, 'src/components/plannerSongLanguages.ts')})
+const reading = require(${from(heritage, 'src/components/readingTemplates.ts')})
 module.exports = {
   parseHeritageServiceDocumentSource: core.parseHeritageServiceDocumentSource,
   normalizeServiceProject: core.normalizeServiceProject,
@@ -96,6 +102,16 @@ module.exports = {
   updateOutlineRow: outline.updateOutlineRow,
   nextPointPrefix: templates.nextPointPrefix,
   resolveSermonContext: sermonContext.resolveSermonContext,
+  textPreset: typography.textPreset,
+  typographyItemIds: plannerTypography.typographyItemIds,
+  reflowScripture: reflow.reflowScripture,
+  scriptureTranslationScope: translations.scriptureTranslationScope,
+  scriptureTranslationRequest: translations.scriptureTranslationRequest,
+  hasScriptureEdits: translations.hasScriptureEdits,
+  replaceScriptureTranslation: translations.replaceScriptureTranslation,
+  setSongAudienceLanguage: songLanguages.setSongAudienceLanguage,
+  isSongTitleSlide: slides.isSongTitleSlide,
+  setReadingTemplate: reading.setReadingTemplate,
 }
 `
 await build({

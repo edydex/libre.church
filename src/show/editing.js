@@ -400,3 +400,160 @@ export function restorePassage(core, project, row, screen) {
   }
   return core.normalizeServiceProject(next)
 }
+
+// ── The bar under the slide: what can be set for the slide shown ─────────────────────────────────
+
+/** Which parts of a slide can be aligned, by the part typed in: text, heading or source. */
+export const ALIGN_ROLES = { body: 'bodyAlign', row: 'bodyAlign', heading: 'titleAlign', credit: 'creditAlign' }
+
+/** Kinds of slide whose words have an alignment and a size (a free-form slide sets them per object). */
+export const hasTextLayout = (project, row) => ['song', 'bible', 'sermon', 'notice'].includes(project.items[row?.itemId]?.kind) && project.items[row.itemId].sermonTemplate !== 'other'
+
+/** A slide's alignment for each part and its text size, as the screens draw them; `parts` are the roles it has. */
+export function textLayout(core, project, row, screen) {
+  const item = project.items[row.itemId], preset = core.textPreset(row.cue.presetId), style = item.textStyle || {}
+  const align = role => style[role] || preset[role] || (role === 'creditAlign' && !core.isSongTitleSlide(row) ? 'right' : 'center')
+  const roles = new Set((row.cue.channels?.[screen]?.blocks || []).map(block => block.role))
+  const parts = ['bodyAlign', ...(roles.has('title') ? ['titleAlign'] : []), ...(roles.has('credit') ? ['creditAlign'] : [])]
+  return { parts, bodyAlign: align('bodyAlign'), titleAlign: align('titleAlign'), creditAlign: align('creditAlign'),
+    size: Math.round(style.bodySize || row.cue.textStyle?.bodySize || preset.bodySize), sized: !core.isSongTitleSlide(row) }
+}
+
+/** One part aligned left, center or right (on every page of a Bible passage). */
+export function withAlignment(core, project, itemId, role, align) {
+  const next = copy(project)
+  for (const id of core.typographyItemIds(next, itemId)) next.items[id].textStyle = { ...next.items[id].textStyle, [role]: align }
+  return core.normalizeServiceProject(next)
+}
+
+export const TEXT_SIZES = { min: 32, max: 160, step: 4 }
+
+/**
+ * The text size. A song has one size for all its slides; a Bible passage's pages are laid out
+ * again at it, whole verses moving between pages and both languages keeping the same breaks.
+ * Returns the service, and for a passage the page to show and whether edited pages kept theirs.
+ */
+export function withTextSize(core, project, itemId, size) {
+  const bodySize = Math.min(TEXT_SIZES.max, Math.max(TEXT_SIZES.min, Math.round(size)))
+  if (project.items[itemId]?.kind === 'bible') return core.reflowScripture(project, itemId, bodySize)
+  const next = copy(project)
+  next.items[itemId].textStyle = { ...next.items[itemId].textStyle, bodySize }
+  return { project: core.normalizeServiceProject(next) }
+}
+
+/** The heading a main point or quote shows: automatic (the latest point or the title), the title, or a point. */
+export function headingChoice(core, project, itemId, screen) {
+  const options = core.resolveSermonContext(project)[itemId]?.headingOptions || []
+  if (!options.length) return null
+  const chosen = project.items[itemId].sermonHeading
+  const value = chosen ? chosen.source === 'title' ? 'title' : `point:${chosen.key}` : 'auto'
+  const text = option => option.textByChannel[screen] || Object.values(option.textByChannel).find(Boolean) || ''
+  return { value: value === 'auto' || options.some(option => option.value === value) ? value : 'auto',
+    options: [{ value: 'auto', label: 'Automatic · the latest point' }, ...options.map(option => ({ value: option.value, label: option.value === 'title' ? `Sermon title · ${text(option)}` : text(option) }))] }
+}
+
+export function withHeadingChoice(core, project, itemId, value) {
+  const next = copy(project), item = next.items[itemId]
+  if (value === 'auto') delete item.sermonHeading
+  else item.sermonHeading = value === 'title' ? { source: 'title' } : { source: 'point', key: value.slice('point:'.length) }
+  item.updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
+}
+
+/** A song's languages: the whole song in both or one, the first language of this slide, the title's translation. */
+export function songLanguages(core, project, row) {
+  const item = project.items[row.itemId], show = item?.songPresentation
+  if (item?.kind !== 'song' || !show) return null
+  const content = ['english', 'russian'].filter(id => item.variants?.[id]?.mode === 'content')
+  const audience = show.audienceLanguage || (show.stackedTranslation ? 'both' : content[0] || 'both')
+  const key = row.cue?.sourceLeafKey
+  return { audience, can: { both: Boolean(show.secondaryChannelId), english: content.includes('english'), russian: content.includes('russian') },
+    first: audience === 'both' && content.length > 1 && key ? { value: show.slidePrimaryChannelIds?.[key] || '', song: show.primaryChannelId, options: content } : null,
+    titleTranslation: core.isSongTitleSlide(row) && audience === 'both' ? { on: show.showTitleTranslation ?? show.stackedTranslation ?? false, can: Boolean(show.secondaryChannelId) } : null }
+}
+
+export const withSongAudience = (core, project, itemId, language) => core.setSongAudienceLanguage(project, itemId, language)
+
+/** Which language sings first on this slide of a two-language song ('' follows the song). */
+export function withSlideLanguage(core, project, row, channel) {
+  const next = copy(project), show = next.items[row.itemId].songPresentation
+  const choices = { ...show.slidePrimaryChannelIds }
+  if (channel) choices[row.cue.sourceLeafKey] = channel
+  else delete choices[row.cue.sourceLeafKey]
+  show.slidePrimaryChannelIds = choices
+  return core.normalizeServiceProject(next)
+}
+
+export function withTitleTranslation(core, project, itemId, on) {
+  const next = copy(project)
+  next.items[itemId].songPresentation = { ...next.items[itemId].songPresentation, showTitleTranslation: Boolean(on) }
+  return core.normalizeServiceProject(next)
+}
+
+/** The song in the church's library and the layout to remember for it, or null when it isn't from there. */
+export function songLayout(project, rows, itemId) {
+  const item = project.items[itemId]
+  const resourceId = Object.values(item?.variants || {}).find(value => value.mode === 'content')?.resourceId
+  const syncId = project.resources[resourceId]?.origin?.itemId
+  if (!syncId) return null
+  const lyric = rows.find(row => row.itemId === itemId && (row.cue?.presetId?.includes('lyrics') || row.cue?.presetId === 'wotbc-song-stacked'))
+  return { syncId, style: { ...item.textStyle, ...(lyric?.cue?.textStyle?.bodySize ? { bodySize: lyric.cue.textStyle.bodySize } : {}) } }
+}
+
+/** Saves a song's size and alignment in the church's library, for the next services it is added to. */
+export async function rememberSongLayout({ syncId, style }) {
+  try { return await churchApi(`community/service-documents/library/songs/${encodeURIComponent(syncId)}/layout`, { method: 'POST', body: style }) } catch (reason) {
+    if (reason?.status === 404) throw new Error('This song isn’t in the church’s song library (it may have come with an imported service), so its size can’t be remembered there.')
+    throw reason
+  }
+}
+
+/** The Bible translation a passage shows on one screen ('' when its pages differ). */
+export function passageTranslation(core, project, itemId, screen) {
+  const scope = core.scriptureTranslationScope(project, itemId)
+  if (!scope) return null
+  const ids = [...new Set(scope.itemIds.map(id => project.items[id].passagesByChannel?.[screen]?.translationId))]
+  return { value: ids.length === 1 ? ids[0] || '' : '', edited: core.hasScriptureEdits(project, scope, screen === 'russian' ? 'russian' : 'english') }
+}
+
+/**
+ * The passage in another translation on one screen (the stage-facing screen follows Russian):
+ * the same verses and page breaks, fetched from the church's Bible list.
+ */
+export async function withTranslation(core, project, itemId, screen, translationId, translationName) {
+  const scope = core.scriptureTranslationScope(project, itemId)
+  const { passage } = await churchApi('community/service-documents/library/bible-passage', { method: 'POST', body: core.scriptureTranslationRequest(project, scope, translationId) })
+  return core.replaceScriptureTranslation(project, scope, { channel: screen === 'russian' ? 'russian' : 'english', translationId, translationName: translationName || translationId,
+    passage: passage.passagesByChannel.english, sourceUrl: passage.sources?.english || '' })
+}
+
+/** A whole-screen picture: how it fills the screen, its description, or a new picture on every screen. */
+export function withPictureSlide(core, project, itemId, change, asset = null) {
+  const next = copy(project), item = next.items[itemId]
+  if (asset) {
+    next.assets[asset.id] = asset
+    item.assetIdsByChannel = Object.fromEntries(next.channelIds.map(id => [id, asset.id]))
+    delete item.assetId
+  }
+  Object.assign(item, change)
+  item.updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
+}
+
+/** The screens a blank slide makes black. */
+export function withBlankScreens(core, project, itemId, channelIds) {
+  const next = copy(project)
+  next.items[itemId].channelIds = next.channelIds.filter(id => channelIds.includes(id))
+  next.items[itemId].updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
+}
+
+/** A reading's title slide: the words centered, or the pre-sermon layout (passage, edition and topic placed on the slide). */
+export const readingLook = (project, itemId) => project.items[itemId]?.presetId === 'wotbc-reading-title' ? project.items[itemId].sermonTemplate === 'other' ? 'pre-sermon' : 'centered' : null
+export const withReadingLook = (core, project, itemId, look) => core.setReadingTemplate(project, itemId, look)
+
+/** A free-form slide laid out on every screen as on this one. */
+export function withCanvasEverywhere(core, project, itemId, screen) {
+  const objects = canvasObjects(project, itemId, screen)
+  return project.channelIds.filter(id => id !== screen).reduce((next, id) => core.editCanvasObjects(next, itemId, id, objects), project)
+}

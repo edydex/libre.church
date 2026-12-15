@@ -6,7 +6,10 @@ import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
 import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
-import { addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, duplicateSlides, guidedProject, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareAdded, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, titlePicture, translationCue, uploadPicture, uuid, withCanvas, withTitleLook, withTitlePicture } from './editing.js'
+import { ALIGN_ROLES, addPassage, addPictureSlide, addSlide, addSong, canvasObjects, deckFor, documentSourceFor, duplicateSlides, guidedProject, hasTextLayout, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited,
+  passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue,
+  uploadPicture, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withReadingLook, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture,
+  withTitleTranslation, withTranslation } from './editing.js'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 import Comments from './Comments.jsx'
@@ -20,6 +23,8 @@ const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes'], ['song', 'Son
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
   ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['other', 'Free-form slide', 'Text, pictures and shapes placed anywhere']]
 const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '', title: '' }
+// Language names short enough for a phone's header, as on the Show page.
+const SHORT_NAMES = { english: 'Eng', russian: 'Рус' }
 const draftKey = syncId => `libre-show:draft:${syncId}`
 const readDraft = syncId => { try { return JSON.parse(localStorage.getItem(draftKey(syncId))) } catch { return null } }
 const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draftKey(syncId), JSON.stringify(value)) : localStorage.removeItem(draftKey(syncId)) } catch { /* storage full or off */ } }
@@ -53,6 +58,12 @@ export default function ShowEditPage() {
   // again (the next row after Enter, a sub-point just opened).
   const [expanded, setExpanded] = useState(null)
   const follow = useRef(null)
+  // The bar under the slide: the part last typed in (what alignment applies to), the church's Bible
+  // list, a size being changed step by step, and work that waits on the church server.
+  const [part, setPart] = useState('body')
+  const [catalog, setCatalog] = useState(null)
+  const sizing = useRef(null)
+  const [busy, setBusy] = useState(false)
   // On a phone the slide's words are too small to type on, so a tap opens them in a sheet instead.
   const [sheet, setSheet] = useState(null)
   // Pictures: for a free-form slide's object, or a whole-screen picture slide.
@@ -108,7 +119,12 @@ export default function ShowEditPage() {
   const rows = useMemo(() => core && project ? rowsFor(core, project, screen) : [], [core, project, screen])
   const slides = rows.filter(row => row.cue)
   const row = slides.find(item => item.id === selected) || slides[0] || null
-  useEffect(() => { setExpanded(null); follow.current = null }, [row?.id, screen])
+  useEffect(() => { setExpanded(null); follow.current = null; setPart('body') }, [row?.id, screen])
+  const bible = row && project.items[row.itemId]?.kind === 'bible'
+  useEffect(() => {
+    if (!bible || catalog) return
+    churchApi('community/service-documents/library/bible-passage').then(setCatalog, () => setCatalog({ translations: [], books: [] }))
+  }, [bible, catalog])
   const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen, { expanded }) : { fields: [], note: '' }, [core, project, row, screen, expanded])
   // The slide as it is edited: its empty parts show their grey words, which never reach the screens.
   const deck = useMemo(() => {
@@ -141,6 +157,7 @@ export default function ShowEditPage() {
         if (editing || starting) return
         if (parseFloat(getComputedStyle(place).fontSize) < 13) { place.blur(); setSheet(field); return }
         starting = true
+        setPart(field.part || 'body')
         // New lines stay in view while typing; the slide fits them again afterwards.
         place.style.overflow = 'visible'
         if (place.parentElement) place.parentElement.style.overflow = 'visible'
@@ -237,6 +254,8 @@ export default function ShowEditPage() {
         if (change(() => made.project, { select: made.id })) setAdding(null)
       } else if (target?.title) {
         change(current => withTitlePicture(core, current, target.title, target.screen, asset))
+      } else if (target?.picture) {
+        change(current => withPictureSlide(core, current, target.picture, { altText: asset.altText, title: asset.altText || 'Picture' }, asset))
       } else if (row) {
         const object = newCanvasObject('image', { assetId: asset.id, altText: asset.altText, frame: { x: 0.25, y: 0.15, width: 0.5, height: 0.7, rotation: 0 } })
         change(current => withCanvas(core, current, row.itemId, screen, [...canvasObjects(current, row.itemId, screen), object], asset))
@@ -244,6 +263,46 @@ export default function ShowEditPage() {
     } catch (reason) { setError(failureText(reason)) } finally { setUploading(false) }
   }
   const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setProject(last); setMessage('') }
+
+  /**
+   * A new text size. Changed step by step, a Bible passage is laid out again from where the sizing
+   * began, so its pages don't drift with each step, and one Undo puts the old layout back.
+   */
+  const resize = size => {
+    if (!row) return
+    const again = sizing.current?.after === project && sizing.current.itemId === row.itemId
+    const base = again ? sizing.current.before : project
+    try {
+      const result = withTextSize(core, base, row.itemId, size)
+      core.compileServiceProject(result.project, { allowEmpty: true })
+      if (!again) setHistory(list => [...list.slice(-29), project])
+      sizing.current = { itemId: row.itemId, before: base, after: result.project }
+      setProject(result.project); setError('')
+      if (!bible) { setMessage(''); return }
+      setMessage(result.protectedPages ? 'Size changed. Pages whose words were changed here keep their breaks.' : 'Pages laid out again at this size; both languages keep the same verse breaks. Undo puts the old pages back.')
+      const shown = rowsFor(core, result.project, screen).find(item => item.cue && item.itemId === result.selectedId)
+      if (shown) setSelected(shown.id)
+    } catch (reason) { setError(failureText(reason)) }
+  }
+
+  /** Waits on the church server (a translation, a song's layout); the service must not change meanwhile. */
+  const fetching = async (work, note) => {
+    setBusy(true); setError('')
+    try { await work(); if (note) setMessage(note) } catch (reason) { setError(failureText(reason)) } finally { setBusy(false) }
+  }
+  const translate = translationId => {
+    const target = row, before = project
+    const scope = passageTranslation(core, project, target.itemId, screen)
+    if (scope?.edited && !window.confirm('Words in this passage were changed for this service. Show the other translation’s words instead?')) return
+    const name = catalog?.translations.find(edition => edition.id === translationId)?.name
+    fetching(async () => {
+      const next = await withTranslation(core, before, target.itemId, screen, translationId, name)
+      if (latest.current !== before) throw new Error('The service changed while the translation was loading. Choose the translation again.')
+      change(() => next, { note: 'This passage now shows that translation, with the same verses and pages. Undo puts the old words back.' })
+    })
+  }
+  const latest = useRef(null)
+  latest.current = project
 
   const move = step => {
     if (!row) return
@@ -301,7 +360,8 @@ export default function ShowEditPage() {
       <div className="show__bar-end">
         <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Go to Show without saving? Screens show the saved service.')) event.preventDefault() }}>Show</Link>
         <div className="show__screens" role="group" aria-label="Language">
-          {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
+          {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)} aria-label={screenName(which)}>
+            <span className="show__long">{screenName(which)}</span><span className="show__short" aria-hidden="true">{SHORT_NAMES[which] || screenName(which)}</span></button>)}
         </div>
         {openComments > 0 && <button type="button" className="button show-edit__comments-button" aria-pressed={commentsOpen} onClick={() => setCommentsOpen(open => !open)}>
           {openComments} {openComments === 1 ? 'comment' : 'comments'}</button>}
@@ -332,11 +392,9 @@ export default function ShowEditPage() {
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
         </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
-        {titleItem && <TitleBar item={titleItem} picture={picture} uploading={uploading} title={hiddenTitle}
-          onPicture={() => choosePicture({ title: row.itemId, screen })}
-          onRemove={() => change(current => withTitlePicture(core, current, row.itemId, screen, null))}
-          onLook={look => change(current => withTitleLook(current, row.itemId, look))}
-          onTitle={text => change(current => hiddenTitle.apply(current, text))} />}
+        {row && deckIndex >= 0 && <SlideBar core={core} project={project} rows={rows} row={row} screen={screen} part={part} setPart={setPart} picture={picture} uploading={uploading} busy={busy}
+          hiddenTitle={hiddenTitle} catalog={catalog} onChange={change} onResize={resize} onTranslate={translate} onChoosePicture={choosePicture}
+          onRemember={layout => fetching(() => rememberSongLayout(layout), 'This song’s size and alignment are saved in the song library for the next services it is added to.')} />}
         <div className="show-edit__actions">
           <button type="button" className="button button--primary" onClick={() => setAdding('sermon')}>+ Add</button>
           <button type="button" className="button" onClick={() => move(-1)} disabled={!row || slides.indexOf(row) === 0} aria-label="Move up">↑</button>
@@ -429,20 +487,109 @@ function TextField({ field, onCommit }) {
   </label>
 }
 
+const ALIGN_ICONS = { left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10' }
+const PART_NAMES = { bodyAlign: 'Text', titleAlign: 'Heading', creditAlign: 'Source' }
+const PICTURE_FITS = [['fit', 'Whole picture'], ['fill', 'Fill the screen'], ['stretch', 'Stretch']]
+const PictureIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" /></svg>
+
 /**
- * Under a sermon title: its picture (chosen, changed or taken off) and its look. A title shown
- * only as its picture is typed here, since the points after it take it as their heading.
+ * Under the slide: what can be set for the kind of slide shown, in one row. Alignment and size
+ * apply to the part last typed in (or chosen here).
  */
-function TitleBar({ item, picture, uploading, title, onPicture, onRemove, onLook, onTitle }) {
-  const look = { showText: true, darkenBackground: true, ...item.sermonPresentation }
-  return <div className="show-edit__bar" role="group" aria-label="The title’s picture and look">
-    <button type="button" className="button" disabled={uploading} onClick={onPicture}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" /></svg>{uploading ? 'Uploading…' : picture ? 'Change picture' : 'Choose picture'}</button>
-    {picture && <button type="button" className="button" disabled={uploading} onClick={onRemove}>Remove picture</button>}
-    <label className="editor__check"><input type="checkbox" checked={look.showText} onChange={event => onLook({ showText: event.target.checked })} /> Show the title</label>
-    <label className="editor__check"><input type="checkbox" checked={look.darkenBackground} disabled={!picture} onChange={event => onLook({ darkenBackground: event.target.checked })} /> Darken the picture</label>
-    {title && <TextField key={title.key} field={{ ...title, label: 'Sermon title (not on this slide; the points after it use it as their heading)' }} onCommit={onTitle} />}
+function SlideBar({ core, project, rows, row, screen, part, setPart, picture, uploading, busy, hiddenTitle, catalog, onChange, onResize, onTranslate, onChoosePicture, onRemember }) {
+  const item = project.items[row.itemId]
+  const layout = hasTextLayout(project, row) ? textLayout(core, project, row, screen) : null
+  const role = layout?.parts.includes(ALIGN_ROLES[part]) ? ALIGN_ROLES[part] : 'bodyAlign'
+  const heading = item.kind === 'sermon' && ['point', 'quote'].includes(item.sermonTemplate) ? headingChoice(core, project, row.itemId, screen) : null
+  const song = songLanguages(core, project, row)
+  const library = item.kind === 'song' ? songLayout(project, rows, row.itemId) : null
+  const passage = item.kind === 'bible' ? passageTranslation(core, project, row.itemId, screen) : null
+  const look = readingLook(project, row.itemId)
+  const editions = (catalog?.translations || []).filter(edition => !edition.language || edition.language === (screen === 'russian' ? 'ru' : 'en'))
+  const title = item.sermonTemplate === 'title' ? { showText: true, darkenBackground: true, ...item.sermonPresentation } : null
+  const set = make => onChange(current => make(current))
+  const pieces = []
+  if (title) pieces.push(<div key="title" className="show-edit__bar-group">
+    <button type="button" className="button" disabled={uploading} onClick={() => onChoosePicture({ title: row.itemId, screen })}><PictureIcon />{uploading ? 'Uploading…' : picture ? 'Change picture' : 'Choose picture'}</button>
+    {picture && <button type="button" className="button" disabled={uploading} onClick={() => set(current => withTitlePicture(core, current, row.itemId, screen, null))}>Remove picture</button>}
+    <label className="editor__check"><input type="checkbox" checked={title.showText} onChange={event => set(current => withTitleLook(current, row.itemId, { showText: event.target.checked }))} /> Show the title</label>
+    <label className="editor__check"><input type="checkbox" checked={title.darkenBackground} disabled={!picture} onChange={event => set(current => withTitleLook(current, row.itemId, { darkenBackground: event.target.checked }))} /> Darken the picture</label>
+  </div>)
+  if (heading) pieces.push(<label key="heading" className="show-edit__bar-pick"><span>Heading</span>
+    <select aria-label="Heading on this slide" value={heading.value} onChange={event => set(current => withHeadingChoice(core, current, row.itemId, event.target.value))}>
+      {heading.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>)
+  if (song) pieces.push(<div key="song" className="show-edit__bar-group">
+    <span className="show-edit__bar-label" id="song-lyrics">Lyrics</span>
+    <div className="show-edit__seg" role="group" aria-labelledby="song-lyrics">
+      {[['both', 'Both'], ['english', 'English'], ['russian', 'Русский']].map(([id, label]) => <button key={id} type="button" aria-pressed={song.audience === id} disabled={!song.can[id]}
+        onClick={() => set(current => withSongAudience(core, current, row.itemId, id))}>{label}</button>)}</div>
+    {song.first && <label className="show-edit__bar-pick"><span>First on this slide</span>
+      <select aria-label="First language on this slide" value={song.first.value} onChange={event => set(current => withSlideLanguage(core, current, row, event.target.value))}>
+        <option value="">As the song · {screenName(song.first.song)}</option>
+        {song.first.options.map(id => <option key={id} value={id}>{screenName(id)}</option>)}</select></label>}
+    {song.titleTranslation && <label className="editor__check"><input type="checkbox" checked={song.titleTranslation.on} disabled={!song.titleTranslation.can}
+      onChange={event => set(current => withTitleTranslation(core, current, row.itemId, event.target.checked))} /> Second language under the title</label>}
+  </div>)
+  if (passage) pieces.push(<div key="passage" className="show-edit__bar-group">
+    <label className="show-edit__bar-pick"><span>Translation</span>
+      <select aria-label="Bible translation" value={passage.value} disabled={busy || !catalog} onChange={event => onTranslate(event.target.value)}>
+        {!passage.value && <option value="" disabled>Different on each page</option>}
+        {passage.value && !editions.some(edition => edition.id === passage.value) && <option value={passage.value}>{passage.value}</option>}
+        {editions.map(edition => <option key={edition.id} value={edition.id}>{edition.name || edition.id}</option>)}</select></label>
+    {passageEdited(project, row, screen) && <button type="button" className="button" onClick={() => onChange(current => restorePassage(core, current, row, screen), { note: 'The edition’s own words are back. Save to keep it.' })}>Restore the original words</button>}
+  </div>)
+  if (item.kind === 'picture') pieces.push(<div key="picture" className="show-edit__bar-group">
+    <button type="button" className="button" disabled={uploading} onClick={() => onChoosePicture({ picture: row.itemId })}><PictureIcon />{uploading ? 'Uploading…' : 'Change picture'}</button>
+    <span className="show-edit__bar-label" id="picture-fit">Fit</span>
+    <div className="show-edit__seg" role="group" aria-labelledby="picture-fit">
+      {PICTURE_FITS.map(([id, label]) => <button key={id} type="button" aria-pressed={(item.fit || 'fit') === id} onClick={() => set(current => withPictureSlide(core, current, row.itemId, { fit: id }))}>{label}</button>)}</div>
+    <DescriptionField key={row.itemId} value={item.altText || ''} onCommit={text => set(current => withPictureSlide(core, current, row.itemId, { altText: text }))} />
+  </div>)
+  if (item.kind === 'blank') pieces.push(<div key="blank" className="show-edit__bar-group" role="group" aria-label="Screens this slide makes black">
+    <span className="show-edit__bar-label">Makes black</span>
+    {project.channelIds.map(id => <label key={id} className="editor__check"><input type="checkbox" checked={item.channelIds.includes(id)} disabled={item.channelIds.length === 1 && item.channelIds.includes(id)}
+      onChange={event => set(current => withBlankScreens(core, current, row.itemId, event.target.checked ? [...item.channelIds, id] : item.channelIds.filter(other => other !== id)))} /> {screenName(id)}</label>)}
+  </div>)
+  if (look) pieces.push(<label key="look" className="show-edit__bar-pick"><span>Look</span>
+    <select aria-label="Look of the reading title" value={look} onChange={event => set(current => withReadingLook(core, current, row.itemId, event.target.value))}>
+      <option value="centered">Centered title</option><option value="pre-sermon">Before the sermon (passage, edition, topic)</option></select></label>)
+  if (item.sermonTemplate === 'other' && project.channelIds.length > 1) pieces.push(<button key="copy" type="button" className="button"
+    onClick={() => { if (window.confirm('Lay out every other screen as this one? Their own text, pictures and shapes on this slide are replaced.')) onChange(current => withCanvasEverywhere(core, current, row.itemId, screen), { note: 'Every screen has this layout now. Type each language’s words on its own screen.' }) }}>Same on every screen</button>)
+  if (layout) pieces.push(<div key="layout" className="show-edit__bar-group">
+    {layout.parts.length > 1 ? <label className="show-edit__bar-pick show-edit__bar-part"><span>Align</span>
+      <select aria-label="Part to align" value={role} onChange={event => setPart(Object.keys(ALIGN_ROLES).find(key => ALIGN_ROLES[key] === event.target.value))}>
+        {layout.parts.map(id => <option key={id} value={id}>{PART_NAMES[id]}</option>)}</select></label>
+      : <span className="show-edit__bar-label">Align</span>}
+    <div className="show-edit__seg" role="group" aria-label={`Align the ${PART_NAMES[role].toLowerCase()}`}>
+      {['left', 'center', 'right'].map(align => <button key={align} type="button" aria-label={`Align ${align}`} aria-pressed={layout[role] === align}
+        onClick={() => set(current => withAlignment(core, current, row.itemId, role, align))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ALIGN_ICONS[align]} /></svg></button>)}</div>
+    {layout.sized && <SizeControl key={`${row.itemId}|${layout.size}`} value={layout.size} label={item.kind === 'song' ? 'Size of the song’s words' : item.kind === 'bible' ? 'Size of the passage' : 'Text size'} onChange={onResize} />}
+    {library && layout.sized && <button type="button" className="button" disabled={busy} onClick={() => onRemember(songLayout(project, rows, row.itemId))}>Remember for this song</button>}
+  </div>)
+  if (hiddenTitle) pieces.push(<TextField key={hiddenTitle.key} field={{ ...hiddenTitle, label: 'Sermon title (not shown on this slide; the points after it use it as their heading)' }}
+    onCommit={text => onChange(current => hiddenTitle.apply(current, text))} />)
+  if (!pieces.length) return null
+  return <div className="show-edit__bar" role="group" aria-label="Settings for this slide">{pieces}</div>
+}
+
+/** Smaller and larger text, or a size typed in (written on Enter or when leaving the box). */
+function SizeControl({ value, label, onChange }) {
+  const [text, setText] = useState(String(value))
+  const commit = typed => { const size = Number(typed); if (Number.isFinite(size) && size > 0 && Math.round(size) !== value) onChange(size); else setText(String(value)) }
+  return <div className="show-edit__seg show-edit__size" role="group" aria-label={label}>
+    <button type="button" aria-label="Smaller" disabled={value <= TEXT_SIZES.min} onClick={() => onChange(value - TEXT_SIZES.step)}>A−</button>
+    <input type="number" inputMode="numeric" min={TEXT_SIZES.min} max={TEXT_SIZES.max} aria-label={label} value={text} onChange={event => setText(event.target.value)}
+      onBlur={() => commit(text)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(text) } }} />
+    <button type="button" aria-label="Larger" disabled={value >= TEXT_SIZES.max} onClick={() => onChange(value + TEXT_SIZES.step)}>A+</button>
   </div>
+}
+
+/** A picture's description (read aloud by screen readers), written when leaving the box. */
+function DescriptionField({ value, onCommit }) {
+  const [text, setText] = useState(value)
+  return <label className="show-edit__bar-pick show-edit__bar-wide"><span>Description</span>
+    <input aria-label="Picture description" value={text} placeholder="What the picture shows" onChange={event => setText(event.target.value)} onBlur={() => { if (text !== value) onCommit(text) }}
+      onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
 }
 
 function EditList({ rows, selected, onPick, onMenu }) {
