@@ -557,3 +557,58 @@ export function withCanvasEverywhere(core, project, itemId, screen) {
   const objects = canvasObjects(project, itemId, screen)
   return project.channelIds.filter(id => id !== screen).reduce((next, id) => core.editCanvasObjects(next, itemId, id, objects), project)
 }
+
+// ── The slide list: parts that open and close, several slides chosen, dragging ───────────────────
+
+/**
+ * The list as parts: each row, the heads it sits under (a song's title, a reading, a sermon, a
+ * section), and for a head how many slides it holds. Rows deeper than the row before belong to it.
+ */
+export function listParts(rows) {
+  const stack = [], parts = []
+  rows.forEach((row, index) => {
+    while (stack.length && stack.at(-1).depth >= row.depth) stack.pop()
+    const head = index + 1 < rows.length && rows[index + 1].depth > row.depth
+    parts.push({ row, within: stack.map(item => item.id), head })
+    if (head) stack.push(row)
+  })
+  const counts = new Map()
+  for (const part of parts) if (part.row.cue) for (const id of [...part.within, ...(part.head ? [part.row.id] : [])]) counts.set(id, (counts.get(id) || 0) + 1)
+  return parts.map(part => ({ ...part, count: part.head ? counts.get(part.row.id) || 0 : 0 }))
+}
+
+/**
+ * Where dragged slides land, as the slide number they start at: before or after the row dropped
+ * on (after a song's or section's title means after all of it), as in the workspace.
+ */
+export function dropDestination(core, rows, ids, target, after) {
+  const chosen = new Set(core.selectedPlannerSlides(rows, ids).map(row => row.id))
+  if (chosen.has(target.id) || ids.includes(target.id)) return null
+  const slides = rows.filter(row => row.cue)
+  const children = core.selectedPlannerSlides(rows, core.plannerClickSelection(rows, target))
+  const boundary = children.length ? (after ? children.at(-1).number : children[0].number - 1) : rows.slice(0, rows.indexOf(target)).filter(row => row.cue).length
+  return slides.slice(0, boundary).filter(row => !chosen.has(row.id)).length + 1
+}
+
+/** Sermon sections follow the slide order, as in the workspace: a title starts one; a song or reading ends it. */
+export function regroupSermons(core, project) {
+  const next = copy(project)
+  return core.groupSermonSections(next) ? core.normalizeServiceProject(next) : project
+}
+
+/** Sections a deletion left empty go too (an empty section made on purpose stays). */
+export function withoutEmptiedGroups(core, before, after) {
+  const had = new Set(Object.values(before.items).filter(item => item.kind === 'group' && item.childIds.length).map(item => item.id))
+  const next = copy(after)
+  let changed = false
+  const keep = ids => ids.filter(id => {
+    const item = next.items[id]
+    if (item?.kind !== 'group') return true
+    item.childIds = keep(item.childIds)
+    if (item.childIds.length || !had.has(id)) return true
+    delete next.items[id]; changed = true
+    return false
+  })
+  next.rootItemIds = keep(next.rootItemIds)
+  return changed ? core.normalizeServiceProject(next) : after
+}

@@ -488,8 +488,6 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__slide > * { flex: none; }
 .show-edit__empty { display: grid; place-items: center; color: #9aa39f; text-align: center; padding: 1rem; }
 .show-edit__empty p { margin: 0; }
-.show-edit__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.show-edit__actions .button { min-height: 2.75rem; padding: .4rem .9rem; }
 .show-edit__delete { color: var(--danger); margin-left: auto; }
 .show-edit__message { margin: 0; color: var(--accent); font-size: .92rem; }
 .show-edit__error p { margin: 0 0 .5rem; }
@@ -501,13 +499,12 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__fields .field .button { justify-self: start; margin-top: .3rem; }
 .show-edit__cue { display: block; color: var(--muted); font-size: .78rem; font-weight: 600; }
 .show-edit__cue-sheet select { width: 100%; }
-.show-edit__actions .show-menu__button { width: 2.75rem; min-height: 2.75rem; padding: 0; }
 .show-edit__songs { list-style: none; margin: 0; padding: 0; display: grid; max-height: 50dvh; overflow-y: auto; border-top: 1px solid var(--line); }
 .show-edit__songs li { border-bottom: 1px solid var(--line); }
 .show-edit__songs button { display: grid; width: 100%; padding: .6rem .3rem; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .show-edit__songs li.muted { padding: .6rem .3rem; }
 @media (min-width: 1000px) {
-  .show-edit__stage { grid-template-columns: 17rem minmax(0, 1fr); align-items: start; height: calc(100dvh - 4rem); }
+  .show-edit__stage { grid-template-columns: 19.5rem minmax(0, 1fr); align-items: start; height: calc(100dvh - 4rem); }
   .show-edit__list { order: 0; border-top: 0; padding-top: 0; overflow-y: auto; max-height: 100%; border-right: 1px solid var(--line); padding-right: .5rem; }
   .show-edit__slide { max-width: 60rem; overflow-y: auto; max-height: 100%; }
   .show__sheet { left: 50%; right: auto; width: min(40rem, 100vw); transform: translateX(-50%); }
@@ -525,7 +522,6 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   .show-edit__slide { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .6rem 1rem; align-items: start; }
   .show-edit__slide > .show-slide { grid-column: 1; grid-row: 1 / span 4; }
   .show-edit__slide > :not(.show-slide) { grid-column: 2; }
-  .show-edit__actions .button { padding: .3rem .6rem; }
 }
 /* libre.show's own pages: the welcome, and the account corner. */
 .show-welcome { max-width: 34rem; margin: 0 auto; padding: max(3rem, env(safe-area-inset-top)) 1.25rem 3rem; display: grid; gap: 1rem; justify-items: start; }
@@ -563,6 +559,44 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   border: 2px dashed rgb(255 255 255 / 55%); border-radius: 10px; background: rgb(0 0 0 / 40%); color: #fff; font: inherit; font-size: .95rem; cursor: pointer; white-space: nowrap; }
 .show-edit__picture:hover, .show-edit__picture:focus-visible { border-color: #fff; outline: none; }
 .show-edit__picture svg, .show-edit__bar .button svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* Edit's header: Undo and Redo beside the title. */
+.show-edit__history { display: flex; gap: .35rem; }
+.show-edit .show-edit__icon { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; line-height: 1; }
+.show-edit__icon svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* The slide list: parts that open and close, slides chosen together, a handle to drag by. */
+.show-edit__add { width: 100%; margin-bottom: .5rem; }
+.show-edit__slides li { position: relative; display: flex; align-items: stretch; padding-left: calc(var(--depth, 0) * .85rem); border-radius: 8px; }
+.show-edit__slides .show-edit__row { flex: 1; min-width: 0; align-items: flex-start; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.show-edit__row-title { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.show-edit__slides li[data-chosen] .show-edit__row:not([aria-current="true"]) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.show-edit__slides .show-edit__row--group { padding-top: .75rem; color: var(--muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.show-edit__slides .show-edit__toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; padding: 0; color: var(--muted); }
+.show-edit__toggle svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.show-edit__toggle-space { flex: none; width: 1.6rem; }
+.show-edit__count { flex: none; padding-left: .4rem; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.show-edit__grip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; color: var(--muted); cursor: grab; touch-action: none; opacity: 0; }
+.show-edit__grip svg { width: 1rem; height: 1rem; fill: currentColor; }
+.show-edit__slides li:hover .show-edit__grip, .show-edit__slides li[data-chosen] .show-edit__grip { opacity: 1; }
+@media (pointer: coarse) { .show-edit__grip { width: 2.75rem; } .show-edit__slides li:hover .show-edit__grip { opacity: 0; } .show-edit__slides li[data-chosen] .show-edit__grip { opacity: 1; } }
+.show-edit__slides li[data-drop]::after { content: ''; position: absolute; left: calc(var(--depth, 0) * .85rem); right: 0; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.show-edit__slides li[data-drop="before"]::after { top: -2px; }
+.show-edit__slides li[data-drop="after"]::after { bottom: -2px; }
+.show-edit--dragging, .show-edit--dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.show-edit__list-tip { margin: .6rem .5rem 0; font-size: .8rem; }
+/* Stepping through the slides, and adding one, where the list is below the slide (phones, tablets). */
+.show-edit__step { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.show-edit__step span { color: var(--muted); font-size: .95rem; }
+.show-edit__step strong { color: var(--text); }
+.show-edit__fab { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 6; min-height: 3.5rem; padding: 0 1.4rem;
+  font-size: 1.05rem; box-shadow: 0 3px 12px rgb(31 42 38 / 22%); }
+.show-edit__more { margin-left: auto; width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.show-edit__more svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
+@media (max-width: 999px) {
+  .show-edit__add { display: none; }
+  .show-edit__list { padding-bottom: 5rem; }
+  .show-edit__frame { scroll-margin-top: 8rem; }
+}
+@media (min-width: 1000px) { .show-edit__step, .show-edit__fab { display: none; } }
 /* The bar under the slide: only what fits the slide shown, in one wrapping row. */
 .show-edit__bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
 .show-edit__bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; }
@@ -623,11 +657,11 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__rich:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 430px) { .show-format__row { gap: .15rem; } .show-format__button { min-width: 2.25rem; padding: 0 .4rem; font-size: .95rem; } .show-format__button--wide { gap: .25rem; } }
 
-/* Adding a slide: a page of its own over the editor. Kinds on the side (four tabs across on
+/* Adding a slide: a page of its own over the editor. Kinds on the side (five tabs across on
    phones and tablets), small sketches of each slide. The page scrolls as a whole. */
 .show-add { position: fixed; inset: 0; z-index: 20; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
 .show-add__body { display: grid; grid-template-areas: "kinds" "pane" "blank"; gap: 1rem; width: min(1100px, 100%); margin: 0 auto; padding: 1rem 1rem max(2rem, env(safe-area-inset-bottom)); }
-.show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
+.show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35rem; }
 .show-add__kind { display: grid; justify-items: center; gap: .15rem; min-height: 3.4rem; padding: .35rem .2rem; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
 .show-add__kind[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .show-add__mark { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -658,6 +692,10 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__sketch--picture svg { stroke: none; fill: #3f5a51; }
 .show-add__sketch--picture svg circle { fill: #d9cfa8; }
 .show-add__picture { display: grid; gap: .7rem; max-width: 26rem; }
+.show-add__back { justify-self: start; }
+.show-add__heading { margin: 0; }
+.show-add__slide sup { font-size: .6em; vertical-align: .55em; line-height: 0; }
+.show-add__sketch--other { background: #000; }
 .show-add__picture p { margin: 0; }
 .show-add__picture .button { justify-self: start; }
 .show-add__picture .show-add__sketch { max-width: 20rem; }
