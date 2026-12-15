@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest'
-import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, translationCue, withCanvas } from './editing.js'
+import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, prepareLoaded, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, titlePicture, translationCue, withCanvas, withTitleLook, withTitlePicture, withTitleText } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -17,30 +17,73 @@ describe('the Show editor builds services with the planner’s own steps', () =>
     expect(deckFor(core, project, 'service-test').slides).toEqual([])
   })
 
-  test('a sermon title shows its words, in each language', () => {
+  test('a sermon title shows its words and subtitle, in each language, over a darkened picture', () => {
     let { id, project } = addSlide(core, blank(), 'title', null)
-    expect(project.items[id].sermonPresentation.showText).toBe(true)
+    expect(project.items[id].sermonPresentation).toEqual({ showText: true, darkenBackground: true })
     const row = () => rowsFor(core, project, 'english').find(item => item.itemId === id)
-    const title = slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Title')
-    project = title.apply(project, 'Strong in the Lord')
+    const fields = () => slideFields(core, project, row(), 'english').fields
+    expect(fields().map(field => [field.label, field.value, field.placeholder])).toEqual([['Sermon title', '', GUIDES.title], ['Subtitle', '', GUIDES.subtitle]])
+    project = fields()[0].apply(project, 'Strong in the Lord')
+    project = fields()[1].apply(project, 'Ephesians 6')
     project = slideFields(core, project, row(), 'russian').fields[0].apply(project, 'Укрепляйтесь Господом')
     expect(project.items[id].titlesByChannel).toMatchObject({ english: 'Strong in the Lord', russian: 'Укрепляйтесь Господом' })
-    const hide = slideFields(core, project, row(), 'english').fields.find(field => field.toggle)
-    expect(hide.apply(project, false).items[id].sermonPresentation.showText).toBe(false)
+    expect(project.items[id].textByChannel.english).toBe('Ephesians 6')
+    // Shown only as its picture, the title is still typed (the points after it use it), but not drawn.
+    project = withTitleText(project, id, false)
+    expect(project.items[id].sermonPresentation).toEqual({ showText: false, darkenBackground: true })
+    expect(fields()).toMatchObject([{ label: 'Sermon title', value: 'Strong in the Lord', hidden: true }])
+    expect(withTitleLook(project, id, { darkenBackground: false }).items[id].sermonPresentation).toEqual({ showText: false, darkenBackground: false })
   })
 
-  test('a main point asks for the new point, then edits the whole outline', () => {
+  test('a main point is typed row by row, with rows for the next point and sub-point', () => {
     let { id, project } = addSlide(core, blank(), 'point', null)
     const row = () => rowsFor(core, project, 'english').find(item => item.itemId === id)
-    const next = slideFields(core, project, row(), 'english').fields.find(field => field.label === 'New point')
-    project = next.apply(project, 'Trials are certain')
-    const points = slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Points')
-    expect(points.value).toMatch(/Trials are certain/)
+    const rows = () => slideFields(core, project, row(), 'english').fields.filter(field => field.part === 'row')
+    expect(rows().map(field => [field.label, field.value, field.placeholder])).toEqual([['Point I.', '', GUIDES.point]])
+    project = rows()[0].apply(project, 'Trials are certain')
+    expect(project.items[id].textByChannel.english).toBe('I. Trials are certain')
+    expect(project.items[id].pendingPointChannels).not.toContain('english')
+    expect(rows().map(field => [field.label, field.value])).toEqual([['Point I.', 'Trials are certain'], ['Sub-point A.', ''], ['Point II.', '']])
+    project = rows()[1].apply(project, 'They test our faith')
+    expect(project.items[id].textByChannel.english).toBe('I. Trials are certain\n\u00a0\u00a0\u00a0\u00a0A. They test our faith')
+    // Emptying a row takes it out of the outline.
+    project = rows()[1].apply(project, '')
+    expect(project.items[id].textByChannel.english).toBe('I. Trials are certain')
+  })
+
+  test('the next main point carries the outline so far, and an earlier point gets "+ A."', () => {
+    let first = addSlide(core, blank(), 'point', null)
+    let project = slideFields(core, first.project, rowsFor(core, first.project, 'english')[0], 'english').fields.find(field => field.part === 'row').apply(first.project, 'Remember')
+    const second = addSlide(core, project, 'point', first.id)
+    project = second.project
+    const row = () => rowsFor(core, project, 'english').find(item => item.itemId === second.id)
+    const rows = expanded => slideFields(core, project, row(), 'english', { expanded }).fields.filter(field => field.part === 'row')
+    expect(rows().map(field => [field.label, field.value])).toEqual([['Point I.', 'Remember'], ['Sub-point A.', ''], ['Point II.', '']])
+    project = rows()[2].apply(project, 'Gird yourselves')
+    expect(project.items[second.id].textByChannel.english).toBe('I. Remember\nII. Gird yourselves')
+    // The first point's unused sub-point row becomes a "+ A." beside it, and opens when asked.
+    const [point] = rows()
+    expect(point.addSubpoint).toMatchObject({ marker: 'A.' })
+    expect(rows(point.addSubpoint.id).map(field => field.label)).toEqual(['Point I.', 'Sub-point A.', 'Point II.', 'Sub-point A.', 'Point III.'])
+    // The first slide still has only its own point.
+    expect(project.items[first.id].textByChannel.english).toBe('I. Remember')
+  })
+
+  test('the editor draws empty parts with their grey words, never the saved service', () => {
+    const { id, project } = addSlide(core, blank(), 'quote', null)
+    const row = rowsFor(core, project, 'english').find(item => item.itemId === id)
+    const { fields } = slideFields(core, project, row, 'english')
+    const drawn = deckFor(core, guidedProject(project, row, 'english', fields), 'service-test').slides[0].cue.channels.english.blocks
+    expect(drawn.filter(block => block.type === 'text').map(block => block.text)).toEqual([GUIDES.heading, GUIDES.text, GUIDES.credit])
+    const saved = deckFor(core, project, 'service-test').slides[0].cue.channels.english.blocks
+    expect(saved.filter(block => block.type === 'text')).toEqual([])
+    expect(guidedProject(project, row, 'english', fields).items[id]).not.toBe(project.items[id])
+    expect(project.items[id].titlesByChannel?.english).toBeUndefined()
   })
 
   test('a quote and a blank go after the selected slide, and the result saves canonically', () => {
     let first = addSlide(core, blank(), 'quote', null)
-    let project = slideFields(core, first.project, rowsFor(core, first.project, 'english')[0], 'english').fields[0].apply(first.project, 'Be strong.')
+    let project = slideFields(core, first.project, rowsFor(core, first.project, 'english')[0], 'english').fields.find(field => field.label === 'Text').apply(first.project, 'Be strong.')
     const after = addSlide(core, project, 'blank', first.id)
     expect(rowsFor(core, after.project, 'english').map(row => row.kind)).toEqual(['sermon', 'blank'])
     const source = documentSourceFor(core, after.project, blank())
@@ -85,7 +128,7 @@ describe('formatting and Bible words', () => {
   test('typing without formatting keeps the formatting around it', () => {
     let { id, project } = addSlide(core, blank(), 'title', null)
     const row = () => rowsFor(core, project, 'english').find(item => item.itemId === id)
-    const title = () => slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Title')
+    const title = () => slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Sermon title')
     project = title().apply(project, 'Strong in the Lord', [{ start: 0, end: 6, weight: '700' }])
     expect(title()).toMatchObject({ canFormat: true, spans: [{ start: 0, end: 6, weight: '700' }] })
     project = title().apply(project, 'Strong in the Lord today')
@@ -97,7 +140,7 @@ describe('formatting and Bible words', () => {
     const row = rowsFor(core, project, 'english').find(item => item.itemId === id)
     const fields = slideFields(core, project, row, 'english').fields
     expect(fields.find(field => field.label === 'Text').canFormat).toBe(true)
-    expect(fields.find(field => field.label === 'Source (optional)').canFormat).toBe(false)
+    expect(fields.find(field => field.label === 'Source').canFormat).toBe(false)
   })
 })
 
@@ -130,6 +173,23 @@ describe('free-form slides and pictures', () => {
     expect(slide.project.rootItemIds).toEqual([id, slide.id])
     expect(() => documentSourceFor(core, slide.project)).not.toThrow()
   })
+
+  test('a sermon title’s picture goes on every screen that shared it, and comes off again', () => {
+    const other = { ...picture, id: `sha256:${'b'.repeat(64)}`, sha256: 'b'.repeat(64), storedName: `${'b'.repeat(64)}.png` }
+    let { id, project } = addSlide(core, blank(), 'title', null)
+    project = withTitlePicture(core, project, id, 'english', picture)
+    expect(project.items[id].backgroundAssetIdsByChannel).toEqual({ english: picture.id, russian: picture.id, media: picture.id })
+    project = withTitlePicture(core, project, id, 'russian', other)
+    expect(project.items[id].backgroundAssetIdsByChannel).toEqual({ english: other.id, russian: other.id, media: other.id })
+    // A screen with a picture of its own keeps it.
+    project = JSON.parse(JSON.stringify(project))
+    project.items[id].backgroundAssetIdsByChannel.russian = picture.id
+    project = withTitlePicture(core, project, id, 'english', null)
+    expect(titlePicture(project.items[id], 'english')).toBeNull()
+    expect(project.items[id].backgroundAssetIdsByChannel).toEqual({ russian: picture.id })
+    expect(deckFor(core, project, 'service-test').slides[0].cue.channels.russian.blocks[0]).toMatchObject({ role: 'background', dimOpacity: 0.55 })
+    expect(() => documentSourceFor(core, project)).not.toThrow()
+  })
 })
 
 describe('typing on the slide finds each field’s words where the slide draws them', () => {
@@ -145,6 +205,20 @@ describe('typing on the slide finds each field’s words where the slide draws t
     const matched = matchRegions(surface, fields)
     const where = Object.fromEntries([...matched].map(([item, place]) => [item.key, place.className]))
     expect(where).toEqual({ heading: 'native-scene-title', ru: 'native-song-primary', en: 'native-song-secondary', credit: 'native-scene-credit' })
+  })
+
+  test('a sermon title and its subtitle, drawn as one text, become two parts; outline rows go in order', () => {
+    const surface = document.createElement('div')
+    surface.innerHTML = `<div class="native-scene-body"><span class="show-word">Strong</span> in the Lord\n\n<span style="font-size:.65em">Subtitle (optional)</span></div>
+      <div class="native-outline-row"><div class="native-outline-marker">I. </div><div class="native-outline-text">Remember</div></div>
+      <div class="native-outline-row"><div class="native-outline-marker">II. </div><div class="native-outline-text">Add point…</div></div>`
+    const fields = [{ key: 't', joined: 'title', value: 'Strong in the Lord', placeholder: GUIDES.title }, { key: 's', joined: 'subtitle', value: '', placeholder: GUIDES.subtitle },
+      { key: 'r1', part: 'row', index: 0, value: 'Remember' }, { key: 'r2', part: 'row', index: 1, value: '', placeholder: GUIDES.point }]
+    const places = slidePlaces(surface, fields)
+    expect([...places].map(([field, place]) => [field.key, place.textContent])).toEqual([['t', 'Strong in the Lord'], ['s', 'Subtitle (optional)'], ['r1', 'Remember'], ['r2', 'Add point…']])
+    expect(surface.querySelector('.native-scene-body').textContent).toBe('Strong in the LordSubtitle (optional)')
+    // Drawn again on the same slide, the parts are found as they are.
+    expect(slidePlaces(surface, fields).get(fields[1]).dataset.showPart).toBe('subtitle')
   })
 })
 

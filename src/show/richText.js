@@ -93,13 +93,15 @@ function colorOf(spans, start, end, key) {
  * Turns a place into an editor holding `text` with its `spans`. Leaving it calls `onCommit` with
  * the new words and spans (or `onCancel` when nothing changed or Escape was pressed). `onFormat`
  * gets what the format bar shows while words are selected, and `null` when it should go away.
+ * An empty place shows `placeholder` in grey; Enter in a one-line place also calls `onAdvance`.
  */
-export function editInPlace(node, { core, text, spans = [], multiline = true, canFormat = false, commitOnBlur = true, onCommit, onCancel = () => {}, onFormat = () => {} }) {
+export function editInPlace(node, { core, text, spans = [], multiline = true, canFormat = false, commitOnBlur = true, placeholder = '', onCommit, onCancel = () => {}, onFormat = () => {}, onAdvance = null }) {
   const before = { text, spans: spans || [] }
   let draft = before
   let chosen = null
   let done = false
   paintText(node, draft.text, draft.spans)
+  if (placeholder) node.dataset.placeholder = placeholder
   node.style.whiteSpace = 'pre-wrap'
   node.contentEditable = 'plaintext-only'
   if (node.contentEditable !== 'plaintext-only') node.contentEditable = 'true'
@@ -108,7 +110,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
 
   const base = getComputedStyle(node)
   // Enter on a one-line place, or Ctrl/⌘+Enter, finishes typing.
-  const submit = () => { if (commitOnBlur) node.blur(); else finish(true) }
+  const submit = (advance = false) => { if (commitOnBlur) node.blur(); else finish(true); if (advance) onAdvance?.() }
   const offer = () => {
     if (!canFormat || done) return
     const found = selectionIn(node)
@@ -143,7 +145,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
   const beforeInput = event => {
     if (event.inputType !== 'insertParagraph' && event.inputType !== 'insertLineBreak') return
     event.preventDefault()
-    if (!multiline) { submit(); return }
+    if (!multiline) { submit(true); return }
     insertAtCaret(node, '\n'); input()
   }
   const keys = event => {
@@ -153,7 +155,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
       const found = selectionIn(node)
       if (found && found.start !== found.end) { chosen = { start: found.start, end: found.end }; apply({ b: 'bold', i: 'italic', u: 'underline' }[key]) }
     } else if (event.key === 'Escape') { event.preventDefault(); finish(false) }
-    else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || !multiline)) { event.preventDefault(); submit() }
+    else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || !multiline)) { event.preventDefault(); submit(!multiline && !event.metaKey && !event.ctrlKey) }
   }
   const paste = event => { event.preventDefault(); insertAtCaret(node, event.clipboardData.getData('text/plain')); input() }
   const leave = event => {
@@ -177,6 +179,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
     node.removeEventListener('blur', leave)
     document.removeEventListener('selectionchange', offer)
     node.contentEditable = 'false'
+    delete node.dataset.placeholder
     onFormat(null)
     if (document.activeElement === node) node.blur()
     const text = draft.text.replace(/\n+$/, '')
