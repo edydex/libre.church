@@ -245,7 +245,7 @@ export default function ShowEditPage() {
       <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
       <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
       <div className="show__bar-end">
-        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Present without saving? Screens show the saved service.')) event.preventDefault() }}>Present</Link>
+        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Go to Show without saving? Screens show the saved service.')) event.preventDefault() }}>Show</Link>
         <div className="show__screens" role="group" aria-label="Language">
           {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)}>{screenName(which)}</button>)}
         </div>
