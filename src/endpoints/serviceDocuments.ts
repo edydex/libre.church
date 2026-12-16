@@ -1,5 +1,5 @@
 import typography from '../../packages/service-core/node/services/project/SlideTypography.js'
-import { insertReusableSlide, extractReusableSlide } from '../components/plannerReusableSlides'
+import { insertReusableSlide, extractReusableSlides, MAX_TEMPLATE_SLIDES } from '../components/plannerReusableSlides'
 import { BibleImportError } from '../../packages/bible-import/index.js'
 import { BUILTIN_BIBLES, installedBibleCatalog, installedBiblePassage } from '../lib/bible/InstalledBibles'
 import { ONLINE_BIBLES } from '../lib/bible/OnlineBibleSources'
@@ -783,8 +783,9 @@ const saveReusableSlide: Endpoint = {path:'/community/service-documents/library/
       const title=String(data.title || '').trim()
       if (!title || title.length>200 || next.length>=50) throw new ServiceDocumentEditorError('INVALID_TEMPLATE','Name the reusable slide (up to 50 slides).',422)
       const project=serviceCore.parseHeritageServiceDocumentSource(String(data.documentSource || '')).project
-      if(project.rootItemIds.length!==1) throw new ServiceDocumentEditorError('INVALID_TEMPLATE','Choose one slide.',422)
-      const documentSource=extractReusableSlide(project,project.rootItemIds[0])
+      if(!project.rootItemIds.length || project.rootItemIds.length>MAX_TEMPLATE_SLIDES) throw new ServiceDocumentEditorError('INVALID_TEMPLATE',`Choose between 1 and ${MAX_TEMPLATE_SLIDES} slides.`,422)
+      let documentSource:string
+      try { documentSource=extractReusableSlides(project,project.rootItemIds) } catch(error) { throw new ServiceDocumentEditorError('INVALID_TEMPLATE',error instanceof Error ? error.message : 'Choose other slides.',422) }
       for(const asset of Object.values(project.assets)) await readServiceDocumentAsset(communityId,asset)
       next.push({id,title,autoStart:data.autoStart===true,documentSource})
     }
