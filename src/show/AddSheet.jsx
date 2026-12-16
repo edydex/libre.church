@@ -1,24 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { churchApi } from '../lib/church.js'
 import { useProfile } from '../lib/profile.js'
 import { failureText } from '../lib/toast.js'
 import { borrowAssets } from './core.js'
-import { MEDIA_KINDS, addPassage, addPreparedSermon, addSection, addSlide, addSong, createSong, insertMediaSlide, listMediaSlides, listPreparedSermons, moveToPlace,
-  passageChoices, passageName, removeMediaSlide, saveMediaSlide } from './editing.js'
+import { addPassage, addPreparedSermon, addSection, addSlide, addSong, changeTemplate, createSong, deckFor, insertTemplate, listPreparedSermons, listTemplates, moveToPlace,
+  passageChoices, passageName, removeTemplate, templateProject, templateVerses, withWeekVerse } from './editing.js'
+import RowMenu from './RowMenu.jsx'
+import SlideView from './SlideView.jsx'
 import { songForm } from './library.js'
 
 // What can be added, by kind, as in the church workspace.
 const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes, verses'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A reading in each language'],
-  ['media', 'Media', 'Pictures, videos, saved slides'], ['other', 'Free-form', 'Text, pictures and shapes anywhere']]
+  ['templates', 'Templates', 'Your church’s ready-made slides'], ['media', 'Media', 'A picture or a video'], ['other', 'Free-form', 'Text, pictures and shapes anywhere']]
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
   ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['verses', 'Bible passage', 'Verses as part of the sermon, in each language']]
 const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '', title: '' }
 
 /**
  * Adding after the chosen slide (or into the chosen section): a sermon slide or a prepared sermon,
- * a song (or a new one), a Bible passage, a picture, video or saved slide, a blank, or a section divider.
+ * a song (or a new one), a Bible passage, one of the church's templates, a picture or video, a blank,
+ * or a section divider.
  */
-export default function AddSheet({ core, project, syncId, kind, setKind, selectedId, where, chosenIds, current, busyMedia, onPicture, onVideo, onAdded, onError, onClose }) {
+export default function AddSheet({ core, show, project, syncId, screen, kind, setKind, selectedId, where, chosenIds, saving, busyMedia, onPicture, onVideo, onSaveTemplate, onAdded, onError, onClose }) {
   const [busy, setBusy] = useState(false)
   // Verses inside the sermon: chosen from the Sermon cards, added without a reading's title or blank.
   const [verses, setVerses] = useState(false)
@@ -77,12 +80,18 @@ export default function AddSheet({ core, project, syncId, kind, setKind, selecte
           <button type="button" className="button button--primary" disabled={busy} onClick={() => add('other')}>Add a free-form slide</button>
         </div>}
         {kind === 'passage' && <PassagePicker core={core} busy={busy} onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />}
-        {kind === 'media' && <MediaPane core={core} project={project} busy={busy || busyMedia} uploading={busyMedia} current={current} onPicture={onPicture} onVideo={onVideo} onError={onError}
-          onInsert={template => run(async () => {
-            const made = insertMediaSlide(core, project, template, selectedId)
+        {kind === 'templates' && <TemplatesPane core={core} show={show} screen={screen} busy={busy} saving={saving} onSave={onSaveTemplate} onError={onError}
+          onInsert={(template, verse) => run(async () => {
+            let made = insertTemplate(core, project, template, selectedId)
             borrowAssets(syncId, made.assets, id => `community/service-documents/library/slides/${encodeURIComponent(template.id)}/assets/${encodeURIComponent(id)}`)
-            onAdded(made, '')
+            // This week's verse in place of the one saved with the template.
+            if (verse) {
+              const swapped = await withWeekVerse(core, made.project, made.itemIds[verse.index], verse.choice, verse.index ? made.itemIds[verse.index - 1] : selectedId)
+              made = { ...made, project: swapped.project }
+            }
+            onAdded(made, made.empty ? 'Type this week’s words on the slide.' : '')
           })} />}
+        {kind === 'media' && <MediaPane busy={busy || busyMedia} uploading={busyMedia} onPicture={onPicture} onVideo={onVideo} onTemplates={() => setKind('templates')} />}
         {kind === 'section' && <SectionForm busy={busy} chosen={chosenIds.length} onAdd={(name, gather) => run(async () => {
           const made = addSection(core, project, name, selectedId)
           const filled = gather ? { ...made, project: moveToPlace(core, made.project, chosenIds, { parentId: made.id, index: 0 }).project } : made
@@ -96,7 +105,7 @@ export default function AddSheet({ core, project, syncId, kind, setKind, selecte
 /** A small line mark for each kind of slide. */
 function KindMark({ kind }) {
   const path = { sermon: 'M5 5h14M5 10h10M5 15h14M5 20h8', song: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
-    passage: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5Zm8 1v14', media: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+    passage: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1V5Zm8 1v14', templates: 'M4 4h16v16H4zM4 9h16M9 9v11', media: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01', video: 'M3 5h18v14H3zM10 9l5 3-5 3z',
     other: 'M4 4h7v7H4zM17.5 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7ZM7.5 14 11 20H4ZM14 14h6v6h-6z' }[kind]
   return <svg className="show-add__mark" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
 }
@@ -194,7 +203,7 @@ function SongCreator({ busy, start, onBack, onSave }) {
  * A Bible passage: typed as people write it ("John 3:16-18", "1 chr 3 7-10", "John 8:31-32,44"), or
  * chosen by book, chapter and verses. A reading gets a title (centered, or the pre-sermon look).
  */
-function PassagePicker({ core, busy, onAdd, sermon: inSermon = false }) {
+function PassagePicker({ core, busy, onAdd, sermon: inSermon = false, editions: preset = null, submit = '' }) {
   const [catalog, setCatalog] = useState(null)
   const [typed, setTyped] = useState('')
   const [picked, setPicked] = useState('')
@@ -207,7 +216,9 @@ function PassagePicker({ core, busy, onAdd, sermon: inSermon = false }) {
     churchApi('community/service-documents/library/bible-passage').then(result => {
       setCatalog(result)
       const first = language => result.translations.find(edition => edition.language === language)?.id || result.translations[0]?.id || ''
-      setEnglish(value => value || first('en')); setRussian(value => value || first('ru'))
+      // A template's verse keeps the editions it was saved with, where the church still has them.
+      const known = id => result.translations.some(edition => edition.id === id) ? id : ''
+      setEnglish(value => value || known(preset?.english) || first('en')); setRussian(value => value || known(preset?.russian) || first('ru'))
     }, () => setCatalog({ translations: [], books: [] }))
   }, [])
   const choices = useMemo(() => catalog ? passageChoices(core, catalog, typed) : [], [core, catalog, typed])
@@ -264,51 +275,123 @@ function PassagePicker({ core, busy, onAdd, sermon: inSermon = false }) {
     {!inSermon && <label className="editor__check"><input type="checkbox" checked={sermon} onChange={event => setSermon(event.target.checked)} /> Part of the sermon (no reading title or blank after it)</label>}
     {!sermon && <label className="field"><span>Reading title</span><select aria-label="Reading title" value={readingTemplate} onChange={event => setReadingTemplate(event.target.value)}>
       <option value="centered">Centered title</option><option value="pre-sermon">Before the sermon (passage, edition, topic)</option></select></label>}
-    <button type="submit" className="button button--primary" disabled={busy || !resolved}>{busy ? 'Adding…' : inSermon ? 'Add to the sermon' : sermon ? 'Add the verses' : 'Add the reading'}</button>
+    <button type="submit" className="button button--primary" disabled={busy || !resolved}>{busy ? 'Adding…' : submit || (inSermon ? 'Add to the sermon' : sermon ? 'Add the verses' : 'Add the reading')}</button>
   </form>
 }
 
-/** Saved slides to use in any service, the slide shown kept for later, and a picture or video. */
-function MediaPane({ core, project, busy, uploading, current, onInsert, onPicture, onVideo, onError }) {
-  const [saved, setSaved] = useState(null)
-  const savable = current && MEDIA_KINDS.includes(project.items[current.itemId]?.kind)
-  const [name, setName] = useState('')
-  const [autoStart, setAutoStart] = useState(false)
+/**
+ * The church's templates: its ready-made slides (a welcome, "Prayer of the week"), one slide or
+ * several, each shown as its first slide. A template with a verse asks for this week's verse.
+ */
+function TemplatesPane({ core, show, screen, busy, saving, onInsert, onSave, onError }) {
+  const [templates, setTemplates] = useState(null)
+  const [asking, setAsking] = useState(null)
+  const [renaming, setRenaming] = useState(null)
   const [working, setWorking] = useState(false)
-  useEffect(() => { listMediaSlides().then(setSaved, () => setSaved([])) }, [])
-  const work = async (task, after) => {
+  useEffect(() => { listTemplates().then(setTemplates, reason => { setTemplates([]); onError(failureText(reason)) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const work = async task => {
     setWorking(true); onError('')
-    try { setSaved(await task()); after?.() } catch (reason) { onError(failureText(reason)) } finally { setWorking(false) }
+    try { setTemplates(await task()); setRenaming(null) } catch (reason) { onError(failureText(reason)) } finally { setWorking(false) }
   }
-  return <div className="show-add__media">
-    <section aria-labelledby="media-saved">
-      <h2 id="media-saved" className="show-add__heading">Saved slides</h2>
-      {saved === null ? <p className="muted">Loading…</p> : !saved.length ? <p className="muted">None yet. Keep a slide you use often (a welcome, the offering, announcements) to add it to any service.</p>
-        : <ul className="show-add__saved">
-          {saved.map(template => <li key={template.id}>
-            <button type="button" className="show-add__saved-pick" disabled={busy || working} onClick={() => onInsert(template)}><strong>{template.title}</strong>
-              {template.autoStart && <small className="muted">Starts every new service</small>}</button>
-            <button type="button" className="button show-add__saved-remove" disabled={working} aria-label={`Remove “${template.title}” from Media`}
-              onClick={() => { if (window.confirm(`Remove “${template.title}” from Media? Services that already have it keep their copy.`)) work(() => removeMediaSlide(template.id)) }}>Remove</button>
-          </li>)}
-        </ul>}
-    </section>
-    {savable && <form className="show-add__keep" aria-labelledby="media-keep" onSubmit={event => { event.preventDefault()
-      work(() => saveMediaSlide(core, project, current.itemId, { title: name || current.title, autoStart }), () => { setName(''); setAutoStart(false) }) }}>
-      <h2 id="media-keep" className="show-add__heading">Keep slide {current.number} for later</h2>
-      <label className="field"><span>Name in Media</span><input value={name} placeholder={current.title || 'Slide'} maxLength={200} onChange={event => setName(event.target.value)} /></label>
-      <label className="editor__check"><input type="checkbox" checked={autoStart} onChange={event => setAutoStart(event.target.checked)} /> Put it at the start of every new service</label>
-      <button type="submit" className="button" disabled={working || !(name.trim() || current.title)}>{working ? 'Saving…' : 'Save in Media'}</button>
-    </form>}
-    <section aria-labelledby="media-new">
-      <h2 id="media-new" className="show-add__heading">A picture or a video</h2>
-      <p className="muted">Fills the screen on every language’s screen. Pictures: PNG, JPEG or WebP. Videos: MP4 or WebM, up to 250 MB; a video opens paused.</p>
-      <div className="editor__actions">
-        <button type="button" className="button button--primary" disabled={busy} onClick={onPicture}>Choose a picture</button>
-        <button type="button" className="button button--primary" disabled={busy} onClick={onVideo}>Choose a video</button>
-        {uploading && <span className="muted" role="status">Uploading…</span>}
+  const pick = template => {
+    const verse = templateVerses(core, template)[0]
+    if (verse) setAsking({ template, verse }); else onInsert(template, null)
+  }
+  if (asking) {
+    const { template, verse } = asking
+    return <div className="stack show-add__verse-step">
+      <button type="button" className="button show-add__back" onClick={() => setAsking(null)}>‹ Templates</button>
+      <h2 className="show-add__heading">{template.title} · this week’s verse</h2>
+      <p className="muted">Last time: {verse.label || verse.reference || 'the saved verse'}. Choose this week’s verse, or keep that one.</p>
+      <PassagePicker core={core} busy={busy} sermon editions={verse.editions} submit="Add with this verse" onAdd={choice => onInsert(template, { index: verse.index, choice })} />
+      <button type="button" className="button" disabled={busy} onClick={() => onInsert(template, null)}>Keep {verse.reference || 'the saved verse'}</button>
+    </div>
+  }
+  const sizeOf = template => templateProject(core, template).rootItemIds.length
+  return <div className="show-add__templates">
+    <div>
+      <h2 className="show-add__heading">Templates</h2>
+      <p className="muted">Slides your church uses again and again. Pick one to add it here.</p>
+    </div>
+    {templates === null ? <p className="muted">Loading…</p> : !templates.length ? <p className="muted">None yet. Make one from slides you’ve built, such as a welcome or a weekly prayer.</p>
+      : <ul className="show-add__template-list">
+        {templates.map(template => <li key={template.id} className="show-add__template">
+          <button type="button" className="show-add__template-pick" disabled={busy || working} aria-label={`Add “${template.title}”`} onClick={() => pick(template)}>
+            <TemplatePreview core={core} show={show} template={template} screen={screen} />
+            <strong>{template.title}</strong>
+            <small className={template.autoStart ? 'show-add__tag' : 'muted'}>{template.autoStart ? 'Starts every new service' : sizeOf(template) === 1 ? '1 slide' : `${sizeOf(template)} slides`}</small>
+          </button>
+          {renaming === template.id && <form className="show-add__rename" onSubmit={event => { event.preventDefault()
+            const title = new FormData(event.currentTarget).get('title').trim()
+            if (title && title !== template.title) work(() => changeTemplate(template, { title })); else setRenaming(null) }}>
+            <label className="field"><span>Name</span><input name="title" autoFocus defaultValue={template.title} maxLength={200} /></label>
+            <div className="editor__actions"><button type="submit" className="button button--primary" disabled={working}>Rename</button>
+              <button type="button" className="button" onClick={() => setRenaming(null)}>Cancel</button></div>
+          </form>}
+          <RowMenu label={`More for “${template.title}”`}>
+            <button type="button" role="menuitem" onClick={() => setRenaming(template.id)}>Rename…</button>
+            <button type="button" role="menuitem" onClick={() => work(() => changeTemplate(template, { autoStart: !template.autoStart }))}>
+              {template.autoStart ? 'Stop starting new services with it' : 'Start every new service with it'}</button>
+            {saving.count > 0 && <button type="button" role="menuitem" onClick={() => onSave(template)}>Replace with {saving.label}…</button>}
+            <button type="button" role="menuitem" className="show-menu__danger" onClick={() => {
+              if (window.confirm(`Remove “${template.title}” from Templates? Services that already have it keep their copy.`)) work(() => removeTemplate(template.id))
+            }}>Remove from Templates…</button>
+          </RowMenu>
+        </li>)}
+      </ul>}
+    <section className="show-add__make" aria-labelledby="make-template">
+      <div>
+        <h3 id="make-template" className="show-add__heading">Make a template</h3>
+        <p className="muted">Build the slides in a service as usual, choose them in the list, then save them here, or from their menu (right-click, or ⋯ under the slide).</p>
       </div>
+      {saving.count > 0 && <button type="button" className="button" onClick={() => onSave(null)}>Save {saving.label} as a template…</button>}
     </section>
+  </div>
+}
+
+/** A template's first slide, drawn as the screens show it, its pictures fetched from the template. */
+function TemplatePreview({ core, show, template, screen }) {
+  const deck = useMemo(() => {
+    const own = templateProject(core, template)
+    const made = deckFor(core, own, `template-${template.id}`)
+    borrowAssets(made.syncId, Object.keys(own.assets), id => `community/service-documents/library/slides/${encodeURIComponent(template.id)}/assets/${encodeURIComponent(id)}`)
+    return made
+  }, [core, template])
+  const shown = deck.project.channelIds.includes(screen) ? screen : deck.screens[0]
+  return <span className="show-add__template-slide" aria-hidden="true">{show && deck.slides.length > 0 && <SlideView show={show} deck={deck} index={0} screen={shown} animate={false} />}</span>
+}
+
+/** A picture or a video that fills the screen, chosen or dropped here. */
+function MediaPane({ busy, uploading, onPicture, onVideo, onTemplates }) {
+  const kinds = [['picture', 'Picture', 'PNG, JPEG or WebP. Under the slide you choose whether it fits, fills or stretches.', 'image/png,image/jpeg,image/webp', onPicture],
+    ['video', 'Video', 'MP4 or WebM, up to 250 MB. It opens paused; Right or Space plays it.', 'video/mp4,video/webm', onVideo]]
+  return <div className="show-add__media">
+    <div>
+      <h2 className="show-add__heading">Media</h2>
+      <p className="muted">A picture or a video that fills every language’s screen.</p>
+    </div>
+    <div className="show-add__drops">
+      {kinds.map(([key, label, hint, accept, choose]) => <DropArea key={key} kind={key} label={label} hint={hint} accept={accept} busy={busy} onFile={choose} />)}
+    </div>
+    {uploading && <p className="muted" role="status">Uploading…</p>}
+    <p className="muted">Looking for saved slides like a welcome? They’re in <button type="button" className="show-add__link" onClick={onTemplates}>Templates</button> now.</p>
+  </div>
+}
+
+function DropArea({ kind, label, hint, accept, busy, onFile }) {
+  const [over, setOver] = useState(false)
+  const depth = useRef(0)
+  const fileOf = event => [...(event.dataTransfer?.files || [])].find(file => accept.split(',').includes(file.type))
+  return <div className={`show-add__drop${over ? ' show-add__drop--over' : ''}`}
+    onDragEnter={event => { event.preventDefault(); depth.current += 1; setOver(true) }}
+    onDragOver={event => event.preventDefault()}
+    onDragLeave={() => { depth.current -= 1; if (depth.current <= 0) { depth.current = 0; setOver(false) } }}
+    onDrop={event => { event.preventDefault(); depth.current = 0; setOver(false); const file = fileOf(event); if (file && !busy) onFile(file) }}>
+    <KindMark kind={kind === 'video' ? 'video' : 'media'} />
+    <strong>{label}</strong>
+    <p className="muted">{hint}</p>
+    <button type="button" className="button button--primary" disabled={busy} onClick={() => onFile(null)}>Choose a {kind}</button>
+    <small className="muted">or drop it here</small>
   </div>
 }
 
