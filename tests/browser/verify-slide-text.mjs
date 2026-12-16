@@ -39,6 +39,19 @@ try {
  const afterReplacement=(await commits()).length
  await page.waitForTimeout(850)
  assert.equal((await commits()).length,afterReplacement,'The previous idle timer cannot commit over external undo')
+ // A person pauses after a word and its space: the idle save trims the title, and the typing goes on as typed.
+ const title=page.getByRole('textbox',{name:'Sermon title',exact:true})
+ await title.click()
+ for (const word of ['Prayer ','of ','the ','week']) { await page.keyboard.type(word); await page.waitForTimeout(900) }
+ await expect(title).toHaveText('Prayer of the week')
+ assert.equal((await values()).title,'Prayer of the week','Every idle save keeps the spaces typed before it')
+ await page.keyboard.type('!')
+ await expect(title).toHaveText('Prayer of the week!')
+ await page.getByRole('button',{name:'Leave editor',exact:true}).click()
+ assert.equal((await values()).title,'Prayer of the week!','The caret stayed at the end')
+ await title.click(); await page.keyboard.press('End'); await page.keyboard.type(' ')
+ await page.getByRole('button',{name:'Leave editor',exact:true}).click()
+ assert.equal((await values()).title,'Prayer of the week!','A space left at the end is still trimmed when saved')
  assert.deepEqual(errors,[])
- console.log('Focused slide text, Escape, external replacement, rapid header/body/outline/canvas edits passed')
+ console.log('Focused slide text, Escape, external replacement, rapid header/body/outline/canvas edits, spaces kept through idle title saves passed')
 } finally {await browser.close()}

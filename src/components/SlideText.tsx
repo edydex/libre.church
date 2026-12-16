@@ -101,6 +101,11 @@ export default function SlideText({ baseColor, text, label, role, placeholder, s
   useLayoutEffect(() => {
     // Echoing a live edit through React must not replace the focused DOM/caret.
     if (painted.current && paintedMode.current===monochrome && paintedBase.current===baseColor && text === draft.current.text && JSON.stringify(spans) === JSON.stringify(draft.current.spans)) return
+    // Titles are saved trimmed, so an idle save while typing echoes the words without the space just
+    // typed at the end. Painting that would drop the space and send the caret to the start: while
+    // the field is still being typed in, the words stay as typed.
+    if (painted.current && paintedMode.current===monochrome && paintedBase.current===baseColor && document.activeElement === element.current
+      && text !== draft.current.text && text === draft.current.text.trim()) return
     if (commitTimer.current) { clearTimeout(commitTimer.current); commitTimer.current = null }
     draft.current = { text, spans }; editStart.current = draft.current; committed.current = JSON.stringify({ text, spans }); paint()
     if (rangeRef.current && document.activeElement === element.current) restore(rangeRef.current.start, rangeRef.current.end)
