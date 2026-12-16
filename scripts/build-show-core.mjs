@@ -120,6 +120,8 @@ module.exports = {
   importSermonPresentation: sermonImport.importSermonPresentation,
   insertReusableSlide: reusable.insertReusableSlide,
   extractReusableSlide: reusable.extractReusableSlide,
+  extractReusableSlides: reusable.extractReusableSlides,
+  isReusableItem: reusable.isReusableItem,
   passageSelectionChoices: reference.passageSelectionChoices,
   setSongChannelTreatment: core.setSongChannelTreatment,
   presentationSecondaryChannelId: songPresentation.presentationSecondaryChannelId,

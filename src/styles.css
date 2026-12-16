@@ -680,7 +680,8 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
    phones and tablets), small sketches of each slide. The page scrolls as a whole. */
 .show-add { position: fixed; inset: 0; z-index: 20; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
 .show-add__body { display: grid; grid-template-areas: "kinds" "pane" "blank"; gap: 1rem; width: min(1100px, 100%); margin: 0 auto; padding: 1rem 1rem max(2rem, env(safe-area-inset-bottom)); }
-.show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35rem; }
+.show-add__kinds { grid-area: kinds; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+@media (min-width: 600px) { .show-add__kinds { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .show-add__kind { display: grid; justify-items: center; gap: .15rem; min-height: 3.4rem; padding: .35rem .2rem; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
 .show-add__kind[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .show-add__mark { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -776,16 +777,44 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__verses { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: .6rem; }
 @media (max-width: 599px) { .show-add__verses { grid-template-columns: repeat(3, minmax(0, 1fr)); } .show-add__verses > :first-child { grid-column: 1 / -1; } }
 /* Media: saved slides, keeping the slide shown, a picture or video. */
-.show-add__media { display: grid; gap: 1.75rem; max-width: 40rem; }
-.show-add__media section, .show-add__keep { display: grid; gap: .6rem; }
-.show-add__media p { margin: 0; }
-.show-add__keep { padding: 1rem; border: 1px solid var(--line); border-radius: 12px; }
-.show-add__keep .button { justify-self: start; }
-.show-add__saved { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
-.show-add__saved li { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--line); }
-.show-add__saved-pick { flex: 1; display: grid; gap: .1rem; min-width: 0; min-height: 3rem; padding: .55rem .3rem; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.show-add__saved-pick:hover strong { text-decoration: underline; }
-.show-add__saved-remove { flex: none; }
+.show-add__link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* Templates: the church's ready-made slides, each shown as its first slide, with a menu of its own. */
+.show-add__templates { display: grid; gap: 1.25rem; }
+.show-add__templates p, .show-add__media p { margin: 0; }
+.show-add__template-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 1rem; }
+.show-add__template { position: relative; display: grid; gap: .5rem; align-content: start; min-width: 0; padding: .5rem .5rem .7rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.show-add__template-pick { display: grid; gap: .25rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.show-add__template-pick strong { margin-top: .3rem; padding: 0 .2rem; overflow-wrap: anywhere; }
+.show-add__template-pick small { justify-self: start; margin: 0 .2rem; font-size: .85rem; }
+.show-add__template-pick:hover .show-add__template-slide, .show-add__template-pick:focus-visible .show-add__template-slide { outline: 2px solid var(--accent); outline-offset: 2px; }
+.show-add__template-slide { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 7px; background: #000; }
+.show-add__tag { padding: .05rem .55rem; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.show-add__template > .show-menu { position: absolute; top: .9rem; right: .9rem; }
+.show-add__template > .show-menu .show-menu__button { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+.show-add__rename { display: grid; gap: .5rem; }
+.show-add__make { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; padding: 1rem 1.1rem; border: 1px dashed var(--line); border-radius: 12px; }
+.show-add__make > div { flex: 1 1 18rem; display: grid; gap: .25rem; }
+.show-add__verse-step { max-width: 44rem; }
+.show-add__verse-step > p { margin: 0; }
+.show-add__verse-step > .button { justify-self: start; }
+/* Media: a picture or a video, chosen or dropped. */
+.show-add__media { display: grid; gap: 1.25rem; }
+.show-add__drops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+.show-add__drop { display: grid; justify-items: center; align-content: center; gap: .55rem; min-height: 15rem; padding: 1.5rem 1.2rem; border: 2px dashed var(--line); border-radius: 14px; background: var(--surface); text-align: center; }
+.show-add__drop--over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.show-add__drop .show-add__mark { width: 2.4rem; height: 2.4rem; color: var(--accent); }
+.show-add__drop strong { font-size: 1.15rem; }
+.show-add__drop p { max-width: 20rem; font-size: .95rem; }
+/* Saving slides as a template: the slides, each with a box to leave it out. */
+.show-template { gap: .9rem; }
+.show-template fieldset { margin: 0; padding: 0; border: 0; }
+.show-template__slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .7rem; }
+.show-template__slide { display: grid; gap: .3rem; min-width: 0; font-size: .9rem; }
+.show-template__slide .editor__check { overflow-wrap: anywhere; }
+.show-template__picture { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #000; }
+.show-template__words { display: grid; gap: .5rem; }
+.show-template__words legend { margin-bottom: .4rem; font-weight: 600; }
+.show-template__words small { display: block; color: var(--muted); font-size: .85rem; }
 .show-add__section { max-width: 32rem; }
 
 /* A section divider chosen in the list, where the slide would be. */

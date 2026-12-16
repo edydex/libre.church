@@ -6,12 +6,13 @@ import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
 import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
-import { ALIGN_ROLES, MEDIA_KINDS, addPictureSlide, addVideoSlide, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
+import { ALIGN_ROLES, addPictureSlide, addVideoSlide, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
-  withHeadingChoice, withPictureSlide, withReadingLook, withSectionName, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture, withTitleTranslation, withTranslation, withVideo,
+  withHeadingChoice, withPictureSlide, withReadingLook, withSectionName, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture, withTitleTranslation, withTranslation, templateItems, withVideo,
   withoutSection, slideSettings, withSlideSettings } from './editing.js'
 import AddSheet from './AddSheet.jsx'
+import TemplateSheet from './TemplateSheet.jsx'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 import Comments from './Comments.jsx'
@@ -94,6 +95,10 @@ export default function ShowEditPage() {
   const [cueFor, setCueFor] = useState(null)
   const [moveFor, setMoveFor] = useState(null)
   const [settingsFor, setSettingsFor] = useState(null)
+  // A quote asked to show its (empty) source on the slide, to type one.
+  const [sourceFor, setSourceFor] = useState(null)
+  // Chosen slides being saved as a template: the list's chosen rows, and the template they replace, if any.
+  const [templateFor, setTemplateFor] = useState(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const navigate = useNavigate()
   const transfer = useTransfer()
@@ -140,7 +145,7 @@ export default function ShowEditPage() {
     if (!bible || catalog) return
     churchApi('community/service-documents/library/bible-passage').then(setCatalog, () => setCatalog({ translations: [], books: [] }))
   }, [bible, catalog])
-  const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen, { expanded }) : { fields: [], note: '' }, [core, project, row, screen, expanded])
+  const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen, { expanded, source: sourceFor === row.itemId }) : { fields: [], note: '' }, [core, project, row, screen, expanded, sourceFor])
   // The slide as it is edited: its empty parts show their grey words, which never reach the screens.
   const deck = useMemo(() => {
     if (!core || !project) return null
@@ -543,6 +548,7 @@ export default function ShowEditPage() {
         {row && !section && deckIndex >= 0 && <SlideBar core={core} project={project} rows={rows} row={row} screen={screen} part={part} setPart={setPart} picture={picture} uploading={uploading} busy={busy}
           hiddenTitle={hiddenTitle} catalog={catalog} onChange={change} onResize={resize} onTranslate={translate} onChoosePicture={choosePicture} onChooseVideo={chooseVideo} menuOpen={Boolean(menu)}
           onMenu={box => openMenu(row, box.left, box.bottom + 4)}
+          onSource={sourceFor === row.itemId ? null : () => { follow.current = { key: `${row.itemId}|${screen}|credit` }; setSourceFor(row.itemId) }}
           onRemember={layout => fetching(() => rememberSongLayout(layout), 'This song’s size and alignment are saved in the song library for the next services it is added to.')} />}
         {canvas && !section && <div className="show-edit__canvas-tools" ref={setCanvasTools} />}
         {message && <p className="show-edit__message" role="status">{message}</p>}
@@ -569,7 +575,7 @@ export default function ShowEditPage() {
       onCue={action => action === 'start' ? setCueFor(menu.row) : change(current => setTranslationCue(core, current, menu.row, action))}
       onRestore={() => change(current => restorePassage(core, current, menu.row, screen), { note: 'The edition’s own words are back. Save to keep it.' })}
       onDelete={() => removeSlides(menu.ids)}
-      onKeep={() => { setPlace(null); setAdding('media') }} onSettings={() => setSettingsFor(menu.row)} onOpenSection={id => { setPlace(id); fresh.current = id }}
+      onKeep={() => setTemplateFor({ rowIds: menu.ids, replacing: null })} onSettings={() => setSettingsFor(menu.row)} onOpenSection={id => { setPlace(id); fresh.current = id }}
       onAddInto={id => { setPlace(id); setAdding('sermon') }}
       onUngroup={id => change(current => withoutSection(core, current, id), { note: 'The divider is gone; its slides stay where they were.' })} />}
     {cueFor && <TranslationCueSheet row={cueFor} core={core} onClose={() => setCueFor(null)}
@@ -581,10 +587,21 @@ export default function ShowEditPage() {
     <FormatBar state={formatBar} />
     {transfer.panel}
     {sharing && <ShareDialog syncId={syncId} title={project.title} planner={Boolean(access?.planner)} onClose={() => setSharing(false)} />}
-    {adding && <AddSheet core={core} project={project} syncId={syncId} kind={adding} setKind={setAdding} selectedId={section ? section.id : row?.itemId || null}
+    {templateFor && (() => {
+      const itemIds = templateItems(core, project, rows, templateFor.rowIds)
+      const all = new Set(core.selectedPlannerSlides(rows, templateFor.rowIds).filter(item => item.cue).map(item => item.itemId))
+      return itemIds.length > 0 && <TemplateSheet core={core} show={show} project={project} syncId={syncId} rows={rows} itemIds={itemIds} left={all.size - itemIds.length} screen={screen}
+        replacing={templateFor.replacing} onClose={() => setTemplateFor(null)} onSaved={note => { setTemplateFor(null); setError(''); setMessage(note) }} />
+    })()}
+    {adding && <AddSheet core={core} show={show} project={project} syncId={syncId} screen={screen} kind={adding} setKind={setAdding} selectedId={section ? section.id : row?.itemId || null}
       where={section ? `At the end of “${section.title || 'Section'}”` : row ? `After ${row.number} · ${row.title || row.kind}` : ''}
       chosenIds={!section && selection.size > 1 ? chosenIds() : []} current={!section && row ? { itemId: row.itemId, title: row.title, number: row.number } : null}
-      busyMedia={uploading} onPicture={() => choosePicture('slide')} onVideo={() => chooseVideo(null)} onAdded={(made, note, kind) => {
+      saving={(() => {
+        const ids = section ? [] : templateItems(core, project, rows, chosenIds())
+        return { count: ids.length, label: ids.length === 1 ? `slide ${rows.find(item => item.cue && item.itemId === ids[0])?.number}` : `the ${ids.length} chosen slides` }
+      })()} onSaveTemplate={replacing => { setAdding(null); setTemplateFor({ rowIds: chosenIds(), replacing }) }}
+      busyMedia={uploading} onPicture={file => { if (file) { pictureFor.current = 'slide'; pictureChosen(file) } else choosePicture('slide') }}
+      onVideo={file => { if (file) { videoFor.current = null; videoChosen(file) } else chooseVideo(null) }} onAdded={(made, note, kind) => {
       // A prepared sermon comes as its preacher laid it out; anything else new is laid out as the workspace does.
       const prepared = kind === 'prepared' ? made.project : prepareAdded(core, project, made.project)
       if (!change(() => prepared, { select: made.id, note })) return
@@ -648,7 +665,7 @@ const PictureIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M
  * Under the slide: what can be set for the kind of slide shown, in one row. Alignment and size
  * apply to the part last typed in (or chosen here).
  */
-function SlideBar({ core, project, rows, row, screen, part, setPart, picture, uploading, busy, hiddenTitle, catalog, menuOpen, onChange, onResize, onTranslate, onChoosePicture, onChooseVideo, onRemember, onMenu }) {
+function SlideBar({ core, project, rows, row, screen, part, setPart, picture, uploading, busy, hiddenTitle, catalog, menuOpen, onChange, onResize, onTranslate, onChoosePicture, onChooseVideo, onRemember, onMenu, onSource }) {
   const item = project.items[row.itemId]
   const layout = hasTextLayout(project, row) ? textLayout(core, project, row, screen) : null
   const role = layout?.parts.includes(ALIGN_ROLES[part]) ? ALIGN_ROLES[part] : 'bodyAlign'
@@ -667,6 +684,8 @@ function SlideBar({ core, project, rows, row, screen, part, setPart, picture, up
     <label className="editor__check"><input type="checkbox" checked={title.showText} onChange={event => set(current => withTitleLook(current, row.itemId, { showText: event.target.checked }))} /> Show the title</label>
     <label className="editor__check"><input type="checkbox" checked={title.darkenBackground} disabled={!picture} onChange={event => set(current => withTitleLook(current, row.itemId, { darkenBackground: event.target.checked }))} /> Darken the picture</label>
   </div>)
+  if (onSource && item.sermonTemplate === 'quote' && !item.quoteSourcesByChannel?.[screen]?.trim()) pieces.push(<button key="source" type="button" className="button" onClick={onSource}
+    aria-label="Add a source (bottom right of the slide)">+ Source</button>)
   if (heading) pieces.push(<label key="heading" className="show-edit__bar-pick"><span>Heading</span>
     <select aria-label="Heading on this slide" value={heading.value} onChange={event => set(current => withHeadingChoice(core, current, row.itemId, event.target.value))}>
       {heading.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>)
@@ -857,7 +876,7 @@ function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDupli
     <button type="button" role="menuitem" className="show-menu__danger" onClick={onDelete}>{chosen.length ? 'Delete the section and its slides…' : 'Delete the section'}</button>
   </ContextMenu>
   const cue = translationCue(core, rows, row)
-  const keepable = chosen.length <= 1 && MEDIA_KINDS.includes(project.items[row.itemId]?.kind)
+  const templatable = templateItems(core, project, rows, ids).length > 0
   return <ContextMenu x={menu.x} y={menu.y} label="Slide actions" onClose={onClose}>
     <p className="show-menu__label">{chosen.length > 1 ? `${row.title || 'Slides'} · ${chosen.length} slides` : `Slide ${row.number}`}</p>
     {(chosen.length <= 1 || row.sectionItemId || core.isSongTitleSlide(row)) && <button type="button" role="menuitem" onClick={() => { onClose(); onSettings() }}>Slide settings…</button>}
@@ -865,7 +884,7 @@ function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDupli
     <button type="button" role="menuitem" disabled={first <= 1} onClick={() => onMoveTo(first - 1)}>Move up</button>
     <button type="button" role="menuitem" disabled={first >= last} onClick={() => onMoveTo(first + 1)}>Move down</button>
     <button type="button" role="menuitem" disabled={last <= 1} onClick={onMoveToAsk}>Move to…</button>
-    {keepable && <button type="button" role="menuitem" onClick={() => { onClose(); onKeep() }}>Save in Media…</button>}
+    {templatable && <button type="button" role="menuitem" onClick={() => { onClose(); onKeep() }}>Save as template…</button>}
     <p className="show-menu__label">Translation</p>
     {cue.current === 'start' && <button type="button" role="menuitem" onClick={() => onCue('start')}>Translation settings…</button>}
     {!cue.current && <button type="button" role="menuitem" onClick={() => onCue(cue.next)}>{cue.next === 'start' ? 'Add “Start translation” cue…' : 'Add “Stop translation” cue'}</button>}
