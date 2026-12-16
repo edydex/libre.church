@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
   withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText,
   dropDestination, listParts, regroupSermons, withoutEmptiedGroups, addSection, withSectionName, withoutSection, moveToPlace, sectionPlace, passageChoices, passageName,
-  addVideoSlide, withVideo, insertMediaSlide, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE } from './editing.js'
+  addVideoSlide, withVideo, insertTemplate, templateItems, templateVerses, hasWordsToEmpty, emptiedForTemplate, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -77,7 +77,8 @@ describe('the Show editor builds services with the planner’s own steps', () =>
     const row = rowsFor(core, project, 'english').find(item => item.itemId === id)
     const { fields } = slideFields(core, project, row, 'english')
     const drawn = deckFor(core, guidedProject(project, row, 'english', fields), 'service-test').slides[0].cue.channels.english.blocks
-    expect(drawn.filter(block => block.type === 'text').map(block => block.text)).toEqual([GUIDES.heading, GUIDES.text, GUIDES.credit])
+    // A quote's source is drawn only once asked for ("+ Source" under the slide): most quotes have none.
+    expect(drawn.filter(block => block.type === 'text').map(block => block.text)).toEqual([GUIDES.heading, GUIDES.text])
     const saved = deckFor(core, project, 'service-test').slides[0].cue.channels.english.blocks
     expect(saved.filter(block => block.type === 'text')).toEqual([])
     expect(guidedProject(project, row, 'english', fields).items[id]).not.toBe(project.items[id])
@@ -141,7 +142,8 @@ describe('formatting and Bible words', () => {
   test('song words cannot be formatted; sermon words can', () => {
     const { id, project } = addSlide(core, blank(), 'quote', null)
     const row = rowsFor(core, project, 'english').find(item => item.itemId === id)
-    const fields = slideFields(core, project, row, 'english').fields
+    expect(slideFields(core, project, row, 'english').fields.map(field => field.label)).toEqual(['Heading', 'Text'])
+    const fields = slideFields(core, project, row, 'english', { source: true }).fields
     expect(fields.find(field => field.label === 'Text').canFormat).toBe(true)
     expect(fields.find(field => field.label === 'Source').canFormat).toBe(false)
   })
@@ -272,7 +274,9 @@ describe('the bar under the slide', () => {
   test('a quote is aligned part by part and sized; the screens draw it so', () => {
     let { id, project } = addSlide(core, blank(), 'quote', null)
     const row = () => rowsFor(core, project, 'english').find(item => item.itemId === id)
-    project = slideFields(core, project, row(), 'english').fields.find(field => field.label === 'Source').apply(project, 'Paul')
+    project = slideFields(core, project, row(), 'english', { source: true }).fields.find(field => field.label === 'Source').apply(project, 'Paul')
+    // Once it has words, the source is on the slide to change, without asking.
+    expect(slideFields(core, project, row(), 'english').fields.map(field => field.label)).toEqual(['Heading', 'Text', 'Source'])
     expect(textLayout(core, project, row(), 'english')).toMatchObject({ parts: ['bodyAlign', 'creditAlign'], creditAlign: 'right', sized: true })
     project = withAlignment(core, project, id, 'creditAlign', 'left')
     project = withTextSize(core, project, id, 999).project
@@ -460,13 +464,56 @@ describe('adding more: section dividers, verses chosen by hand, videos, slides k
     expect(core.compileServiceProject(project, { allowEmpty: true }).cueIds).toHaveLength(2)
   })
 
-  test('a slide kept in Media comes back as a copy in another service', () => {
+  test('a template of one slide comes back as a copy in another service', () => {
     const source = quotes('Welcome')
     const documentSource = core.extractReusableSlide(source, source.rootItemIds[0])
-    const made = insertMediaSlide(core, quotes('One', 'Two'), { id: 'slide-1', title: 'Welcome', documentSource }, null)
+    const made = insertTemplate(core, quotes('One', 'Two'), { id: 'slide-1', title: 'Welcome', documentSource }, null)
     expect(rowsFor(core, made.project, 'english').map(row => row.title)).toEqual(['One', 'Two', 'Welcome'])
     expect(made.id).toMatch(/^media-/)
+    expect(made.itemIds).toEqual([made.id])
     expect(made.assets).toEqual([])
+  })
+
+  test('Prayer of the week: a title, the week\u2019s verse and the prayer, kept with their words or starting empty', () => {
+    // As the church builds it each week: a sermon title, a verse in the sermon, a quote holding the prayer.
+    let { id: titleId, project } = addSlide(core, blank(), 'title', null)
+    const titleRow = () => rowsFor(core, project, 'english').find(row => row.itemId === titleId)
+    project = slideFields(core, project, titleRow(), 'english').fields[0].apply(project, 'Prayer of the Week')
+    project = slideFields(core, project, titleRow(), 'russian').fields[0].apply(project, 'Молитва недели')
+    project = structuredClone(project)
+    const now = '2027-01-01T00:00:00.000Z', passage = translationId => ({ type: 'bible', reference: 'Luke 2:11', translationId, attribution: '', spans: [], verses: [{ number: 11, text: 'For today in the city of David there has been born for you a Savior' }] })
+    project.items['verse-1'] = { id: 'verse-1', kind: 'bible', title: 'Luke 2:11', presetId: 'wotbc-sermon-scripture', createdAt: now, updatedAt: now, operatorNotes: '',
+      range: { bookId: 'Luke', start: { chapter: 2, verse: 11 }, end: { chapter: 2, verse: 11 } }, passagesByChannel: { english: passage('LSB'), russian: passage('SYNO-W'), media: passage('SYNO-W') } }
+    project.rootItemIds.push('verse-1')
+    project = core.normalizeServiceProject(project)
+    const quote = addSlide(core, project, 'quote', 'verse-1')
+    const quoteRow = rowsFor(core, quote.project, 'english').find(row => row.itemId === quote.id)
+    project = slideFields(core, quote.project, quoteRow, 'english').fields.find(field => field.label === 'Text').apply(quote.project, '1. For our willingness to share the Gospel')
+    const rows = rowsFor(core, project, 'english')
+    const ids = templateItems(core, project, rows, rows.filter(row => row.cue).map(row => row.id))
+    expect(ids).toEqual([titleId, 'verse-1', quote.id])
+    expect(hasWordsToEmpty(project, ids)).toBe(true)
+    expect(hasWordsToEmpty(project, [titleId, 'verse-1'])).toBe(false)
+    const kept = { id: 'kept', title: 'Prayer of the week', documentSource: core.extractReusableSlides(project, ids) }
+    const empty = { id: 'empty', title: 'Prayer of the week', documentSource: core.extractReusableSlides(emptiedForTemplate(core, project, ids), ids) }
+    expect(templateVerses(core, kept)).toEqual([{ index: 1, label: 'Luke 2:11', reference: 'Luke 2:11', editions: { english: 'LSB', russian: 'SYNO-W', media: 'SYNO-W' } }])
+
+    // Starting empty: the title and verse come as they were, the prayer is typed this week (its slide is shown first).
+    const target = quotes('Welcome')
+    const first = insertTemplate(core, target, empty, target.rootItemIds[0])
+    expect(first.itemIds).toHaveLength(3)
+    expect(first.empty).toBe(true)
+    expect(first.id).toBe(first.itemIds[2])
+    expect(first.project.items[first.itemIds[0]].titlesByChannel).toMatchObject({ english: 'Prayer of the Week', russian: 'Молитва недели' })
+    expect(first.project.items[first.itemIds[1]].passagesByChannel.english.verses[0].number).toBe(11)
+    expect(first.project.items[first.itemIds[2]].textByChannel.english).toBe('')
+    // Kept with their words: the same three slides again, after the first copy, as a sermon of their own.
+    const second = insertTemplate(core, first.project, kept, first.itemIds[2])
+    expect(second.empty).toBe(false)
+    expect(second.id).toBe(second.itemIds[0])
+    expect(second.project.items[second.itemIds[2]].textByChannel.english).toBe('1. For our willingness to share the Gospel')
+    const sermons = Object.values(regroupSermons(core, second.project).items).filter(item => item.groupKind === 'sermon')
+    expect(sermons.map(group => group.childIds)).toEqual([first.itemIds, second.itemIds])
   })
 })
 
