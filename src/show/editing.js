@@ -40,10 +40,10 @@ const SERMON_SLIDES = ['title', 'point', 'quote']
  * sub-point (`expanded` opens a sub-point under an earlier point). Fields marked `hidden` are
  * not drawn on the slide.
  */
-export function slideFields(core, project, row, screen, { expanded = null } = {}) {
+export function slideFields(core, project, row, screen, { expanded = null, source = false } = {}) {
   const item = project.items[row.itemId]
   if (!item || !row.cue) return { fields: [], note: '' }
-  if (item.kind === 'sermon' && SERMON_SLIDES.includes(item.sermonTemplate)) return sermonFields(core, project, row, screen, expanded)
+  if (item.kind === 'sermon' && SERMON_SLIDES.includes(item.sermonTemplate)) return sermonFields(core, project, row, screen, expanded, source)
   if (item.sermonTemplate === 'other') return { fields: [], note: '', canvas: true }
   const blocks = row.cue.channels?.[screen]?.blocks || []
   if (item.kind === 'bible') {
@@ -78,7 +78,7 @@ export function slideFields(core, project, row, screen, { expanded = null } = {}
 }
 
 /** A sermon title, main point or quote: its words as the sermon gives them (a point inherits the outline so far). */
-function sermonFields(core, project, row, screen, expanded) {
+function sermonFields(core, project, row, screen, expanded, source) {
   const id = row.itemId, item = project.items[id]
   const resolved = core.resolveSermonContext(project)[id]?.item || item
   const part = (field, label, value, spans, placeholder, options = {}) => ({ key: `${id}|${screen}|${field}`, part: field, label, value: value || '', spans: spans || [], placeholder,
@@ -92,8 +92,10 @@ function sermonFields(core, project, row, screen, expanded) {
     const title = part('heading', 'Sermon title', heading, headingSpans, GUIDES.title, hidden ? { hidden } : { joined: 'title' })
     return { fields: hidden ? [title] : [title, part('body', 'Subtitle', body, bodySpans, GUIDES.subtitle, { joined: 'subtitle' })], note: '' }
   }
+  // A quote's source (bottom right) shows on the slide once it has words, or when asked for: most quotes have none.
+  const credit = item.quoteSourcesByChannel?.[screen] ?? ''
   if (item.sermonTemplate === 'quote') return { fields: [part('heading', 'Heading', heading, headingSpans, GUIDES.heading), part('body', 'Text', body, bodySpans, GUIDES.text),
-    part('credit', 'Source', item.quoteSourcesByChannel?.[screen] ?? '', [], GUIDES.credit, { canFormat: false })], note: '' }
+    ...(credit.trim() || source ? [part('credit', 'Source', credit, [], GUIDES.credit, { canFormat: false })] : [])], note: '' }
   // A main point: its heading, then the outline row by row, as in the workspace's outline editor.
   const rows = core.outlineEditorRows(core.parseOutline(body, bodySpans || []), expanded).map(({ row: line, addSubpoint }, index) => ({
     key: `${id}|${screen}|row|${line.id}`, part: 'row', index, kind: line.kind, parentId: line.parentId, prefix: line.prefix, prefixSpans: line.prefixSpans,
@@ -366,27 +368,92 @@ export async function addPreparedSermon(core, project, { syncId, follow, selecte
   return { id: imported.selectedId, project: imported.project, from: result.serviceDocument.syncId, assets: Object.keys(deck.assets) }
 }
 
-/** Slides kept in the church's Media to use in any service (a welcome, the offering, announcements). */
-export const listMediaSlides = () => churchApi('community/service-documents/library/slides').then(result => result.items || [])
+// ── Templates: the church's ready-made slides (a welcome, "Prayer of the week"), one slide or several ──
+// The church server keeps them as its reusable slides (the workspace calls them Media).
 
-/** The kinds of slide that can be kept in Media, as in the workspace. */
-export const MEDIA_KINDS = ['picture', 'blank', 'notice', 'sermon']
+const TEMPLATES = 'community/service-documents/library/slides'
 
-/** A copy of a saved slide after the selected one. */
-export function insertMediaSlide(core, project, template, selectedId) {
+/** The church's templates, in the order they were made. */
+export const listTemplates = () => churchApi(TEMPLATES).then(result => result.items || [])
+
+/** A template's own slides, as a service of their own. */
+export const templateProject = (core, template) => core.parseHeritageServiceDocumentSource(template.documentSource).project
+
+/**
+ * The slides chosen in the list that can go in a template, in list order: text, pictures, blank and
+ * sermon slides, and the verses inside a sermon (songs and readings come from their libraries).
+ */
+export function templateItems(core, project, rows, rowIds) {
+  const ids = core.selectedPlannerSlides(rows, rowIds).filter(row => row.cue).map(row => row.itemId)
+  return [...new Set(ids)].filter(id => core.isReusableItem(project.items[id]))
+}
+
+/** The quote and text slides whose words a template can start without. */
+const emptiable = item => item?.kind === 'sermon' && item.sermonTemplate === 'quote'
+export const hasWordsToEmpty = (project, itemIds) => itemIds.some(id => emptiable(project.items[id]) && Object.values(project.items[id].textByChannel || {}).some(text => text?.trim()))
+
+/** The slides as a template keeps them when it starts empty: titles, pictures and verses stay; quote words and sources go. */
+export function emptiedForTemplate(core, project, itemIds) {
+  const next = copy(project)
+  for (const id of itemIds) {
+    const item = next.items[id]
+    if (!emptiable(item)) continue
+    item.textByChannel = Object.fromEntries(next.channelIds.map(channel => [channel, '']))
+    delete item.spansByChannel
+    delete item.quoteSourcesByChannel
+    // Its name was last week's words; the slide list shows the kind until this week's are typed.
+    item.title = 'Quote / text'
+  }
+  return core.normalizeServiceProject(next)
+}
+
+/** Before an update, the church server kept one slide per template. */
+const olderServer = reason => /Choose one slide/.test(String(reason?.message || ''))
+  ? new Error('The church server needs an update before a template can hold several slides. For now, save one slide at a time.') : reason
+const putTemplate = (id, body) => churchApi(`${TEMPLATES}/${encodeURIComponent(id)}`, { method: 'PUT', body })
+  .then(result => result.items || [], reason => { throw olderServer(reason) })
+
+/** Slides saved as a template (a new one, or in place of the one with `id`); answers the new list. */
+export function saveTemplate(core, project, itemIds, { id = `slide-${uuid()}`, title, autoStart = false, empty = false }) {
+  const documentSource = core.extractReusableSlides(empty ? emptiedForTemplate(core, project, itemIds) : project, itemIds)
+  return putTemplate(id, { title: title.trim(), autoStart: Boolean(autoStart), documentSource })
+}
+
+/** A template renamed, or made to start every new service (or not); its slides stay as they are. */
+export const changeTemplate = (template, changes) =>
+  putTemplate(template.id, { title: template.title, autoStart: Boolean(template.autoStart), documentSource: template.documentSource, ...changes })
+
+export const removeTemplate = id => churchApi(`${TEMPLATES}/${encodeURIComponent(id)}`, { method: 'PUT', body: { remove: true } }).then(result => result.items || [])
+
+/** A template's verse slides, so each week's verse can be chosen as it is added. */
+export function templateVerses(core, template) {
+  const project = templateProject(core, template)
+  return project.rootItemIds.map((id, index) => ({ index, item: project.items[id] })).filter(({ item }) => item.kind === 'bible')
+    .map(({ index, item }) => ({ index, label: item.title || '', reference: Object.values(item.passagesByChannel || {})[0]?.reference || item.title || '',
+      editions: Object.fromEntries(Object.entries(item.passagesByChannel || {}).map(([channel, passage]) => [channel, passage.translationId])) }))
+}
+
+/**
+ * A copy of a template's slides after the selected one. Answers the slide to show next (the first
+ * one left empty to type in, else the first), every copy's id, and the pictures to fetch from the template.
+ */
+export function insertTemplate(core, project, template, selectedId) {
   const added = core.insertReusableSlide(project, template.documentSource, selectedId, `media-${uuid()}`)
-  const assets = Object.keys(core.parseHeritageServiceDocumentSource(template.documentSource).project.assets)
-  return { id: added.selectedId, project: added.project, assets }
+  const itemIds = added.itemIds || [added.selectedId]
+  const empty = itemIds.find(id => emptiable(added.project.items[id]) && !Object.values(added.project.items[id].textByChannel || {}).some(text => text?.trim()))
+  return { id: empty || added.selectedId, project: added.project, itemIds, empty: Boolean(empty), assets: Object.keys(templateProject(core, template).assets) }
 }
 
-/** The slide kept in Media under a name; it may start every new service. Answers the new list. */
-export async function saveMediaSlide(core, project, itemId, { title, autoStart }) {
-  const documentSource = core.extractReusableSlide(project, itemId)
-  const result = await churchApi(`community/service-documents/library/slides/slide-${uuid()}`, { method: 'PUT', body: { title: title.trim(), autoStart: Boolean(autoStart), documentSource } })
-  return result.items || []
+/** This week's verse in place of the template's: the new passage goes where the old one was. */
+export async function withWeekVerse(core, project, itemId, choice, fallbackId = null) {
+  const next = copy(project)
+  const list = Object.values(next.items).find(item => item.kind === 'group' && item.childIds.includes(itemId))?.childIds || next.rootItemIds
+  const index = list.indexOf(itemId)
+  const before = index > 0 ? list[index - 1] : fallbackId
+  list.splice(index, 1)
+  delete next.items[itemId]
+  return addPassage(core, core.normalizeServiceProject(next), { ...choice, sermon: true, selectedId: before })
 }
-
-export const removeMediaSlide = id => churchApi(`community/service-documents/library/slides/${encodeURIComponent(id)}`, { method: 'PUT', body: { remove: true } }).then(result => result.items || [])
 
 /** A song saved to the church's library from here (as the Songs page saves one); answers its library id. */
 export async function createSong(form) {
