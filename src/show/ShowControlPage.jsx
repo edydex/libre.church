@@ -8,6 +8,7 @@ import { COLORS, markId, marksAt, wordAt } from './marks.js'
 import { openLive } from './live.js'
 import { failureText } from '../lib/toast.js'
 import { notesForOperator } from './editing.js'
+import { sectionsOf, slideLabel, slidePart } from './parts.js'
 import { armed, clock, forward, isOver, pause, play, positionOf, seek, toStart } from './video.js'
 
 const TOOL_LABELS = { highlight: 'Highlight', underline: 'Underline', circle: 'Circle', pen: 'Pen', eraser: 'Eraser' }
@@ -230,12 +231,13 @@ export default function ShowControlPage() {
 
   const onView = useCallback(value => { view.current = value }, [])
   const onVideo = useCallback(({ duration }) => { if (duration > 0) setLength(duration) }, [])
-  const sections = useMemo(() => show ? sectionsOf(show.deck) : [], [show])
+  const sections = useMemo(() => show ? sectionsOf(show.deck, screen) : [], [show, screen])
 
   if (error) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{error}</p></div>
   if (!show || !slide) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
 
   const next = deck.slides[index + 1]
+  const part = slidePart(deck, slide, screen)
   // Notes for the operator, as written in Edit (not the ones the workspace writes itself).
   const notes = notesForOperator(slide.cue?.operatorNotes)
   const choices = [...deck.screens, ...(deck.stage ? [deck.stage] : [])]
@@ -273,7 +275,7 @@ export default function ShowControlPage() {
   return <div className={`show show-run${tool ? ' show--marking' : ''}`}>
     <header className="show__bar">
       <Link to={SHOW_HOME} className="show__back" aria-label="Back to services">‹</Link>
-      <div className="show__title"><strong>{deck.title}</strong><small>{index + 1} of {deck.slides.length}{slide.group.length ? ` · ${slide.group.at(-1)}` : ''}</small></div>
+      <div className="show__title"><strong>{deck.title}</strong><small>{index + 1} of {deck.slides.length}{part ? ` · ${part}` : ''}</small></div>
       <div className="show__bar-end">
         <Link className="button show__edit" to={servicePath(syncId, 'edit')}>Edit</Link>
         {choices.length > 1 && <div className="show__screens" role="group" aria-label="Screen">
@@ -338,7 +340,7 @@ export default function ShowControlPage() {
             <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
               <SlideView show={show} deck={deck} index={index} screen={second} marks={marks[keyFor(slide.id, second)] ?? []} animate={false} video={playback} onVideo={onVideo} />
             </div>
-            <div className="show__next-text"><small className="muted">Next</small><span>{next ? slideLabel(next) : 'End of the service'}</span></div>
+            <div className="show__next-text"><small className="muted">Next</small><span>{next ? slideLabel(next, deck, screen) : 'End of the service'}</span></div>
           </div>
         </div> : <div className="show__next">
           {next ? <button type="button" className="show__next-slide" onClick={() => go(1)} aria-label="Go to the next slide">
@@ -346,7 +348,7 @@ export default function ShowControlPage() {
           </button> : null}
           <div className="show__next-text">
             <small className="muted">Next</small>
-            <span>{next ? slideLabel(next) : 'End of the service'}</span>
+            <span>{next ? slideLabel(next, deck, screen) : 'End of the service'}</span>
           </div>
         </div>}
       </section>
@@ -383,37 +385,6 @@ function VideoBar({ playback, length, sound, held, onPlay, onStart, onSeek }) {
   </div>
 }
 
-/** The first words of a slide, for slides whose title says only which song or section it is in. */
-function firstLine(cue) {
-  for (const channel of Object.values(cue.channels || {})) for (const block of channel.blocks || []) {
-    const text = block.type === 'text' ? block.text : block.type === 'bible' ? block.verses?.map(verse => verse.text).join(' ') : ''
-    const line = String(text || '').split('\n').map(part => part.trim()).find(Boolean)
-    if (line) return line.length > 60 ? `${line.slice(0, 58)}…` : line
-  }
-  return ''
-}
-
-function slideLabel(item) {
-  const group = item.group[0] || ''
-  const title = item.title.startsWith(`${group} — `) ? item.title.slice(group.length + 3) : item.title
-  if (!title || title === group || /^slide-\d+$/.test(title)) return firstLine(item.cue) || title || item.kind
-  return title
-}
-
-/** The service in parts (a song, a reading, the sermon), as the desktop Show lists them. */
-function sectionsOf(deck) {
-  const sections = []
-  for (const slide of deck.slides) {
-    const group = slide.group[0] || ''
-    const key = group ? `group:${group}` : `item:${slide.cue.itemId || slide.id}`
-    const last = sections.at(-1)
-    if (last?.key === key) { last.slides.push(slide); continue }
-    const item = deck.project.items?.[slide.cue.itemId]
-    sections.push({ key, start: slide.index, slides: [slide], title: group || (item?.kind !== 'blank' && item?.title) || slideLabel(slide) })
-  }
-  return sections
-}
-
 function SectionList({ sections, index, onPick }) {
   const list = useRef(null)
   const live = sections.findLast(section => section.start <= index)
@@ -436,12 +407,12 @@ function SlideGrid({ show, deck, sections, index, screen, size, scroller, gridRe
       <ol className="show-run__thumbs">
         {section.slides.map(item => <li key={item.id}>
           <button type="button" className="show-run__thumb" aria-current={item.index === index} onClick={() => onPick(item.index)}
-            aria-label={`Slide ${item.index + 1}: ${slideLabel(item)}`}>
+            aria-label={`Slide ${item.index + 1}: ${slideLabel(item, deck, screen)}`}>
             <span className="show-run__thumb-head"><span>{item.index + 1}</span>
               {item.cue.translationAction && <span className="show-run__cue">{item.cue.translationAction === 'start' ? '▶ Translate' : '■ Stop translating'}</span>}
               {item.index === index && <span className="show-run__on">On screen</span>}</span>
             <LazySlide show={show} deck={deck} index={item.index} screen={screen} scroller={scroller} />
-            <span className="show-run__thumb-text">{slideLabel(item)}</span>
+            <span className="show-run__thumb-text">{slideLabel(item, deck, screen)}</span>
           </button>
         </li>)}
       </ol>

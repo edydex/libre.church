@@ -1,6 +1,7 @@
 // The slide code is SyncShow's own (vendor/show-core, built by scripts/build-show-core.mjs), so a
 // slide here looks exactly as it will on the projector. It is large, so it loads only on Show pages.
 import { churchApi, currentChurch, currentSession } from '../lib/church.js'
+import { groupsOf } from './parts.js'
 
 let loading = null
 export function loadShowCore() {
@@ -24,9 +25,10 @@ export function deckFromDocument(core, serviceDocument) {
   const { project } = core.parseHeritageServiceDocumentSource(serviceDocument.documentSource, { requireCanonical: false })
   // A new service has no slides yet; it still opens.
   const compiled = core.compileServiceProject(project, { allowEmpty: true })
+  const groups = groupsOf(project)
   const slides = compiled.cueIds.map((id, index) => {
     const cue = compiled.cues[id]
-    return { id, index, cue, kind: cue.kind, title: cue.title || '', group: (cue.groupPath || []).filter(Boolean) }
+    return { id, index, cue, kind: cue.kind, title: cue.title || '', group: (cue.groupPath || []).filter(Boolean), groupIds: groups(cue.itemId) }
   })
   // The audience screens; the stage-facing screen (for singers and the speaker) is the media one.
   const screens = project.channelIds.filter(id => id !== 'media')
