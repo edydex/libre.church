@@ -1,9 +1,9 @@
 import core from '../../packages/service-core/index.js'
 import { insertionPoint } from './plannerTemplates'
 
-/** The kinds a reusable slide (a template) can hold: text, pictures, blank and sermon slides, and the
- * verses shown inside a sermon. Songs and readings come from their libraries instead. */
-const SAVED_KINDS = ['picture', 'blank', 'notice', 'sermon']
+/** The kinds a reusable slide (a template) can hold: text, pictures, videos, blank and sermon slides,
+ * and the verses shown inside a sermon. Songs and readings come from their libraries instead. */
+const SAVED_KINDS = ['picture', 'video', 'blank', 'notice', 'sermon']
 const SERMON_VERSES = ['wotbc-sermon-scripture', 'wotbc-sermon-verse']
 export const MAX_TEMPLATE_SLIDES = 40
 export const isReusableItem = (item: any): boolean => SAVED_KINDS.includes(item?.kind)
@@ -19,7 +19,7 @@ export function extractReusableSlides(raw: any, itemIds: string[]) {
   if (!itemIds.length || itemIds.length > MAX_TEMPLATE_SLIDES || new Set(itemIds).size !== itemIds.length)
     throw new Error(`Choose between 1 and ${MAX_TEMPLATE_SLIDES} slides to save in Media.`)
   if (itemIds.some(id => !isReusableItem(project.items[id])))
-    throw new Error('Select a picture, text, verse or Other slide to save in Media.')
+    throw new Error('Select a picture, video, text, verse or Other slide to save in Media.')
   project.revision = Math.max(1, project.revision)
   delete project.planning
   project.items = Object.fromEntries(itemIds.map(id => [id, project.items[id]]))

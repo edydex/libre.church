@@ -19,6 +19,7 @@ import {
   extractReusableSlide,
   extractReusableSlides,
   insertReusableSlide,
+  isReusableItem,
 } from '../src/components/plannerReusableSlides'
 import { groupSermonSections } from '../src/components/plannerSermonSections'
 import formatting from '../packages/service-core/node/services/project/SlideFormatting.js'
@@ -179,6 +180,9 @@ test('a reusable slide can hold several slides: a sermon title, its verse and a 
   assert.deepEqual(grouped.items['week-2-sermon'].childIds, ['week-2', 'week-2-2', 'week-2-3'])
   // A reading is not a sermon verse; it still cannot be saved.
   assert.throws(() => extractReusableSlides(reading(), ['reading-reading']), /Select a picture/)
+  // A video can be part of one, as a picture can.
+  assert.equal(isReusableItem({ kind: 'video' }), true)
+  assert.equal(isReusableItem({ kind: 'song' }), false)
   assert.throws(() => extractReusableSlides(p, []), /between 1 and 40/)
   assert.throws(() => insertReusableSlide(second.project, source, null, 'week-1'), /already has a slide/)
 })

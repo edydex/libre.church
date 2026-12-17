@@ -787,7 +787,9 @@ const saveReusableSlide: Endpoint = {path:'/community/service-documents/library/
       let documentSource:string
       try { documentSource=extractReusableSlides(project,project.rootItemIds) } catch(error) { throw new ServiceDocumentEditorError('INVALID_TEMPLATE',error instanceof Error ? error.message : 'Choose other slides.',422) }
       for(const asset of Object.values(project.assets)) await readServiceDocumentAsset(communityId,asset)
-      next.push({id,title,autoStart:data.autoStart===true,documentSource})
+      // A template changed (its slides, its name) keeps its place in Templates; a new one goes last.
+      const entry={id,title,autoStart:data.autoStart===true,documentSource}, place=current.findIndex(value=>value.id===id)
+      if(place>=0) next.splice(place,0,entry); else next.push(entry)
     }
     await req.payload.update({collection:'communities',id:communityId,data:{presentationSlides:next} as never,overrideAccess:true,req})
     return json(req,{items:next})
