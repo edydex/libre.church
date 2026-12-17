@@ -4,6 +4,7 @@ import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
 import { MAX_CATEGORY_LENGTH, OLDER_SERVER_CATEGORIES, SONGS, SONG_CATEGORIES, categoryNames, listSongs, readSong, records, slideCount, songForm, songRecord } from './library.js'
 import { PUBLICATION } from './SongLibraryPage.jsx'
+import { SongImport } from './SongImport.jsx'
 
 const RIGHTS = [['needs-review', 'Needs review'], ['public-domain', 'Public domain'], ['licensed', 'Covered by our church license'], ['permission-granted', 'Direct permission received'],
   ['community-translation', 'Community or oral translation'], ['mixed', 'Mixed (explain in the notes)'], ['metadata-only', 'Listing only: no words or music included']]
@@ -134,6 +135,7 @@ export default function SongEditPage() {
           <small className="muted">{{ published: 'The church website and Heritage Songs.', members: 'Signed-in members in libre.church, and anyone with the link.', unlisted: 'Only people with the link.', private: 'Only in the church workspace and services.' }[form.songbookVisibility]}</small></label>
       </div>
       <CategoryPicker value={form.tags} known={known} onChange={tags => set({ tags })} />
+      <SongImport form={form} disabled={saving} onFill={values => set(values)} />
       <details className="show-song__more">
         <summary>More: main language, key, chords, source</summary>
         <div className="show-song__pair">
