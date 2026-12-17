@@ -6,11 +6,13 @@ import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
 import { borrowAssets, loadShowCore, rememberAssetUrl, screenName, shareAssets } from './core.js'
+import { isPair, keepUpload, listMedia, mediaPath, rememberPreview, uploadedItem } from './media.js'
+import { MediaPicker } from './MediaLibrary.jsx'
 import { ALIGN_ROLES, addPictureSlide, addVideoSlide, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
   withHeadingChoice, withPictureSlide, withReadingLook, withSectionName, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture, withTitleTranslation, withTranslation, templateItems, withVideo,
-  withoutSection, slideSettings, withSlideSettings, listTemplates, saveTemplate, templateDraft, templateProject } from './editing.js'
+  withoutSection, slideSettings, withSlideSettings, listTemplates, saveTemplate, templateDraft, templateProject, addMediaSlide, mediaFor, withMediaPair, picturesAlike, screensFollowing, withPictureOn } from './editing.js'
 import AddSheet from './AddSheet.jsx'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
@@ -104,6 +106,11 @@ export default function ShowEditPage({ building = false }) {
   const videoPicker = useRef(null)
   const videoFor = useRef(null)
   const [uploading, setUploading] = useState(false)
+  // Media: whether the church server has it (null until asked), a count that makes it look again after
+  // an upload, and the picture or video being chosen from it for a slide.
+  const [mediaReady, setMediaReady] = useState(null)
+  const [mediaVersion, setMediaVersion] = useState(0)
+  const [picking, setPicking] = useState(null)
   const [canvasTools, setCanvasTools] = useState(null)
   // The bar over selected words (bold, color, highlight…) while typing on the slide.
   const [formatBar, setFormatBar] = useState(null)
@@ -169,6 +176,7 @@ export default function ShowEditPage({ building = false }) {
   }, [syncId, navigate, building, loadTemplate])
 
   useEffect(() => { load().catch(reason => setLoadError(failureText(reason))) }, [load])
+  useEffect(() => { if (show && mediaReady === null) listMedia().then(found => setMediaReady(Boolean(found)), () => setMediaReady(false)) }, [show, mediaReady])
 
   const core = show?.core
   const dirty = Boolean(project && saved && (project !== saved
@@ -319,43 +327,69 @@ export default function ShowEditPage({ building = false }) {
     setError('That part of the slide isn’t there any more, so the suggestion can’t be put in.')
     return false
   }
-  const choosePicture = target => { pictureFor.current = target; if (picker.current) { picker.current.value = ''; picker.current.click() } }
-  const pictureChosen = async file => {
-    if (!file) return
-    const target = pictureFor.current
-    setUploading(true); setError('')
-    try {
-      const { asset, url } = await uploadPicture(file)
-      rememberAssetUrl(syncId, asset.id, url)
-      if (target === 'slide') {
-        const made = addPictureSlide(core, project, asset, section ? section.id : row?.itemId || null)
-        if (change(() => made.project, { select: made.id })) { setAdding(null); setPlace(null) }
-      } else if (target?.title) {
-        change(current => withTitlePicture(core, current, target.title, target.screen, asset))
-      } else if (target?.picture) {
-        change(current => withPictureSlide(core, current, target.picture, { altText: asset.altText, title: asset.altText || 'Picture' }, asset))
-      } else if (row) {
-        const object = newCanvasObject('image', { assetId: asset.id, altText: asset.altText, frame: { x: 0.25, y: 0.15, width: 0.5, height: 0.7, rotation: 0 } })
-        change(current => withCanvas(core, current, row.itemId, screen, [...canvasObjects(current, row.itemId, screen), object], asset))
-      }
-    } catch (reason) { setError(failureText(reason)) } finally { setUploading(false) }
+  /** A file from this device: where it goes is kept until it is chosen. */
+  const pickFile = (kind, target) => {
+    const input = kind === 'video' ? videoPicker.current : picker.current
+    if (kind === 'video') videoFor.current = target; else pictureFor.current = target
+    if (input) { input.value = ''; input.click() }
   }
-  // A video can take a while to upload: it goes into the service as it is by then.
-  const chooseVideo = target => { videoFor.current = target; if (videoPicker.current) { videoPicker.current.value = ''; videoPicker.current.click() } }
-  const videoChosen = async file => {
-    if (!file) return
-    const target = videoFor.current
+  /** A picture for a slide (a title's, a picture slide's, a free-form slide's, or a new slide): from Media, or this device. */
+  const choosePicture = target => {
+    // A title's or picture slide's picture goes on every screen, or (to give each language its own) on one.
+    const itemId = target?.title || target?.picture
+    const placed = itemId ? { ...target, screen: target.screen || screen, scope: picturesAlike(project, itemId) ? 'all' : 'one' } : target
+    if (!mediaReady) { pickFile('image', placed); return }
+    const where = target?.title ? 'Behind the sermon title' : target?.picture ? `For slide ${row?.number}`
+      : target === 'canvas' ? `On slide ${row?.number}, ${screenName(screen)} screen` : ''
+    setPicking({ target: placed, kind: 'image', where })
+  }
+  const chooseVideo = target => { if (mediaReady) setPicking({ target, kind: 'video', where: target?.video ? `For slide ${row?.number}` : '' }); else pickFile('video', target) }
+
+  /**
+   * A picture or video from Media put where it was asked for: a new slide, behind a title, as a
+   * picture slide's picture, a video slide's video, or on a free-form slide. A pair gives each
+   * language its own (a title's other screens take theirs too).
+   */
+  const applyMedia = (target, item, { borrow = true } = {}) => {
+    const { change: changeNow, project: now, where } = latestActions.current
+    if (borrow) borrowAssets(syncId, [...new Set(Object.values(item.assets).map(record => record.id))], id => mediaPath(id))
+    if (target === 'slide') {
+      const made = addMediaSlide(core, now, item, where)
+      if (changeNow(() => made.project, { select: made.id, note: item.kind === 'video' ? 'The video opens paused. On the Show page, Right or Space plays it.' : '' })) { setAdding(null); setPlace(null) }
+    } else if (target?.title || target?.picture) {
+      const itemId = target.title || target.picture, on = target.screen || screen
+      const scope = target.scope || (picturesAlike(now, itemId) ? 'all' : 'one')
+      changeNow(current => isPair(item) ? withMediaPair(core, current, itemId, item)
+        : scope === 'one' ? withPictureOn(core, current, itemId, screensFollowing(current, on), mediaFor(current, item, on))
+        : target.picture ? withPictureSlide(core, current, itemId, { altText: item.title, title: item.title || 'Picture' }, mediaFor(current, item, on))
+        : withPictureOn(core, current, itemId, current.channelIds, mediaFor(current, item, on)))
+    } else if (target?.video) {
+      changeNow(current => withVideo(core, current, target.video, {}, mediaFor(current, item, screen)))
+    } else if (target === 'canvas' && row) {
+      const record = mediaFor(now, item, screen)
+      const object = newCanvasObject('image', { assetId: record.id, altText: item.title || record.altText, frame: { x: 0.25, y: 0.15, width: 0.5, height: 0.7, rotation: 0 } })
+      changeNow(current => withCanvas(core, current, row.itemId, screen, [...canvasObjects(current, row.itemId, screen), object], record))
+    }
+  }
+  /**
+   * Files from this device, uploaded to the church server and kept in Media. One goes where it was
+   * asked for; several wait in Media to be picked. A video can take a while: it goes into the service as it is by then.
+   */
+  const uploadFiles = async (files, target) => {
     setUploading(true); setError('')
     try {
-      const { asset, url } = await uploadVideo(file)
-      rememberAssetUrl(syncId, asset.id, url)
-      const { change: changeNow, project: now, where } = latestActions.current
-      if (target?.video) changeNow(current => withVideo(core, current, target.video, {}, asset))
-      else {
-        const made = addVideoSlide(core, now, asset, where)
-        if (changeNow(() => made.project, { select: made.id, note: 'The video opens paused. On the Show page, Right or Space plays it.' })) { setAdding(null); setPlace(null) }
+      const done = []
+      for (const file of files) {
+        const { asset, url } = await (file.type.startsWith('video/') ? uploadVideo(file) : uploadPicture(file))
+        rememberAssetUrl(syncId, asset.id, url); rememberPreview(asset.id, url)
+        await keepUpload(asset)
+        done.push(asset)
       }
-    } catch (reason) { setError(failureText(reason)) } finally { setUploading(false) }
+      setMediaVersion(value => value + 1)
+      if (done.length === 1 && target) applyMedia(target, uploadedItem(done[0]), { borrow: false })
+      else if (done.length > 1) setMessage(`${done.length} files are in Media now. Pick one to add it.`)
+      return done
+    } catch (reason) { setError(failureText(reason)); return [] } finally { setUploading(false) }
   }
   const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setFuture(list => [project, ...list].slice(0, 30)); setProject(last); setMessage('') }
   const redo = () => { const next = future[0]; if (!next) return; setFuture(list => list.slice(1)); setHistory(list => [...list.slice(-29), project]); setProject(next); setMessage('') }
@@ -644,8 +678,8 @@ export default function ShowEditPage({ building = false }) {
             onPicture={() => choosePicture('canvas')}
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
         </div> : <div className="show-slide show-edit__empty"><p>{building ? 'This template has no slides yet. Add the first one: a sermon title, a verse, a picture…' : 'This service has no slides yet. Add the first one.'}</p></div>}
-        <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
-        <input ref={videoPicker} type="file" accept="video/mp4,video/webm,.mp4,.webm" hidden onChange={event => videoChosen(event.target.files?.[0])} />
+        <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { const file = event.target.files?.[0]; if (file) uploadFiles([file], pictureFor.current) }} />
+        <input ref={videoPicker} type="file" accept="video/mp4,video/webm,.mp4,.webm" hidden onChange={event => { const file = event.target.files?.[0]; if (file) uploadFiles([file], videoFor.current || 'slide') }} />
         {row && !section && <div className="show-edit__step" role="group" aria-label="Step through the slides">
           <button type="button" className="button show-edit__icon" aria-label="Previous slide" disabled={slides.indexOf(row) <= 0} onClick={() => pickRow(slides[slides.indexOf(row) - 1])}>‹</button>
           <span><strong>{row.number}</strong> of {slides.length}</span>
@@ -692,13 +726,20 @@ export default function ShowEditPage({ building = false }) {
       onMove={number => { setMoveFor(null); runOnSlides(current => moveSlidesTo(core, current, moveFor.ids, number)) }} />}
     <FormatBar state={formatBar} />
     {transfer.panel}
+    {picking && <MediaPicker kind={picking.kind} where={picking.where} screen={screen}
+      scope={project.channelIds.filter(id => id !== 'media').length > 1 ? picking.target?.scope : null} screenLabel={screenName(picking.target?.screen || screen)}
+      onScope={scope => setPicking(current => ({ ...current, target: { ...current.target, scope } }))} busy={uploading} uploading={uploading} manage={access?.planner !== false} version={mediaVersion}
+      onPick={item => { const { target } = picking; setPicking(null); applyMedia(target, item) }}
+      onFiles={files => { const { target } = picking; uploadFiles(files, files.length === 1 ? target : null).then(done => { if (done.length === 1) setPicking(null) }) }}
+      onClose={() => setPicking(null)} />}
     {sharing && <ShareDialog syncId={syncId} title={project.title} planner={Boolean(access?.planner)} onClose={() => setSharing(false)} />}
     {adding && <AddSheet core={core} show={show} project={project} syncId={syncId} screen={screen} kind={adding} setKind={setAdding} selectedId={section ? section.id : row?.itemId || null}
       where={section ? `At the end of “${section.title || 'Section'}”` : row ? `After ${row.number} · ${row.title || row.kind}` : ''}
       chosenIds={!section && selection.size > 1 ? chosenIds() : []} current={!section && row ? { itemId: row.itemId, title: row.title, number: row.number } : null}
       building={building} manage={access?.planner !== false} onBuild={template => buildTemplate({ templateId: template?.id })}
-      busyMedia={uploading} onPicture={file => { if (file) { pictureFor.current = 'slide'; pictureChosen(file) } else choosePicture('slide') }}
-      onVideo={file => { if (file) { videoFor.current = null; videoChosen(file) } else chooseVideo(null) }} onAdded={(made, note, kind) => {
+      busyMedia={uploading} mediaReady={mediaReady} mediaVersion={mediaVersion} onMedia={item => applyMedia('slide', item)} onFiles={files => uploadFiles(files, files.length === 1 ? 'slide' : null)}
+      onPicture={file => { if (file) uploadFiles([file], 'slide'); else pickFile('image', 'slide') }}
+      onVideo={file => { if (file) uploadFiles([file], 'slide'); else pickFile('video', 'slide') }} onAdded={(made, note, kind) => {
       // A prepared sermon comes as its preacher laid it out; anything else new is laid out as the workspace does.
       const prepared = kind === 'prepared' ? made.project : prepareAdded(core, project, made.project)
       if (!change(() => prepared, { select: made.id, note })) return
