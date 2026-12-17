@@ -5,13 +5,14 @@ import { failureText } from '../lib/toast.js'
 import { borrowAssets } from './core.js'
 import { addPassage, addPreparedSermon, addSection, addSlide, addSong, changeTemplate, createSong, deckFor, insertTemplate, listPreparedSermons, listTemplates, moveToPlace,
   passageChoices, passageName, removeTemplate, templateProject, templateVerses, withWeekVerse } from './editing.js'
+import MediaLibrary from './MediaLibrary.jsx'
 import RowMenu from './RowMenu.jsx'
 import SlideView from './SlideView.jsx'
 import { songForm } from './library.js'
 
 // What can be added, by kind, as in the church workspace.
 const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes, verses'], ['song', 'Song', 'From the song library'], ['passage', 'Bible', 'A reading in each language'],
-  ['templates', 'Templates', 'Your church’s ready-made slides'], ['media', 'Media', 'A picture or a video'], ['other', 'Free-form', 'Text, pictures and shapes anywhere']]
+  ['templates', 'Templates', 'Your church’s ready-made slides'], ['media', 'Media', 'Your pictures and videos'], ['other', 'Free-form', 'Text, pictures and shapes anywhere']]
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
   ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['verses', 'Bible passage', 'Verses as part of the sermon, in each language']]
 // A template holds sermon, picture, free-form and blank slides: songs and readings come from their libraries.
@@ -23,7 +24,7 @@ const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywh
  * a song (or a new one), a Bible passage, one of the church's templates, a picture or video, a blank,
  * or a section divider. While a template is being built, only what a template can hold.
  */
-export default function AddSheet({ core, show, project, syncId, screen, kind, setKind, selectedId, where, chosenIds, building, manage, busyMedia, onPicture, onVideo, onBuild, onAdded, onError, onClose }) {
+export default function AddSheet({ core, show, project, syncId, screen, kind, setKind, selectedId, where, chosenIds, building, manage, busyMedia, mediaReady, mediaVersion, onMedia, onFiles, onPicture, onVideo, onBuild, onAdded, onError, onClose }) {
   const [busy, setBusy] = useState(false)
   // Verses inside the sermon: chosen from the Sermon cards, added without a reading's title or blank.
   const [verses, setVerses] = useState(false)
@@ -93,7 +94,12 @@ export default function AddSheet({ core, show, project, syncId, screen, kind, se
             }
             onAdded(made, made.empty ? 'Type this week’s words on the slide.' : '')
           })} />}
-        {kind === 'media' && <MediaPane busy={busy || busyMedia} uploading={busyMedia} onPicture={onPicture} onVideo={onVideo} onTemplates={building ? null : () => setKind('templates')} />}
+        {kind === 'media' && (() => {
+          // A church server without Media yet: a picture or a video from this device.
+          const plain = <MediaPane busy={busy || busyMedia} uploading={busyMedia} onPicture={onPicture} onVideo={onVideo} onTemplates={building ? null : () => setKind('templates')} />
+          return mediaReady === false ? plain : <MediaLibrary title="Media" hint="Every picture and video your services have used. Pick one to add it."
+            screen={screen} busy={busy || busyMedia} uploading={busyMedia} manage={manage} version={mediaVersion} onPick={onMedia} onFiles={onFiles} onError={onError} fallback={plain} />
+        })()}
         {kind === 'section' && <SectionForm busy={busy} chosen={chosenIds.length} onAdd={(name, gather) => run(async () => {
           const made = addSection(core, project, name, selectedId)
           const filled = gather ? { ...made, project: moveToPlace(core, made.project, chosenIds, { parentId: made.id, index: 0 }).project } : made

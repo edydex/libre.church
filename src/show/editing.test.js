@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
   withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText,
   dropDestination, listParts, regroupSermons, withoutEmptiedGroups, addSection, withSectionName, withoutSection, moveToPlace, sectionPlace, passageChoices, passageName,
-  addVideoSlide, withVideo, insertTemplate, templateItems, templateVerses, templateDraft, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE } from './editing.js'
+  addVideoSlide, withVideo, insertTemplate, templateItems, templateVerses, templateDraft, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE,
+  addMediaSlide, mediaFor, withMediaPair, picturesAlike, screensFollowing, withPictureOn } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -540,6 +541,55 @@ describe('adding more: section dividers, verses chosen by hand, videos, slides k
     expect(second.project.items[second.itemIds[2]].textByChannel.english).toBe('1. For our willingness to share the Gospel')
     const sermons = Object.values(regroupSermons(core, second.project).items).filter(item => item.groupKind === 'sermon')
     expect(sermons.map(group => group.childIds)).toEqual([first.itemIds, second.itemIds])
+  })
+})
+
+describe('Media: pictures and videos the church has used', () => {
+  const file = (letter, altText, kind = 'image') => ({ id: `sha256:${letter.repeat(64)}`, kind, mediaType: kind === 'video' ? 'video/mp4' : 'image/jpeg', fileName: `${altText}.${kind === 'video' ? 'mp4' : 'jpg'}`,
+    storedName: `${letter.repeat(64)}.${kind === 'video' ? 'mp4' : 'jpg'}`, size: 1000, sha256: letter.repeat(64), createdAt: '2027-01-01T00:00:00.000Z', altText, attribution: '', ...(kind === 'image' ? { width: 1920, height: 1080, orientation: 1 } : {}) })
+  const a = `sha256:${'a'.repeat(64)}`, b = `sha256:${'b'.repeat(64)}`
+  const pair = { key: `english=${a}|russian=${b}`, kind: 'image', title: 'Welcome', uses: 22, assets: { english: file('a', 'welcome-en'), russian: file('b', 'welcome-ru'), media: file('b', 'welcome-ru') } }
+
+  test('a pair added from Media is a picture slide that shows each language its own picture', () => {
+    const made = addMediaSlide(core, blank(), pair, null)
+    expect(made.project.items[made.id]).toMatchObject({ kind: 'picture', title: 'Welcome', altText: 'Welcome', assetIdsByChannel: { english: a, russian: b, media: b } })
+    expect(Object.keys(made.project.assets).sort()).toEqual([a, b])
+    expect(core.compileServiceProject(made.project, { allowEmpty: true }).cueIds).toHaveLength(1)
+  })
+
+  test('one file from Media shows on every screen; a video becomes a video slide', () => {
+    const one = addMediaSlide(core, blank(), { key: a, kind: 'image', title: 'Closing', assets: { '*': file('a', 'closing') } }, null)
+    expect(one.project.items[one.id].assetIdsByChannel).toEqual({ english: a, russian: a, media: a })
+    const clip = addMediaSlide(core, blank(), { key: b, kind: 'video', title: 'Trailer', assets: { '*': file('b', 'trailer', 'video') } }, null)
+    expect(clip.project.items[clip.id]).toMatchObject({ kind: 'video', title: 'Trailer', assetId: b })
+  })
+
+  test('a picture on one screen only: a title gets each language its own, the singers’ copy following Russian', () => {
+    const russianMedia = { ...blank(), channels: { ...blank().channels, media: { id: 'media', label: 'Media', language: 'ru' } } }
+    expect(screensFollowing(russianMedia, 'russian')).toEqual(['russian', 'media'])
+    expect(screensFollowing(russianMedia, 'english')).toEqual(['english'])
+    // Older services name the singers' copy's language "und": it follows Russian.
+    expect(screensFollowing(blank(), 'russian')).toEqual(['russian', 'media'])
+    const title = addSlide(core, russianMedia, 'title', null)
+    expect(picturesAlike(title.project, title.id)).toBe(true)
+    let project = withPictureOn(core, title.project, title.id, title.project.channelIds, file('a', 'sermon-en'))
+    project = withPictureOn(core, project, title.id, screensFollowing(project, 'russian'), file('b', 'sermon-ru'))
+    expect(project.items[title.id].backgroundAssetIdsByChannel).toEqual({ english: a, russian: b, media: b })
+    expect(picturesAlike(project, title.id)).toBe(false)
+    // A picture slide the same way.
+    const slide = addMediaSlide(core, blank(), { key: a, kind: 'image', title: 'Welcome', assets: { '*': file('a', 'welcome') } }, null)
+    const own = withPictureOn(core, slide.project, slide.id, ['russian', 'media'], file('b', 'welcome-ru'))
+    expect(own.items[slide.id].assetIdsByChannel).toEqual({ english: a, russian: b, media: b })
+  })
+
+  test('a pair behind a sermon title gives each screen its own; a screen it has no file for takes one in its language, else the first', () => {
+    const title = addSlide(core, blank(), 'title', null)
+    const project = withMediaPair(core, title.project, title.id, pair)
+    expect([titlePicture(project.items[title.id], 'english'), titlePicture(project.items[title.id], 'russian')]).toEqual([a, b])
+    const english = { ...pair, assets: { english: pair.assets.english, russian: pair.assets.russian } }
+    expect(mediaFor(blank(), english, 'media').id).toBe(a)
+    const sameLanguage = { ...blank(), channels: { ...blank().channels, media: { id: 'media', label: 'Media', language: 'ru' } } }
+    expect(mediaFor(sameLanguage, english, 'media').id).toBe(b)
   })
 })
 
