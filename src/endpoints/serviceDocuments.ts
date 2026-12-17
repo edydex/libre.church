@@ -41,6 +41,8 @@ import {
   storeServiceDocumentAsset,
 } from '@/lib/syncshow/ServiceDocumentAssetStore'
 import { editsSomething, entriesFor, resolveShareRole, sharingSettings, withoutPrivateNotes, type ShareRole } from '@/lib/serviceSharing'
+import { changedMediaSettings, collectMedia, mediaUses, MAX_MEDIA_SETTINGS, type MediaDocument, type MediaRecord, type MediaSetting } from '@/lib/syncshow/ServiceMediaLibrary'
+import sharp from 'sharp'
 
 type RequestDoc = Record<string, unknown>
 
@@ -807,6 +809,140 @@ const reusableSlideAsset: Endpoint = {path:'/community/service-documents/library
   } catch(error) {return editorError(req,error)}
 }}
 
+// ── The media library: every picture and video the church's services and sermons have shown ──
+
+// The newest services and sermons it looks through; each is read again only when it changes.
+const MEDIA_DOCUMENTS = 300
+const mediaDocuments = new Map<string, { revision: number, document: MediaDocument }>()
+// Pictures are asked for one by one as the library shows them, so the library itself is kept a little while.
+const MEDIA_FRESH_MS = 30_000
+const mediaLibraries = new Map<number, { at: number, library: ReturnType<typeof collectMedia>, used: Set<string>, records: Map<string, MediaRecord> }>()
+const mediaPreviews = new Map<string, Buffer>()
+const MEDIA_PREVIEWS = 400
+const MEDIA_KEY = /^(sha256:[a-f0-9]{64}|[a-z0-9_-]{1,40}=sha256:[a-f0-9]{64}(\|[a-z0-9_-]{1,40}=sha256:[a-f0-9]{64}){1,7})$/
+
+async function mediaSettings(req: PayloadRequest, communityId: number): Promise<MediaSetting[]> {
+  const church: any = await req.payload.findByID({ collection: 'communities', id: communityId, depth: 0, overrideAccess: true, showHiddenFields: true, req })
+  return Array.isArray(church.presentationMedia) ? church.presentationMedia : []
+}
+
+async function mediaLibraryOf(req: PayloadRequest, communityId: number, fresh = false) {
+  const kept = mediaLibraries.get(communityId)
+  if (kept && !fresh && Date.now() - kept.at < MEDIA_FRESH_MS) return kept
+  const found = await req.payload.find({
+    collection: 'service-documents' as never, depth: 0, limit: MEDIA_DOCUMENTS, sort: ['-serviceDate', '-id'], overrideAccess: true, showHiddenFields: true, req,
+    where: { community: { equals: communityId } },
+    select: { syncId: true, title: true, serviceDate: true, revision: true, documentSource: true } as never,
+  })
+  const documents: MediaDocument[] = []
+  for (const value of found.docs as RequestDoc[]) {
+    const syncId = String(value.syncId || ''), revision = Number(value.revision || 0)
+    const cacheKey = `${communityId}|${syncId}`
+    let entry = mediaDocuments.get(cacheKey)
+    if (!entry || entry.revision !== revision) {
+      try {
+        const project = serviceCore.parseHeritageServiceDocumentSource(String(value.documentSource || ''), { requireCanonical: false }).project
+        entry = { revision, document: { syncId, title: String(value.title || project.title || ''), date: value.serviceDate ? String(value.serviceDate).slice(0, 10) : null, project } }
+        mediaDocuments.set(cacheKey, entry)
+      } catch { continue }
+    }
+    documents.push(entry.document)
+  }
+  const settings = await mediaSettings(req, communityId)
+  const library = collectMedia(documents, settings)
+  const used = new Set(documents.flatMap(document => mediaUses(document.project).map(use => use.key)))
+  const records = new Map<string, MediaRecord>()
+  for (const item of [...library.items, ...library.hidden]) for (const record of Object.values(item.assets)) records.set(record.id, record)
+  const result = { at: Date.now(), library, used, records }
+  mediaLibraries.set(communityId, result)
+  return result
+}
+
+/** An uploaded file's record, as libre.show describes it after the upload. */
+function mediaRecord(value: any): MediaRecord {
+  const identity = serviceDocumentAssetId(value?.id)
+  const kind = value?.kind === 'video' ? 'video' : value?.kind === 'image' ? 'image' : null
+  const mediaType = String(value?.mediaType || '')
+  if (!kind || value?.sha256 !== identity.sha256 || !Number.isSafeInteger(value?.size) || value.size < 1
+    || !(kind === 'video' ? ['video/mp4', 'video/webm'] : ['image/png', 'image/jpeg', 'image/webp']).includes(mediaType))
+    throw new ServiceDocumentEditorError('INVALID_MEDIA', 'Upload the picture or video again.', 422)
+  const text = (field: string, limit: number) => typeof value[field] === 'string' ? value[field].slice(0, limit) : ''
+  const record: MediaRecord = { id: identity.id, kind, mediaType, size: value.size, sha256: identity.sha256, fileName: text('fileName', 180), storedName: text('storedName', 120),
+    createdAt: text('createdAt', 40), altText: text('altText', 180), attribution: text('attribution', 200) }
+  for (const field of ['width', 'height', 'orientation']) if (Number.isSafeInteger(value[field]) && value[field] > 0) record[field] = value[field]
+  return record
+}
+
+const mediaLibrary: Endpoint = {
+  path: '/community/service-documents/library/media', method: 'get', handler: async req => {
+    try {
+      const { communityId } = await managerContext(req, 'read')
+      const hidden = new URL(req.url || 'http://localhost').searchParams.get('hidden') === '1'
+      const { library } = await mediaLibraryOf(req, communityId, true)
+      return json(req, hidden ? { items: library.hidden, hidden: library.hidden.length } : { items: library.items, hidden: library.hidden.length })
+    } catch (error) { return editorError(req, error) }
+  },
+}
+
+const saveMediaLibrary: Endpoint = {
+  path: '/community/service-documents/library/media', method: 'put', handler: async req => {
+    try {
+      const { communityId } = await managerContext(req, 'write')
+      const data = await boundedJson(req)
+      const key = typeof data.key === 'string' ? data.key : ''
+      if (!MEDIA_KEY.test(key)) throw new ServiceDocumentEditorError('INVALID_MEDIA', 'Choose a picture or video in Media.', 422)
+      const flag = (name: string) => {
+        if (data[name] === undefined) return undefined
+        if (typeof data[name] !== 'boolean') throw new ServiceDocumentEditorError('INVALID_MEDIA', 'Choose a picture or video in Media.', 422)
+        return data[name] as boolean
+      }
+      if (data.title !== undefined && (typeof data.title !== 'string' || data.title.length > 200)) throw new ServiceDocumentEditorError('INVALID_MEDIA', 'Name it in up to 200 characters.', 422)
+      let asset: MediaRecord | undefined
+      if (data.asset !== undefined) {
+        asset = mediaRecord(data.asset)
+        if (asset.id !== key) throw new ServiceDocumentEditorError('INVALID_MEDIA', 'Upload the picture or video again.', 422)
+        // The file itself must already be with the church (uploaded as a service's pictures are).
+        await readServiceDocumentAsset(communityId, asset)
+      }
+      const { used } = await mediaLibraryOf(req, communityId)
+      const next = changedMediaSettings(await mediaSettings(req, communityId),
+        { key, title: data.title as string | undefined, pinned: flag('pinned'), hidden: flag('hidden'), asset, remove: data.remove === true }, new Date().toISOString(), used.has(key))
+      if (next.length > MAX_MEDIA_SETTINGS) throw new ServiceDocumentEditorError('INVALID_MEDIA', 'Media keeps up to 1,000 names, pins and uploads. Unpin or hide some first.', 422)
+      await req.payload.update({ collection: 'communities', id: communityId, data: { presentationMedia: next } as never, overrideAccess: true, req })
+      const { library } = await mediaLibraryOf(req, communityId, true)
+      return json(req, { items: library.items, hidden: library.hidden.length })
+    } catch (error) { return editorError(req, error) }
+  },
+}
+
+const mediaLibraryAsset: Endpoint = {
+  path: '/community/service-documents/library/media/assets/:assetId', method: 'get', handler: async req => {
+    try {
+      const { communityId } = await managerContext(req, 'read')
+      const id = String(req.routeParams?.assetId || '')
+      let found = await mediaLibraryOf(req, communityId)
+      if (!found.records.has(id)) found = await mediaLibraryOf(req, communityId, true)
+      const asset = found.records.get(id)
+      if (!asset) throw new ServiceDocumentEditorError('NOT_FOUND', 'Media not found.', 404)
+      const small = new URL(req.url || 'http://localhost').searchParams.get('size') === 'small'
+      if (small && asset.kind !== 'image') throw new ServiceDocumentEditorError('NOT_FOUND', 'Videos have no preview here.', 404)
+      if (small) {
+        // A small picture for the library's grid: a phone shows dozens without fetching each full one.
+        let preview = mediaPreviews.get(asset.sha256)
+        if (!preview) {
+          preview = await sharp(await readServiceDocumentAsset(communityId, asset), { limitInputPixels: 100_000_000 })
+            .rotate().resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).webp({ quality: 72 }).toBuffer()
+          mediaPreviews.set(asset.sha256, preview)
+          if (mediaPreviews.size > MEDIA_PREVIEWS) mediaPreviews.delete(mediaPreviews.keys().next().value as string)
+        }
+        return new Response(new Uint8Array(preview), { headers: responseHeaders(req, { 'Content-Type': 'image/webp', 'Content-Length': String(preview.length) }) })
+      }
+      const bytes = await readServiceDocumentAsset(communityId, asset)
+      return new Response(new Uint8Array(bytes), { headers: responseHeaders(req, { 'Content-Type': asset.mediaType, 'Content-Length': String(asset.size), ETag: `"${asset.sha256}"` }) })
+    } catch (error) { return editorError(req, error) }
+  },
+}
+
 const saveSongLayout: Endpoint = {
   path:'/community/service-documents/library/songs/:syncId/layout',method:'post',handler:async req=>{
     try {
@@ -827,6 +963,7 @@ export const managerServiceDocumentEndpoints: Endpoint[] = [
   list,
   create,
   reusableSlides, saveReusableSlide, reusableSlideAsset,
+  mediaLibrary, saveMediaLibrary, mediaLibraryAsset,
   songLibraryList,
   songLibraryRead, saveSongLayout,
   bibleLibraryCatalog,

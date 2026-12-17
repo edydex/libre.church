@@ -260,6 +260,15 @@ export interface Community {
     | number
     | boolean
     | null;
+  presentationMedia?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   /**
    * Shown at the top of the church website, as the browser-tab and phone home-screen icon, and in link previews. A square logo (or one with some space around it) works best.
    */
@@ -2247,6 +2256,7 @@ export interface CommunitiesSelect<T extends boolean = true> {
   description?: T;
   website?: T;
   presentationSlides?: T;
+  presentationMedia?: T;
   logo?: T;
   timeZone?: T;
   joinPolicy?: T;
