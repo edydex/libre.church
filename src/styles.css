@@ -523,6 +523,9 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 @media (min-width: 1000px) {
   .show-edit__stage { grid-template-columns: 19.5rem minmax(0, 1fr); align-items: start; height: calc(100dvh - 4rem); }
   .show-edit__list { order: 0; border-top: 0; padding-top: 0; overflow-y: auto; max-height: 100%; border-right: 1px solid var(--line); padding-right: .5rem; }
+  /* "+ Add slide" stays at the top of the list as it scrolls, on a band that hides the rows going under. */
+  .show-edit__add-bar { position: sticky; top: 0; z-index: 2; padding-bottom: .5rem; margin-bottom: 0; background: var(--bg); }
+  .show-edit__add-bar .show-edit__add { margin-bottom: 0; }
   .show-edit__slide { max-width: 60rem; overflow-y: auto; max-height: 100%; }
   .show__sheet { left: 50%; right: auto; width: min(40rem, 100vw); transform: translateX(-50%); }
 }
@@ -613,7 +616,7 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-edit__more { margin-left: auto; width: 2.75rem; min-height: 2.75rem; padding: 0; }
 .show-edit__more svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
 @media (max-width: 999px) {
-  .show-edit__add { display: none; }
+  .show-edit__add, .show-edit__add-bar { display: none; }
   .show-edit__list { padding-bottom: 5rem; }
   .show-edit__frame { scroll-margin-top: 8rem; }
 }

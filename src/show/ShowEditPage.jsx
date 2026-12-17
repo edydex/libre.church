@@ -657,7 +657,7 @@ export default function ShowEditPage({ building = false }) {
 
     <main className="show-edit__stage">
       <aside className="show-edit__list" aria-label="Slides">
-        <button type="button" className="button button--primary show-edit__add" onClick={() => setAdding('sermon')}>+ Add slide</button>
+        <div className="show-edit__add-bar"><button type="button" className="button button--primary show-edit__add" onClick={() => setAdding('sermon')}>+ Add slide</button></div>
         <EditList parts={parts} rows={rows} active={place || row?.id} selection={selection} isOpen={isOpen} onToggle={toggle} onPick={pickFromList} onMenu={openMenu} onKeys={listKeys} dragIds={dragIds} onDrop={dropSlides} />
         {building ? <p className="muted show-edit__list-tip">A template is only these slides, in no service. Words left empty start empty each time it is added.</p>
           : slides.length > 1 && <p className="muted show-edit__list-tip">Drag to move{matchMedia('(pointer: coarse)').matches ? ' (by ⋮⋮)' : ''}. Shift or Ctrl/⌘ chooses several.</p>}
@@ -807,7 +807,8 @@ function SlideBar({ core, project, rows, row, screen, part, setPart, picture, up
   const item = project.items[row.itemId]
   const layout = hasTextLayout(project, row) ? textLayout(core, project, row, screen) : null
   const role = layout?.parts.includes(ALIGN_ROLES[part]) ? ALIGN_ROLES[part] : 'bodyAlign'
-  const heading = item.kind === 'sermon' && ['point', 'quote'].includes(item.sermonTemplate) ? headingChoice(core, project, row.itemId, screen) : null
+  // Main points, quotes and the verses in a sermon can show the sermon's title or another point as their heading.
+  const heading = (item.kind === 'sermon' && ['point', 'quote'].includes(item.sermonTemplate)) || item.kind === 'bible' ? headingChoice(core, project, row.itemId, screen) : null
   const song = songLanguages(core, project, row)
   const library = item.kind === 'song' ? songLayout(project, rows, row.itemId) : null
   const passage = item.kind === 'bible' ? passageTranslation(core, project, row.itemId, screen) : null
