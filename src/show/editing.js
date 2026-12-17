@@ -207,6 +207,44 @@ export function withTitlePicture(core, project, itemId, screen, asset) {
   return core.normalizeServiceProject(next)
 }
 
+/** The screens a picture chosen for one screen goes on: that screen, and the singers' copy when it follows that screen's language. */
+export function screensFollowing(project, screen) {
+  const media = project.channels?.media
+  if (!project.channelIds.includes('media') || screen === 'media') return [screen]
+  const source = project.channelIds.find(id => id !== 'media' && project.channels?.[id]?.language === media?.language)
+    || (project.channelIds.includes('russian') ? 'russian' : 'english')
+  return source === screen ? [screen, 'media'] : [screen]
+}
+
+/** Whether a title's or picture slide's screens show one picture (or none), so a new one would go on every screen. */
+export function picturesAlike(project, itemId) {
+  const item = project.items[itemId]
+  const shown = project.channelIds.filter(id => id !== 'media').map(id => item?.kind === 'picture' ? item.assetIdsByChannel?.[id] || item.assetId : titlePicture(item, id))
+  return new Set(shown.map(id => id || '')).size <= 1
+}
+
+/**
+ * A picture for a title or picture slide on some screens only (each language its own): `screens`
+ * take it, the others keep theirs.
+ */
+export function withPictureOn(core, project, itemId, screens, asset) {
+  const next = copy(project), item = next.items[itemId]
+  next.assets[asset.id] = next.assets[asset.id] || asset
+  if (item.kind === 'picture') {
+    const ids = Object.fromEntries(next.channelIds.map(id => [id, item.assetIdsByChannel?.[id] || item.assetId]))
+    for (const screen of screens) ids[screen] = asset.id
+    item.assetIdsByChannel = ids
+    delete item.assetId
+  } else {
+    const pictures = Object.fromEntries(next.channelIds.map(id => [id, titlePicture(item, id)]).filter(([, id]) => id))
+    for (const screen of screens) pictures[screen] = asset.id
+    item.backgroundAssetIdsByChannel = pictures
+    delete item.backgroundAssetId
+  }
+  item.updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
+}
+
 // ── Pictures and free-form slides ────────────────────────────────────────────────────────────────
 
 const PICTURE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
@@ -259,6 +297,54 @@ export function addPictureSlide(core, project, asset, selectedId) {
   if (parentId) next.items[parentId].childIds.splice(index, 0, id)
   else next.rootItemIds.splice(index, 0, id)
   return { id, project: next }
+}
+
+// ── Pictures and videos from Media: one file for every screen, or a pair (each language its own) ──
+
+/** A Media item's file for one screen: its own, else one for a screen in the same language (the singers' copy follows Russian), else its first. */
+export function mediaFor(project, item, channel) {
+  const assets = item.assets || {}
+  if (assets['*']) return assets['*']
+  if (assets[channel]) return assets[channel]
+  const language = project.channels?.[channel]?.language
+  const same = language && Object.keys(assets).find(screen => project.channels?.[screen]?.language === language)
+  return assets[same] || Object.values(assets)[0]
+}
+
+/** Each screen's file from a Media item, its record kept in the service. */
+function picturesFor(next, item) {
+  const ids = {}
+  for (const channel of next.channelIds) {
+    const record = mediaFor(next, item, channel)
+    next.assets[record.id] = next.assets[record.id] || record
+    ids[channel] = record.id
+  }
+  return ids
+}
+
+/** A picture or video slide from Media after the selected slide: a pair shows each language its own picture. */
+export function addMediaSlide(core, project, item, selectedId) {
+  const first = mediaFor(project, item, project.channelIds[0])
+  const made = item.kind === 'video' ? addVideoSlide(core, project, first, selectedId) : addPictureSlide(core, project, first, selectedId)
+  const next = copy(made.project), slide = next.items[made.id]
+  if (item.title) slide.title = item.title
+  if (item.kind !== 'video') { slide.assetIdsByChannel = picturesFor(next, item); slide.altText = item.title || slide.altText }
+  return { id: made.id, project: core.normalizeServiceProject(next) }
+}
+
+/** A pair from Media behind a sermon title, or as a picture slide's picture: each screen its own language's file. */
+export function withMediaPair(core, project, itemId, item) {
+  const next = copy(project), slide = next.items[itemId]
+  if (slide.kind === 'picture') {
+    slide.assetIdsByChannel = picturesFor(next, item)
+    delete slide.assetId
+    if (item.title) { slide.title = item.title; slide.altText = item.title }
+  } else {
+    slide.backgroundAssetIdsByChannel = picturesFor(next, item)
+    delete slide.backgroundAssetId
+  }
+  slide.updatedAt = new Date().toISOString()
+  return core.normalizeServiceProject(next)
 }
 
 /** The workspace's note for the operator on a new video slide (it describes the desktop app). */
