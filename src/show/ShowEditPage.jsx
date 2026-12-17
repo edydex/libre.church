@@ -8,7 +8,7 @@ import { editInPlace } from './richText.js'
 import { borrowAssets, loadShowCore, rememberAssetUrl, screenName, shareAssets } from './core.js'
 import { isPair, keepUpload, listMedia, mediaPath, rememberPreview, uploadedItem } from './media.js'
 import { MediaPicker } from './MediaLibrary.jsx'
-import { ALIGN_ROLES, addPictureSlide, addVideoSlide, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
+import { ALIGN_ROLES, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
   withHeadingChoice, withPictureSlide, withReadingLook, withSectionName, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture, withTitleTranslation, withTranslation, templateItems, withVideo,
