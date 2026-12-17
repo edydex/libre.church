@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { addPictureSlide, addSlide, canvasObjects, deckFor, documentSourceFor, duplicateSlides, GUIDES, guidedProject, headingChoice, menuSlides, moveSlidesTo, newCanvasObject, passageEdited, passageTranslation, prepareLoaded, readingLook, restorePassage, rowsFor, setTranslationCue, slideFields, slidePlaces, textLayout, titlePicture, translationCue,
   withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere, withHeadingChoice, withPictureSlide, withTextSize, withTitleLook, withTitlePicture, withTitleText,
   dropDestination, listParts, regroupSermons, withoutEmptiedGroups, addSection, withSectionName, withoutSection, moveToPlace, sectionPlace, passageChoices, passageName,
-  addVideoSlide, withVideo, insertTemplate, templateItems, templateVerses, hasWordsToEmpty, emptiedForTemplate, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE } from './editing.js'
+  addVideoSlide, withVideo, insertTemplate, templateItems, templateVerses, templateDraft, slideSettings, withSlideSettings, notesForOperator, VIDEO_NOTE } from './editing.js'
 
 let core
 const blank = () => ({ schemaVersion: 1, kind: 'syncshow-service-project', id: 'service-test', title: 'Sunday', serviceDate: '2027-01-03',
@@ -474,7 +474,27 @@ describe('adding more: section dividers, verses chosen by hand, videos, slides k
     expect(made.assets).toEqual([])
   })
 
-  test('Prayer of the week: a title, the week\u2019s verse and the prayer, kept with their words or starting empty', () => {
+  test('a quote cleared in every language is named for its kind again, not last week’s words', () => {
+    const made = addSlide(core, blank(), 'quote', null)
+    const textOf = (project, screen) => slideFields(core, project, rowsFor(core, project, screen).find(row => row.itemId === made.id), screen).fields.find(field => field.label === 'Text')
+    let project = textOf(made.project, 'english').apply(made.project, '1. For our church')
+    project = textOf(project, 'russian').apply(project, '1. За нашу церковь')
+    expect(project.items[made.id].title).toBe('1. За нашу церковь')
+    project = textOf(project, 'russian').apply(project, '')
+    expect(project.items[made.id].title).toBe('1. For our church')
+    project = textOf(project, 'english').apply(project, '')
+    expect(project.items[made.id].title).toBe('Quote / text')
+  })
+
+  test('a template built from nothing has the service’s screens and look, and no slides yet', () => {
+    const draft = templateDraft(core, quotes('One', 'Two'))
+    expect(draft.rootItemIds).toEqual([])
+    expect(Object.keys(draft.items)).toEqual([])
+    expect(draft.channelIds).toEqual(quotes('One').channelIds)
+    expect(core.compileServiceProject(draft, { allowEmpty: true }).cueIds).toEqual([])
+  })
+
+  test('Prayer of the week: a title, the week\u2019s verse and the prayer, kept with their words or built to start empty', () => {
     // As the church builds it each week: a sermon title, a verse in the sermon, a quote holding the prayer.
     let { id: titleId, project } = addSlide(core, blank(), 'title', null)
     const titleRow = () => rowsFor(core, project, 'english').find(row => row.itemId === titleId)
@@ -492,10 +512,16 @@ describe('adding more: section dividers, verses chosen by hand, videos, slides k
     const rows = rowsFor(core, project, 'english')
     const ids = templateItems(core, project, rows, rows.filter(row => row.cue).map(row => row.id))
     expect(ids).toEqual([titleId, 'verse-1', quote.id])
-    expect(hasWordsToEmpty(project, ids)).toBe(true)
-    expect(hasWordsToEmpty(project, [titleId, 'verse-1'])).toBe(false)
     const kept = { id: 'kept', title: 'Prayer of the week', documentSource: core.extractReusableSlides(project, ids) }
-    const empty = { id: 'empty', title: 'Prayer of the week', documentSource: core.extractReusableSlides(emptiedForTemplate(core, project, ids), ids) }
+    // Built from those slides (as the builder opens them, a sermon of their own), the prayer cleared there.
+    let built = regroupSermons(core, templateDraft(core, project, ids))
+    expect(Object.values(built.items).filter(item => item.groupKind === 'sermon').map(group => group.childIds)).toEqual([ids])
+    const prayer = rowsFor(core, built, 'english').find(row => row.itemId === quote.id)
+    built = slideFields(core, built, prayer, 'english').fields.find(field => field.label === 'Text').apply(built, '')
+    const builtRows = rowsFor(core, built, 'english')
+    const builtIds = templateItems(core, built, builtRows, builtRows.filter(row => row.cue).map(row => row.id))
+    expect(builtIds).toEqual(ids)
+    const empty = { id: 'empty', title: 'Prayer of the week', documentSource: core.extractReusableSlides(built, builtIds) }
     expect(templateVerses(core, kept)).toEqual([{ index: 1, label: 'Luke 2:11', reference: 'Luke 2:11', editions: { english: 'LSB', russian: 'SYNO-W', media: 'SYNO-W' } }])
 
     // Starting empty: the title and verse come as they were, the prayer is typed this week (its slide is shown first).
