@@ -495,6 +495,22 @@ describe('adding more: section dividers, verses chosen by hand, videos, slides k
     expect(core.compileServiceProject(draft, { allowEmpty: true }).cueIds).toEqual([])
   })
 
+  test('a verse in a sermon can show the sermon title (or a point) as its heading, as main points and quotes can', () => {
+    let { id: titleId, project } = addSlide(core, blank(), 'title', null)
+    project = slideFields(core, project, rowsFor(core, project, 'english').find(row => row.itemId === titleId), 'english').fields[0].apply(project, 'Behold, I am coming soon!')
+    project = structuredClone(project)
+    const now = '2027-01-01T00:00:00.000Z', passage = translationId => ({ type: 'bible', reference: 'Revelation 22:20', translationId, attribution: '', spans: [], verses: [{ number: 20, text: 'Yes, I am coming soon.' }] })
+    project.items['verse-1'] = { id: 'verse-1', kind: 'bible', title: 'Revelation 22:20', presetId: 'wotbc-sermon-scripture', createdAt: now, updatedAt: now, operatorNotes: '',
+      range: { bookId: 'Revelation', start: { chapter: 22, verse: 20 }, end: { chapter: 22, verse: 20 } }, passagesByChannel: { english: passage('BSB'), russian: passage('SYNO-W'), media: passage('SYNO-W') } }
+    project.rootItemIds.push('verse-1')
+    project = core.normalizeServiceProject(project)
+    const choice = headingChoice(core, project, 'verse-1', 'english')
+    expect(choice.options.map(option => option.label)).toEqual(['Automatic · the latest point', 'Sermon title · Behold, I am coming soon!'])
+    project = withHeadingChoice(core, project, 'verse-1', 'title')
+    expect(project.items['verse-1'].sermonHeading).toEqual({ source: 'title' })
+    expect(headingChoice(core, project, 'verse-1', 'english').value).toBe('title')
+  })
+
   test('Prayer of the week: a title, the week\u2019s verse and the prayer, kept with their words or built to start empty', () => {
     // As the church builds it each week: a sermon title, a verse in the sermon, a quote holding the prayer.
     let { id: titleId, project } = addSlide(core, blank(), 'title', null)
