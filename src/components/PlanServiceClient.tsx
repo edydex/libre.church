@@ -777,7 +777,8 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
       // Following: the section is rebuilt from the preacher's slides whenever they save (see lib/linkedSermons).
       const origin = followSermon ? { provider: LINKED_SERMON_PROVIDER, providerId: `slides-${sermonChoice}`, itemId: sermonChoice, revision: String(result.serviceDocument.revision || '') } : null
       const imported = importSermonPresentation(draft, projectFromServiceEnvelope(result.serviceDocument), result.sermonDocument, selectedId, undefined, { origin })
-      change(project => Object.assign(project, imported.project))
+      // service-core answers a frozen project; the draft is changed again right after (sermon sections), so it takes a copy.
+      change(project => Object.assign(project, cloneProject(imported.project)))
       setSelectedId(plannerSlides(imported.project).find(row => row.cue && !draft.items[row.itemId])?.itemId || imported.selectedId)
       setSelectedRowIds([])
       setNotice(followSermon ? 'Sermon added. It follows the preacher’s slides from now on. Save the service to keep it.' : 'Whole sermon added, including its saved slides and media. Save the service to keep it.')
@@ -1441,7 +1442,7 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
       {servicePreviewOpen && draft ? <ServicePreview project={draft} rows={slideList.rows} initialSlideId={activeSlide?.id} initialChannel={previewChannel} dirty={dirty}
         mediaUrl={assetId=>mediaPreviews[assetId] || (envelope?.project.assets?.[assetId] ? `${ENDPOINT}/${encodeURIComponent(envelope.syncId)}/assets/${encodeURIComponent(assetId)}` : undefined)}
         onClose={row=>{setServicePreviewOpen(false);if(row) selectSlide(row)}} /> : null}
-      {error && !saveConflict ? <p className="heritage-service-planner__error" role="alert">{t(error)}</p> : null}
+      {error && !saveConflict && !paletteOpen ? <p className="heritage-service-planner__error" role="alert">{t(error)}</p> : null}
       {showTakeError && !error && !saveConflict ? <p className="heritage-service-planner__error" role="alert">{t('Slide was not shown: {error}',{error:t(showTakeError)})}</p> : null}
       {saveConflict ? <p className="heritage-service-planner__error" role="alert">{t('Saving paused because this document changed elsewhere. Your latest draft is safe here.')} <button type="button" onClick={() => void reviewSaveConflict()}>{t('Review saved version')}</button></p> : null}
       {recoveryConflict ? <p className="heritage-service-planner__error" role="alert">{t("A recovered local draft differs from the server version.")} <button type="button" onClick={() => { latestDraft.current = recoveryConflict; setDraft(recoveryConflict); dirtyRef.current = true; setDirty(true); setRecoveryConflict(null); setAutosaveBlocked(true); setNotice('Recovered draft is open for review. Use Save to keep it as a new version.'); }}>{t("Review recovered draft")}</button> <button type="button" onClick={() => setHistoryOpen(true)}>{t("Review saved versions")}</button> <button type="button" onClick={() => { if (!globalThis.confirm(t('Discard the recovered local draft? The saved server versions will remain in Version history.'))) return; try { localStorage.removeItem(`heritage-planner-draft:${envelope?.syncId}`) } catch {} setRecoveryConflict(null) }}>{t("Discard recovered draft")}</button></p> : null}
@@ -1772,6 +1773,8 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
 
         <section className="heritage-service-planner__resources heritage-add-workspace" ref={paletteRef} hidden={!paletteOpen} aria-label={t("Add slide palette")} onKeyDown={event=>{if(event.key==='Escape')closePalette()}}>
           <header className="heritage-add-header"><div><small>{t("Service planner")}</small><h2>{t("Add a slide")}</h2><p>{activeSlide ? t('Selected: slide {number} · {title}', { number: activeSlide.number, title: activeSlide.title }) : t("Build your service")}{draft && withinSermon(draft,selectedId) && <span>{t("Inside sermon")}</span>}</p></div><button type="button" aria-label={t("Close add slide palette")} onClick={closePalette}>×</button></header>
+          {/* What went wrong while adding shows here too: the planner's own message is behind this palette. */}
+          {error ? <p className="heritage-service-planner__error heritage-add-error" role="alert">{t(error)}</p> : null}
           <div className="heritage-add-workbench" data-category={resourceTab}>
           <nav className="heritage-add-categories" role="tablist" aria-label={t("Add slides")}>
             {(['templates','songs','scripture','media'] as ResourceTab[]).map(tab=><button key={tab} type="button" role="tab" aria-selected={resourceTab===tab} onClick={()=>{setResourceTab(tab);if(tab==='scripture')setSermonPassage(false)}}><span aria-hidden="true">{{templates:'¶',songs:'♫',scripture:'§',media:'▧'}[tab]}</span>{{templates:t("Sermon"),songs:t("Songs"),scripture:t("Scripture"),media:t("Media")}[tab]}</button>)}
