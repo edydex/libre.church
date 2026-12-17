@@ -532,6 +532,8 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
   .show__bar-end .button { min-height: 2.5rem; padding: .3rem .75rem; }
   .show__screens button { padding: .2rem .6rem; }
   .show-edit .show__bar-end .button--primary { margin-left: auto; }
+  .show-edit--template .show__bar-end { flex-wrap: wrap; }
+  .show-edit--template .show-edit__auto { width: 100%; }
 }
 /* A phone held sideways: the slide on the left, the buttons and its words on the right. */
 @media (orientation: landscape) and (max-height: 560px) {
@@ -792,8 +794,13 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__template > .show-menu { position: absolute; top: .9rem; right: .9rem; }
 .show-add__template > .show-menu .show-menu__button { background: color-mix(in srgb, var(--surface) 92%, transparent); }
 .show-add__rename { display: grid; gap: .5rem; }
-.show-add__make { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; padding: 1rem 1.1rem; border: 1px dashed var(--line); border-radius: 12px; }
-.show-add__make > div { flex: 1 1 18rem; display: grid; gap: .25rem; }
+/* "Build a template": the first card, the size of the others. */
+.show-add__template:has(> .show-add__template-build) { padding: 0; border: 0; background: none; }
+.show-add__template-build { display: grid; justify-items: center; align-content: center; gap: .4rem; min-height: 11rem; height: 100%; padding: 1rem; border: 2px dashed var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; }
+.show-add__template-build:hover, .show-add__template-build:focus-visible { border-color: var(--accent); }
+.show-add__template-plus { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.6rem; line-height: 1; }
+.show-add__template-build small { max-width: 14rem; font-size: .9rem; }
 .show-add__verse-step { max-width: 44rem; }
 .show-add__verse-step > p { margin: 0; }
 .show-add__verse-step > .button { justify-self: start; }
@@ -805,16 +812,14 @@ rect.show-draw { transform-box: fill-box; transform-origin: left center; animati
 .show-add__drop .show-add__mark { width: 2.4rem; height: 2.4rem; color: var(--accent); }
 .show-add__drop strong { font-size: 1.15rem; }
 .show-add__drop p { max-width: 20rem; font-size: .95rem; }
-/* Saving slides as a template: the slides, each with a box to leave it out. */
-.show-template { gap: .9rem; }
-.show-template fieldset { margin: 0; padding: 0; border: 0; }
-.show-template__slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .7rem; }
-.show-template__slide { display: grid; gap: .3rem; min-width: 0; font-size: .9rem; }
-.show-template__slide .editor__check { overflow-wrap: anywhere; }
-.show-template__picture { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #000; }
-.show-template__words { display: grid; gap: .5rem; }
-.show-template__words legend { margin-bottom: .4rem; font-weight: 600; }
-.show-template__words small { display: block; color: var(--muted); font-size: .85rem; }
+/* Building a template: its name where a service's title is, and whether new services start with it. */
+button.show__back { background: var(--surface); font: inherit; font-size: 1.5rem; cursor: pointer; }
+.show-edit__template-name { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; flex: 1 1 16rem; min-width: 0; }
+.show-edit__template-name input { flex: 1 1 12rem; min-width: 0; max-width: 24rem; min-height: 2.5rem; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 600; font-size: 1.05rem; }
+.show-edit__template-name small { color: var(--muted); white-space: nowrap; }
+.show-edit__template-tag { padding: .1rem .6rem; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: .8rem; font-weight: 600; }
+.show-edit__auto { white-space: nowrap; }
 .show-add__section { max-width: 32rem; }
 
 /* A section divider chosen in the list, where the slide would be. */

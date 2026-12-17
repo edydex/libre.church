@@ -14,14 +14,16 @@ const CATEGORIES = [['sermon', 'Sermon', 'Title, points, quotes, verses'], ['son
   ['templates', 'Templates', 'Your church’s ready-made slides'], ['media', 'Media', 'A picture or a video'], ['other', 'Free-form', 'Text, pictures and shapes anywhere']]
 const SERMON_SLIDES = [['title', 'Sermon title', 'The sermon’s name; a picture can go behind it'], ['point', 'Main point', 'The next point of the outline'],
   ['quote', 'Quote or text', 'Words on their own, with a source if you like'], ['verses', 'Bible passage', 'Verses as part of the sermon, in each language']]
+// A template holds sermon, picture, free-form and blank slides: songs and readings come from their libraries.
+const IN_TEMPLATES = ['sermon', 'media', 'other']
 const ADDED_NOTE = { other: 'Add text, pictures and shapes, and place them anywhere.', blank: '', title: '' }
 
 /**
  * Adding after the chosen slide (or into the chosen section): a sermon slide or a prepared sermon,
  * a song (or a new one), a Bible passage, one of the church's templates, a picture or video, a blank,
- * or a section divider.
+ * or a section divider. While a template is being built, only what a template can hold.
  */
-export default function AddSheet({ core, show, project, syncId, screen, kind, setKind, selectedId, where, chosenIds, saving, busyMedia, onPicture, onVideo, onSaveTemplate, onAdded, onError, onClose }) {
+export default function AddSheet({ core, show, project, syncId, screen, kind, setKind, selectedId, where, chosenIds, building, manage, busyMedia, onPicture, onVideo, onBuild, onAdded, onError, onClose }) {
   const [busy, setBusy] = useState(false)
   // Verses inside the sermon: chosen from the Sermon cards, added without a reading's title or blank.
   const [verses, setVerses] = useState(false)
@@ -43,12 +45,12 @@ export default function AddSheet({ core, show, project, syncId, screen, kind, se
     </header>
     <div className="show-add__body">
       <div className="show-add__kinds" role="tablist" aria-label="Kind of slide">
-        {CATEGORIES.map(([key, label, hint]) => <button key={key} type="button" role="tab" aria-selected={kind === key} className="show-add__kind" onClick={() => { setKind(key); setVerses(false) }}>
+        {CATEGORIES.filter(([key]) => !building || IN_TEMPLATES.includes(key)).map(([key, label, hint]) => <button key={key} type="button" role="tab" aria-selected={kind === key} className="show-add__kind" onClick={() => { setKind(key); setVerses(false) }}>
           <KindMark kind={key} /><span className="show-add__kind-text"><span>{label}</span><small>{hint}</small></span></button>)}
       </div>
       <div className="show-add__extras">
         <button type="button" className="show-add__blank" disabled={busy} onClick={() => add('blank')}>Blank slide</button>
-        <button type="button" className="show-add__blank" aria-pressed={kind === 'section'} onClick={() => setKind('section')}>Section divider</button>
+        {!building && <button type="button" className="show-add__blank" aria-pressed={kind === 'section'} onClick={() => setKind('section')}>Section divider</button>}
       </div>
       <div className="show-add__pane" role="tabpanel">
         {kind === 'sermon' && !verses && <>
@@ -56,11 +58,11 @@ export default function AddSheet({ core, show, project, syncId, screen, kind, se
             {SERMON_SLIDES.map(([key, label, hint]) => <li key={key}><button type="button" className="show-add__card" disabled={busy} aria-label={label} onClick={() => key === 'verses' ? setVerses(true) : add(key)}>
               <SlideSketch kind={key} /><strong>{label}</strong><span className="muted">{hint}</span></button></li>)}
           </ul>
-          <PreparedSermon busy={busy} onAdd={choice => run(async () => {
+          {!building && <PreparedSermon busy={busy} onAdd={choice => run(async () => {
             const made = await addPreparedSermon(core, project, { ...choice, selectedId })
             borrowAssets(syncId, made.assets, id => `community/service-documents/${encodeURIComponent(made.from)}/assets/${encodeURIComponent(id)}`)
             onAdded(made, choice.follow ? 'Sermon added. It follows the preacher’s slides from now on: when they save, this service gets the change.' : 'The whole sermon is added, with its pictures and notes.', 'sermon')
-          })} />
+          })} />}
         </>}
         {kind === 'sermon' && verses && <div className="stack">
           <button type="button" className="button show-add__back" onClick={() => setVerses(false)}>‹ Sermon slides</button>
@@ -80,7 +82,7 @@ export default function AddSheet({ core, show, project, syncId, screen, kind, se
           <button type="button" className="button button--primary" disabled={busy} onClick={() => add('other')}>Add a free-form slide</button>
         </div>}
         {kind === 'passage' && <PassagePicker core={core} busy={busy} onAdd={choice => run(async () => onAdded(await addPassage(core, project, { ...choice, selectedId }), ''))} />}
-        {kind === 'templates' && <TemplatesPane core={core} show={show} screen={screen} busy={busy} saving={saving} onSave={onSaveTemplate} onError={onError}
+        {kind === 'templates' && <TemplatesPane core={core} show={show} screen={screen} busy={busy} manage={manage} onBuild={onBuild} onError={onError}
           onInsert={(template, verse) => run(async () => {
             let made = insertTemplate(core, project, template, selectedId)
             borrowAssets(syncId, made.assets, id => `community/service-documents/library/slides/${encodeURIComponent(template.id)}/assets/${encodeURIComponent(id)}`)
@@ -91,7 +93,7 @@ export default function AddSheet({ core, show, project, syncId, screen, kind, se
             }
             onAdded(made, made.empty ? 'Type this week’s words on the slide.' : '')
           })} />}
-        {kind === 'media' && <MediaPane busy={busy || busyMedia} uploading={busyMedia} onPicture={onPicture} onVideo={onVideo} onTemplates={() => setKind('templates')} />}
+        {kind === 'media' && <MediaPane busy={busy || busyMedia} uploading={busyMedia} onPicture={onPicture} onVideo={onVideo} onTemplates={building ? null : () => setKind('templates')} />}
         {kind === 'section' && <SectionForm busy={busy} chosen={chosenIds.length} onAdd={(name, gather) => run(async () => {
           const made = addSection(core, project, name, selectedId)
           const filled = gather ? { ...made, project: moveToPlace(core, made.project, chosenIds, { parentId: made.id, index: 0 }).project } : made
@@ -283,7 +285,7 @@ function PassagePicker({ core, busy, onAdd, sermon: inSermon = false, editions: 
  * The church's templates: its ready-made slides (a welcome, "Prayer of the week"), one slide or
  * several, each shown as its first slide. A template with a verse asks for this week's verse.
  */
-function TemplatesPane({ core, show, screen, busy, saving, onInsert, onSave, onError }) {
+function TemplatesPane({ core, show, screen, busy, manage, onInsert, onBuild, onError }) {
   const [templates, setTemplates] = useState(null)
   const [asking, setAsking] = useState(null)
   const [renaming, setRenaming] = useState(null)
@@ -313,8 +315,15 @@ function TemplatesPane({ core, show, screen, busy, saving, onInsert, onSave, onE
       <h2 className="show-add__heading">Templates</h2>
       <p className="muted">Slides your church uses again and again. Pick one to add it here.</p>
     </div>
-    {templates === null ? <p className="muted">Loading…</p> : !templates.length ? <p className="muted">None yet. Make one from slides you’ve built, such as a welcome or a weekly prayer.</p>
-      : <ul className="show-add__template-list">
+    {templates === null ? <p className="muted">Loading…</p> : <>
+      <ul className="show-add__template-list">
+        {manage && <li className="show-add__template">
+          <button type="button" className="show-add__template-build" disabled={busy || working} onClick={() => onBuild(null)}>
+            <span className="show-add__template-plus" aria-hidden="true">+</span>
+            <strong>Build a template</strong>
+            <small className="muted">Make its slides on their own, outside any service</small>
+          </button>
+        </li>}
         {templates.map(template => <li key={template.id} className="show-add__template">
           <button type="button" className="show-add__template-pick" disabled={busy || working} aria-label={`Add “${template.title}”`} onClick={() => pick(template)}>
             <TemplatePreview core={core} show={show} template={template} screen={screen} />
@@ -328,24 +337,20 @@ function TemplatesPane({ core, show, screen, busy, saving, onInsert, onSave, onE
             <div className="editor__actions"><button type="submit" className="button button--primary" disabled={working}>Rename</button>
               <button type="button" className="button" onClick={() => setRenaming(null)}>Cancel</button></div>
           </form>}
-          <RowMenu label={`More for “${template.title}”`}>
+          {manage && <RowMenu label={`More for “${template.title}”`}>
+            <button type="button" role="menuitem" onClick={() => onBuild(template)}>Edit…</button>
             <button type="button" role="menuitem" onClick={() => setRenaming(template.id)}>Rename…</button>
             <button type="button" role="menuitem" onClick={() => work(() => changeTemplate(template, { autoStart: !template.autoStart }))}>
               {template.autoStart ? 'Stop starting new services with it' : 'Start every new service with it'}</button>
-            {saving.count > 0 && <button type="button" role="menuitem" onClick={() => onSave(template)}>Replace with {saving.label}…</button>}
             <button type="button" role="menuitem" className="show-menu__danger" onClick={() => {
               if (window.confirm(`Remove “${template.title}” from Templates? Services that already have it keep their copy.`)) work(() => removeTemplate(template.id))
             }}>Remove from Templates…</button>
-          </RowMenu>
+          </RowMenu>}
         </li>)}
-      </ul>}
-    <section className="show-add__make" aria-labelledby="make-template">
-      <div>
-        <h3 id="make-template" className="show-add__heading">Make a template</h3>
-        <p className="muted">Build the slides in a service as usual, choose them in the list, then save them here, or from their menu (right-click, or ⋯ under the slide).</p>
-      </div>
-      {saving.count > 0 && <button type="button" className="button" onClick={() => onSave(null)}>Save {saving.label} as a template…</button>}
-    </section>
+      </ul>
+      {manage && <p className="muted">Already have the slides in a service? Choose them in the list, then <strong>Build a template from these slides…</strong> in their menu (right-click, or ⋯ under the slide).</p>}
+      {!templates.length && !manage && <p className="muted">None yet. A planner can build them, such as a welcome or a weekly prayer.</p>}
+    </>}
   </div>
 }
 
@@ -374,7 +379,7 @@ function MediaPane({ busy, uploading, onPicture, onVideo, onTemplates }) {
       {kinds.map(([key, label, hint, accept, choose]) => <DropArea key={key} kind={key} label={label} hint={hint} accept={accept} busy={busy} onFile={choose} />)}
     </div>
     {uploading && <p className="muted" role="status">Uploading…</p>}
-    <p className="muted">Looking for saved slides like a welcome? They’re in <button type="button" className="show-add__link" onClick={onTemplates}>Templates</button> now.</p>
+    {onTemplates && <p className="muted">Looking for saved slides like a welcome? They’re in <button type="button" className="show-add__link" onClick={onTemplates}>Templates</button> now.</p>}
   </div>
 }
 

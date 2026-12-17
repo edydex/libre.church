@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import SlideView from './SlideView.jsx'
 import CanvasEditor from './CanvasEditor.jsx'
 import FormatBar from './FormatBar.jsx'
 import { editInPlace } from './richText.js'
-import { loadShowCore, rememberAssetUrl, screenName } from './core.js'
+import { borrowAssets, loadShowCore, rememberAssetUrl, screenName, shareAssets } from './core.js'
 import { ALIGN_ROLES, addPictureSlide, addVideoSlide, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
   withHeadingChoice, withPictureSlide, withReadingLook, withSectionName, withSlideLanguage, withSongAudience, withTextSize, withTitleLook, withTitlePicture, withTitleTranslation, withTranslation, templateItems, withVideo,
-  withoutSection, slideSettings, withSlideSettings } from './editing.js'
+  withoutSection, slideSettings, withSlideSettings, listTemplates, saveTemplate, templateDraft, templateProject } from './editing.js'
 import AddSheet from './AddSheet.jsx'
-import TemplateSheet from './TemplateSheet.jsx'
 import { churchApi } from '../lib/church.js'
 import { failureText } from '../lib/toast.js'
 import Comments from './Comments.jsx'
@@ -27,11 +26,34 @@ const draftKey = syncId => `libre-show:draft:${syncId}`
 const readDraft = syncId => { try { return JSON.parse(localStorage.getItem(draftKey(syncId))) } catch { return null } }
 const writeDraft = (syncId, value) => { try { value ? localStorage.setItem(draftKey(syncId), JSON.stringify(value)) : localStorage.removeItem(draftKey(syncId)) } catch { /* storage full or off */ } }
 
-/** Change a service: add songs, passages and sermon slides, type on slides, reorder, delete, save. */
-export default function ShowEditPage() {
-  const { syncId } = useParams()
+/** A service as its editor last left it on this device (its unsaved changes, while still current), else as saved. */
+async function serviceAsEdited(core, syncId) {
+  const document = (await churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)).serviceDocument
+  const local = readDraft(syncId)
+  if (local?.baseRevision === document.revision && local.project) return local.project
+  return prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
+}
+
+/**
+ * Change a service: add songs, passages and sermon slides, type on slides, reorder, delete, save.
+ * With `building`, the same editor builds one of the church's templates: its slides alone, in no service.
+ */
+export default function ShowEditPage({ building = false }) {
+  const params = useParams()
+  const [search, setSearch] = useSearchParams()
+  // A template keeps its id; a new one gets its id now. Its pictures are kept apart from any service's.
+  const [templateId] = useState(() => building ? params.templateId || `slide-${uuid()}` : null)
+  const syncId = building ? `template:${templateId}` : params.syncId
+  // The service a template is built from, to go back to (with Templates open, at the same slide).
+  const from = building ? search.get('from') : null
+  const back = building ? from ? `${servicePath(from, 'edit')}?add=templates${search.get('at') ? `&at=${encodeURIComponent(search.get('at'))}` : ''}` : SHOW_HOME : null
+  // A template's name and whether every new service starts with it, as typed and as saved (null: not in Templates yet).
+  const [meta, setMeta] = useState({ title: '', autoStart: false })
+  const [savedMeta, setSavedMeta] = useState(null)
+  // Coming back from building a template: Templates opens again, after the same slide.
+  const arrival = useRef(building ? null : { add: search.get('add'), at: search.get('at') })
   // A sermon's own slides (prepared under Sermons) open here too.
-  const sermon = syncId.startsWith('slides-')
+  const sermon = !building && syncId.startsWith('slides-')
   const [show, setShow] = useState(null)
   const [envelope, setEnvelope] = useState(null)
   const [saved, setSaved] = useState(null)
@@ -97,13 +119,37 @@ export default function ShowEditPage() {
   const [settingsFor, setSettingsFor] = useState(null)
   // A quote asked to show its (empty) source on the slide, to type one.
   const [sourceFor, setSourceFor] = useState(null)
-  // Chosen slides being saved as a template: the list's chosen rows, and the template they replace, if any.
-  const [templateFor, setTemplateFor] = useState(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const navigate = useNavigate()
   const transfer = useTransfer()
 
+  /** A template: as saved in Templates, or new (from slides chosen in a service, or from nothing yet). */
+  const loadTemplate = useCallback(async () => {
+    const [{ core, renderer }, templates] = await Promise.all([loadShowCore(), listTemplates()])
+    const found = params.templateId ? templates.find(template => template.id === params.templateId) : null
+    if (params.templateId && !found) throw new Error('This template isn’t in Templates any more.')
+    let made
+    if (found) {
+      made = templateProject(core, found)
+      borrowAssets(syncId, Object.keys(made.assets), id => `community/service-documents/library/slides/${encodeURIComponent(found.id)}/assets/${encodeURIComponent(id)}`)
+      setMeta({ title: found.title, autoStart: Boolean(found.autoStart) }); setSavedMeta({ title: found.title, autoStart: Boolean(found.autoStart) })
+    } else {
+      const base = from ? await serviceAsEdited(core, from) : templates[0] ? templateProject(core, templates[0]) : null
+      if (!base) throw new Error('Open a service first, then build a template from + Add slide › Templates.')
+      const ids = (search.get('slides') || '').split(',').filter(id => core.isReusableItem(base.items[id]))
+      made = templateDraft(core, base, ids)
+      if (from) shareAssets(from, syncId, Object.keys(made.assets))
+      const first = ids.length && core.plannerSlides(made, made.channelIds[0]).find(row => row.cue)
+      setMeta({ title: first?.title && first.title !== 'Quote / text' ? first.title : '', autoStart: false })
+      if (ids.length) setMessage('These are copies of the chosen slides. Clear the words that change each week, such as the prayer: whatever is left empty starts empty each time the template is added.')
+    }
+    const project = prepareLoaded(core, regroupSermons(core, made))
+    setShow({ core, renderer }); setSaved(project); setProject(project); setHistory([]); setFuture([])
+    setAccess({ role: 'editor', planner: true, canShare: false })
+  }, [params.templateId, from, syncId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const load = useCallback(async ({ keepDraft = true } = {}) => {
+    if (building) return loadTemplate()
     const [{ core, renderer }, result] = await Promise.all([loadShowCore(), churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)])
     const document = result.serviceDocument
     // Shared to look at or comment on, not to change: the view page is the place for that.
@@ -120,13 +166,14 @@ export default function ShowEditPage() {
       if (local) setMessage('This service was changed elsewhere since your unsaved changes here, so it opens as saved.')
       writeDraft(syncId, null); setProject(server)
     }
-  }, [syncId, navigate])
+  }, [syncId, navigate, building, loadTemplate])
 
   useEffect(() => { load().catch(reason => setLoadError(failureText(reason))) }, [load])
 
   const core = show?.core
-  const dirty = Boolean(project && saved && project !== saved)
-  useEffect(() => { if (project && envelope && dirty) writeDraft(syncId, { baseRevision: envelope.revision, project }) }, [project, envelope, dirty, syncId])
+  const dirty = Boolean(project && saved && (project !== saved
+    || (building && (!savedMeta || meta.title !== savedMeta.title || meta.autoStart !== savedMeta.autoStart))))
+  useEffect(() => { if (!building && project && envelope && dirty) writeDraft(syncId, { baseRevision: envelope.revision, project }) }, [building, project, envelope, dirty, syncId])
   useEffect(() => {
     const warn = event => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
@@ -139,6 +186,16 @@ export default function ShowEditPage() {
   const section = place && project.items[place]?.kind === 'group' ? project.items[place] : null
   // Undo (or deleting it) can take the chosen section away.
   useEffect(() => { if (place && !section) setPlace(null) }, [place, section])
+  // Back from building a template: the same slide is chosen, and Templates opens again.
+  useEffect(() => {
+    if (!project || !arrival.current) return
+    const { add, at } = arrival.current
+    arrival.current = null
+    if (!add && !at) return
+    if (at && project.items[at]?.kind === 'group') setPlace(at); else if (at) setSelected(at)
+    if (add === 'templates') { setAdding('templates'); setMessage('') }
+    setSearch({}, { replace: true })
+  }, [project, setSearch])
   useEffect(() => { setExpanded(null); follow.current = null; setPart('body') }, [row?.id, screen])
   const bible = row && project.items[row.itemId]?.kind === 'bible'
   useEffect(() => {
@@ -442,7 +499,33 @@ export default function ShowEditPage() {
     if (!modifiers.shiftKey && !modifiers.ctrlKey && !modifiers.metaKey && !matchMedia('(min-width: 1000px)').matches) frame.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
+  /** A template saved in Templates (in place of itself, if it was there); `leave` goes back to the service after. */
+  const saveBuilt = async ({ leave = false } = {}) => {
+    if (saving) return
+    const title = meta.title.trim()
+    const all = [...new Set(slides.map(item => item.itemId))]
+    const ids = templateItems(core, project, rows, slides.map(item => item.id))
+    if (!title) { setError('Name the template first.'); document.querySelector('.show-edit__template-name input')?.focus(); return }
+    if (!ids.length) { setError('Add a slide to the template first.'); return }
+    if (ids.length < all.length) { setError('Songs and Bible readings can’t be in a template: they come from their libraries. Delete them here, then save.'); return }
+    if (!dirty) { if (leave) navigate(back); return }
+    setSaving(true); setError('')
+    try {
+      await saveTemplate(core, project, ids, { id: templateId, title, autoStart: meta.autoStart })
+      setSaved(project); setSavedMeta({ title, autoStart: meta.autoStart }); setMeta(current => ({ ...current, title }))
+      if (leave) navigate(back); else setMessage(`Saved in Templates as “${title}”.`)
+    } catch (reason) { setError(failureText(reason)) } finally { setSaving(false) }
+  }
+  const leaveBuilder = () => { if (!dirty || window.confirm('Leave without saving the template?')) navigate(back) }
+  /** Off to build a template (a new one, from chosen slides, or one to change); its builder comes back here. */
+  const buildTemplate = ({ templateId: which = null, itemIds = [] } = {}) => {
+    const at = section ? section.id : row?.id
+    const query = new URLSearchParams({ from: syncId, ...(at ? { at } : {}), ...(itemIds.length ? { slides: itemIds.join(',') } : {}) })
+    navigate(`/templates/${which ? encodeURIComponent(which) : 'new'}?${query}`)
+  }
+
   const save = async () => {
+    if (building) return saveBuilt()
     if (!dirty || saving) return
     setSaving(true); setError('')
     try {
@@ -482,15 +565,40 @@ export default function ShowEditPage() {
   }, [])
 
   const openComments = comments.filter(comment => !comment.parentId && comment.status === 'open').length
-  if (loadError) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="error" role="alert">{loadError}</p></div>
-  if (!core || !project) return <div className="show show--message"><Link to={SHOW_HOME}>← Services</Link><p className="muted">Loading the service…</p></div>
+  const away = building ? <Link to={back}>{from ? '← Back to the service' : '← Services'}</Link> : <Link to={SHOW_HOME}>← Services</Link>
+  if (loadError) return <div className="show show--message">{away}<p className="error" role="alert">{loadError}</p></div>
+  if (!core || !project) return <div className="show show--message">{away}<p className="muted">{building ? 'Loading the template…' : 'Loading the service…'}</p></div>
 
   // Below the slide: only words the slide doesn't draw where they can be typed on (rare).
   const below = onSlide.fields === fields ? fields.filter(field => !field.hidden && !onSlide.keys.has(field.key)) : []
   const guides = onSlide.fields === fields && fields.some(field => onSlide.keys.has(field.key) && !field.value && field.placeholder)
   const hiddenTitle = fields.find(field => field.hidden && field.part === 'heading')
-  return <div className="show show-edit">
-    <header className="show__bar">
+  const screens = <div className="show__screens" role="group" aria-label="Language">
+    {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)} aria-label={screenName(which)}>
+      <span className="show__long">{screenName(which)}</span><span className="show__short" aria-hidden="true">{SHORT_NAMES[which] || screenName(which)}</span></button>)}
+  </div>
+  return <div className={`show show-edit${building ? ' show-edit--template' : ''}`}>
+    {building ? <header className="show__bar">
+      <button type="button" className="show__back" aria-label={from ? 'Back to the service' : 'Back to services'} onClick={leaveBuilder}>‹</button>
+      <div className="show-edit__template-name">
+        <span className="show-edit__template-tag">Template</span>
+        <input aria-label="Name in Templates" placeholder="Name it, such as Prayer of the week" value={meta.title} maxLength={200} onChange={event => setMeta(current => ({ ...current, title: event.target.value }))} />
+        <small>{slides.length === 1 ? '1 slide' : `${slides.length} slides`} · {savedMeta ? dirty ? 'Not saved yet' : 'Saved' : 'Not in Templates yet'}</small>
+      </div>
+      <div className="show-edit__history">
+        <button type="button" className="button show-edit__icon" onClick={undo} disabled={!history.length} aria-label="Undo" title="Undo (Ctrl+Z or ⌘Z)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg></button>
+        <button type="button" className="button show-edit__icon" onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (Shift+Ctrl+Z or Shift+⌘Z)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg></button>
+      </div>
+      <div className="show__bar-end">
+        <label className="editor__check show-edit__auto"><input type="checkbox" checked={meta.autoStart} onChange={event => setMeta(current => ({ ...current, autoStart: event.target.checked }))} /> Start every new service with it</label>
+        {screens}
+        <button type="button" className="button" onClick={leaveBuilder}>Cancel</button>
+        <button type="button" className="button button--primary" onClick={() => saveBuilt({ leave: true })} disabled={saving}>{saving ? 'Saving…' : 'Save template'}</button>
+      </div>
+    </header>
+    : <header className="show__bar">
       <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
       <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
       <div className="show-edit__history">
@@ -501,10 +609,7 @@ export default function ShowEditPage() {
       </div>
       <div className="show__bar-end">
         <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Go to Show without saving? Screens show the saved service.')) event.preventDefault() }}>Show</Link>
-        <div className="show__screens" role="group" aria-label="Language">
-          {project.channelIds.filter(id => id !== 'media').map(which => <button key={which} type="button" aria-pressed={screen === which} onClick={() => setScreen(which)} aria-label={screenName(which)}>
-            <span className="show__long">{screenName(which)}</span><span className="show__short" aria-hidden="true">{SHORT_NAMES[which] || screenName(which)}</span></button>)}
-        </div>
+        {screens}
         {openComments > 0 && <button type="button" className="button show-edit__comments-button" aria-pressed={commentsOpen} onClick={() => setCommentsOpen(open => !open)}>
           {openComments} {openComments === 1 ? 'comment' : 'comments'}</button>}
         <RowMenu label="More for this service">
@@ -514,13 +619,14 @@ export default function ShowEditPage() {
         </RowMenu>
         <button type="button" className="button button--primary" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
-    </header>
+    </header>}
 
     <main className="show-edit__stage">
       <aside className="show-edit__list" aria-label="Slides">
         <button type="button" className="button button--primary show-edit__add" onClick={() => setAdding('sermon')}>+ Add slide</button>
         <EditList parts={parts} rows={rows} active={place || row?.id} selection={selection} isOpen={isOpen} onToggle={toggle} onPick={pickFromList} onMenu={openMenu} onKeys={listKeys} dragIds={dragIds} onDrop={dropSlides} />
-        {slides.length > 1 && <p className="muted show-edit__list-tip">Drag to move{matchMedia('(pointer: coarse)').matches ? ' (by ⋮⋮)' : ''}. Shift or Ctrl/⌘ chooses several.</p>}
+        {building ? <p className="muted show-edit__list-tip">A template is only these slides, in no service. Words left empty start empty each time it is added.</p>
+          : slides.length > 1 && <p className="muted show-edit__list-tip">Drag to move{matchMedia('(pointer: coarse)').matches ? ' (by ⋮⋮)' : ''}. Shift or Ctrl/⌘ chooses several.</p>}
       </aside>
       <section className="show-edit__slide">
         {section ? <SectionPanel key={section.id} section={section} count={core.selectedPlannerSlides(rows, [section.id]).length} focus={fresh.current === section.id} onFocused={() => { fresh.current = null }}
@@ -537,7 +643,7 @@ export default function ShowEditPage() {
           {canvas && <CanvasEditor core={core} project={project} itemId={row.itemId} screen={screen} surface={slideView?.surface} busy={uploading} tools={canvasTools} onFormat={setFormatBar}
             onPicture={() => choosePicture('canvas')}
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
-        </div> : <div className="show-slide show-edit__empty"><p>This service has no slides yet. Add the first one.</p></div>}
+        </div> : <div className="show-slide show-edit__empty"><p>{building ? 'This template has no slides yet. Add the first one: a sermon title, a verse, a picture…' : 'This service has no slides yet. Add the first one.'}</p></div>}
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => pictureChosen(event.target.files?.[0])} />
         <input ref={videoPicker} type="file" accept="video/mp4,video/webm,.mp4,.webm" hidden onChange={event => videoChosen(event.target.files?.[0])} />
         {row && !section && <div className="show-edit__step" role="group" aria-label="Step through the slides">
@@ -575,7 +681,7 @@ export default function ShowEditPage() {
       onCue={action => action === 'start' ? setCueFor(menu.row) : change(current => setTranslationCue(core, current, menu.row, action))}
       onRestore={() => change(current => restorePassage(core, current, menu.row, screen), { note: 'The edition’s own words are back. Save to keep it.' })}
       onDelete={() => removeSlides(menu.ids)}
-      onKeep={() => setTemplateFor({ rowIds: menu.ids, replacing: null })} onSettings={() => setSettingsFor(menu.row)} onOpenSection={id => { setPlace(id); fresh.current = id }}
+      onKeep={building ? null : () => buildTemplate({ itemIds: templateItems(core, project, rows, menu.ids) })} onSettings={() => setSettingsFor(menu.row)} onOpenSection={id => { setPlace(id); fresh.current = id }}
       onAddInto={id => { setPlace(id); setAdding('sermon') }}
       onUngroup={id => change(current => withoutSection(core, current, id), { note: 'The divider is gone; its slides stay where they were.' })} />}
     {cueFor && <TranslationCueSheet row={cueFor} core={core} onClose={() => setCueFor(null)}
@@ -587,19 +693,10 @@ export default function ShowEditPage() {
     <FormatBar state={formatBar} />
     {transfer.panel}
     {sharing && <ShareDialog syncId={syncId} title={project.title} planner={Boolean(access?.planner)} onClose={() => setSharing(false)} />}
-    {templateFor && (() => {
-      const itemIds = templateItems(core, project, rows, templateFor.rowIds)
-      const all = new Set(core.selectedPlannerSlides(rows, templateFor.rowIds).filter(item => item.cue).map(item => item.itemId))
-      return itemIds.length > 0 && <TemplateSheet core={core} show={show} project={project} syncId={syncId} rows={rows} itemIds={itemIds} left={all.size - itemIds.length} screen={screen}
-        replacing={templateFor.replacing} onClose={() => setTemplateFor(null)} onSaved={note => { setTemplateFor(null); setError(''); setMessage(note) }} />
-    })()}
     {adding && <AddSheet core={core} show={show} project={project} syncId={syncId} screen={screen} kind={adding} setKind={setAdding} selectedId={section ? section.id : row?.itemId || null}
       where={section ? `At the end of “${section.title || 'Section'}”` : row ? `After ${row.number} · ${row.title || row.kind}` : ''}
       chosenIds={!section && selection.size > 1 ? chosenIds() : []} current={!section && row ? { itemId: row.itemId, title: row.title, number: row.number } : null}
-      saving={(() => {
-        const ids = section ? [] : templateItems(core, project, rows, chosenIds())
-        return { count: ids.length, label: ids.length === 1 ? `slide ${rows.find(item => item.cue && item.itemId === ids[0])?.number}` : `the ${ids.length} chosen slides` }
-      })()} onSaveTemplate={replacing => { setAdding(null); setTemplateFor({ rowIds: chosenIds(), replacing }) }}
+      building={building} manage={access?.planner !== false} onBuild={template => buildTemplate({ templateId: template?.id })}
       busyMedia={uploading} onPicture={file => { if (file) { pictureFor.current = 'slide'; pictureChosen(file) } else choosePicture('slide') }}
       onVideo={file => { if (file) { videoFor.current = null; videoChosen(file) } else chooseVideo(null) }} onAdded={(made, note, kind) => {
       // A prepared sermon comes as its preacher laid it out; anything else new is laid out as the workspace does.
@@ -884,7 +981,7 @@ function SlideMenu({ core, project, rows, slides, screen, menu, onClose, onDupli
     <button type="button" role="menuitem" disabled={first <= 1} onClick={() => onMoveTo(first - 1)}>Move up</button>
     <button type="button" role="menuitem" disabled={first >= last} onClick={() => onMoveTo(first + 1)}>Move down</button>
     <button type="button" role="menuitem" disabled={last <= 1} onClick={onMoveToAsk}>Move to…</button>
-    {templatable && <button type="button" role="menuitem" onClick={() => { onClose(); onKeep() }}>Save as template…</button>}
+    {onKeep && templatable && <button type="button" role="menuitem" onClick={() => { onClose(); onKeep() }}>Build a template from {chosen.length > 1 ? 'these slides' : 'this slide'}…</button>}
     <p className="show-menu__label">Translation</p>
     {cue.current === 'start' && <button type="button" role="menuitem" onClick={() => onCue('start')}>Translation settings…</button>}
     {!cue.current && <button type="button" role="menuitem" onClick={() => onCue(cue.next)}>{cue.next === 'start' ? 'Add “Start translation” cue…' : 'Add “Stop translation” cue'}</button>}
