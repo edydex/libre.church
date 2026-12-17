@@ -106,8 +106,12 @@ export default function ShowApp() {
       <Route path="/sermons" element={<SignedIn><Home tab="/sermons" /></SignedIn>} />
       <Route path="/songs/new" element={<SignedIn><div className="app app--show"><SongEditPage /></div></SignedIn>} />
       <Route path="/songs/:id" element={<SignedIn><div className="app app--show"><SongEditPage /></div></SignedIn>} />
+      {/* One of the church's templates, built in the editor on its own (keyed, so going between it and a
+          service's editor starts each page afresh rather than reusing the other's). */}
+      <Route path="/templates/new" element={<SignedIn key="template-new"><div className="app app--show"><ShowEditPage building /></div></SignedIn>} />
+      <Route path="/templates/:templateId" element={<SignedIn key="template"><div className="app app--show"><ShowEditPage building /></div></SignedIn>} />
       <Route path="/:syncId/screen" element={<SignedIn><div className="app app--show"><ShowScreenPage /></div></SignedIn>} />
-      <Route path="/:syncId/edit" element={<SignedIn><div className="app app--show"><ShowEditPage /></div></SignedIn>} />
+      <Route path="/:syncId/edit" element={<SignedIn key="edit"><div className="app app--show"><ShowEditPage /></div></SignedIn>} />
       <Route path="/:syncId" element={<SignedIn><div className="app app--show"><ShowControlPage /></div></SignedIn>} />
       <Route path="*" element={<SignedIn><Home /></SignedIn>} />
     </Routes>

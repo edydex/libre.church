@@ -77,13 +77,29 @@ export function slideFields(core, project, row, screen, { expanded = null, sourc
   return { fields, note: item.kind === 'song' && !fields.length ? 'These words follow another screen.' : '' }
 }
 
+/**
+ * A quote's name in the slide list is its first words. Words cleared in one language leave the other
+ * language's; cleared in every language (a template's slide left empty for that week's words), the kind.
+ */
+function renamedQuote(core, project, id) {
+  const item = project.items[id]
+  if (item?.sermonTemplate !== 'quote') return project
+  const shown = project.channelIds.flatMap(channel => [item.textByChannel?.[channel], item.titlesByChannel?.[channel]]).filter(text => text?.trim())
+  // Its name still comes from words on the slide.
+  if (item.title === 'Quote / text' ? !shown.length : shown.some(text => text.includes(item.title))) return project
+  const title = shown.length ? shown[0].trim().split('\n')[0].slice(0, 200) : 'Quote / text'
+  const next = copy(project)
+  next.items[id].title = title
+  return core.normalizeServiceProject(next)
+}
+
 /** A sermon title, main point or quote: its words as the sermon gives them (a point inherits the outline so far). */
 function sermonFields(core, project, row, screen, expanded, source) {
   const id = row.itemId, item = project.items[id]
   const resolved = core.resolveSermonContext(project)[id]?.item || item
   const part = (field, label, value, spans, placeholder, options = {}) => ({ key: `${id}|${screen}|${field}`, part: field, label, value: value || '', spans: spans || [], placeholder,
     canFormat: field === 'heading' || field === 'body', multiline: field === 'body', ...options,
-    apply: (current, text, styled) => core.editTemplateField(current, id, screen, field, text, field === 'credit' ? [] : styled ?? core.remapTextSpans(value || '', text, spans || [])) })
+    apply: (current, text, styled) => renamedQuote(core, core.editTemplateField(current, id, screen, field, text, field === 'credit' ? [] : styled ?? core.remapTextSpans(value || '', text, spans || [])), id) })
   const heading = resolved.titlesByChannel?.[screen] || '', headingSpans = resolved.titleSpansByChannel?.[screen]
   const body = resolved.textByChannel?.[screen] || '', bodySpans = resolved.spansByChannel?.[screen]
   if (item.sermonTemplate === 'title') {
@@ -388,22 +404,18 @@ export function templateItems(core, project, rows, rowIds) {
   return [...new Set(ids)].filter(id => core.isReusableItem(project.items[id]))
 }
 
-/** The quote and text slides whose words a template can start without. */
+/** The quote and text slides a template can leave empty, to type that week's words in when it is added. */
 const emptiable = item => item?.kind === 'sermon' && item.sermonTemplate === 'quote'
-export const hasWordsToEmpty = (project, itemIds) => itemIds.some(id => emptiable(project.items[id]) && Object.values(project.items[id].textByChannel || {}).some(text => text?.trim()))
 
-/** The slides as a template keeps them when it starts empty: titles, pictures and verses stay; quote words and sources go. */
-export function emptiedForTemplate(core, project, itemIds) {
+/**
+ * What a template is built from: a copy of chosen slides (their own document, as a template keeps
+ * them) or, with none chosen, nothing yet but the service's screens and look.
+ */
+export function templateDraft(core, project, itemIds = []) {
+  if (itemIds.length) return core.parseHeritageServiceDocumentSource(core.extractReusableSlides(project, itemIds)).project
   const next = copy(project)
-  for (const id of itemIds) {
-    const item = next.items[id]
-    if (!emptiable(item)) continue
-    item.textByChannel = Object.fromEntries(next.channelIds.map(channel => [channel, '']))
-    delete item.spansByChannel
-    delete item.quoteSourcesByChannel
-    // Its name was last week's words; the slide list shows the kind until this week's are typed.
-    item.title = 'Quote / text'
-  }
+  Object.assign(next, { items: {}, rootItemIds: [], assets: {}, resources: {} })
+  delete next.planning
   return core.normalizeServiceProject(next)
 }
 
@@ -414,9 +426,8 @@ const putTemplate = (id, body) => churchApi(`${TEMPLATES}/${encodeURIComponent(i
   .then(result => result.items || [], reason => { throw olderServer(reason) })
 
 /** Slides saved as a template (a new one, or in place of the one with `id`); answers the new list. */
-export function saveTemplate(core, project, itemIds, { id = `slide-${uuid()}`, title, autoStart = false, empty = false }) {
-  const documentSource = core.extractReusableSlides(empty ? emptiedForTemplate(core, project, itemIds) : project, itemIds)
-  return putTemplate(id, { title: title.trim(), autoStart: Boolean(autoStart), documentSource })
+export function saveTemplate(core, project, itemIds, { id = `slide-${uuid()}`, title, autoStart = false }) {
+  return putTemplate(id, { title: title.trim(), autoStart: Boolean(autoStart), documentSource: core.extractReusableSlides(project, itemIds) })
 }
 
 /** A template renamed, or made to start every new service (or not); its slides stay as they are. */

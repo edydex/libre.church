@@ -108,6 +108,14 @@ export async function readAssetBytes(syncId, assetId) {
   return new Uint8Array(await response.arrayBuffer())
 }
 
+/**
+ * Slides copied from a service into a template being built show the service's pictures: the copies
+ * already on this page (uploaded here, not saved yet), else the service's own.
+ */
+export function shareAssets(fromSyncId, toKey, assetIds) {
+  for (const assetId of assetIds) assetUrls.set(`${toKey}|${assetId}`, assetUrls.get(`${fromSyncId}|${assetId}`) || assetUrl(fromSyncId, assetId))
+}
+
 /** A picture just uploaded from this device shows from the device until the service is saved. */
 export function rememberAssetUrl(syncId, assetId, url) { assetUrls.set(`${syncId}|${assetId}`, Promise.resolve(url)) }
 
