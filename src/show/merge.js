@@ -1,6 +1,6 @@
 // Two people's changes to one service, combined. Each started from the same saved version (`base`):
-// what only one of them changed keeps that change, slide by slide; where both changed the same
-// slide (or the same detail of the service) differently, someone chooses whose to keep.
+// what only one of them changed keeps that change, detail by detail; where both changed the same
+// words (or the same detail of the service) differently, one side is chosen for that slide.
 
 /** JSON with each object's keys in order, so two copies of the same thing compare equal. */
 const canonical = value => JSON.stringify(value, (key, inner) => inner && typeof inner === 'object' && !Array.isArray(inner)
@@ -31,23 +31,77 @@ export function mergeList(base = [], mine = [], theirs = []) {
   return out.filter(id => !removed.has(id))
 }
 
-/** Each key of a table (slides, resources) as only one side changed it; both, a clash, decided by `prefer`. */
+const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+// Kept whole: a Bible text with its verses, a picture or video file. Words go with their formatting.
+const whole = value => plain(value) && ('verses' in value || 'sha256' in value || 'contentSha256' in value)
+const WORDS = ['text', 'spans']
+const keyedList = value => Array.isArray(value) && value.every(entry => plain(entry) && typeof entry.id === 'string')
+  && new Set(value.map(entry => entry.id)).size === value.length
+const later = (a, b) => (String(a || '') > String(b || '') ? a : b)
+
+/** One value as only one side changed it; changed by both differently, `clash` picks. */
+function leaf(base, mine, theirs, clash) {
+  if (same(mine, base)) return copy(theirs)
+  if (same(theirs, base) || same(mine, theirs)) return copy(mine)
+  return clash(mine, theirs)
+}
+
+/**
+ * One value as both changed it, as finely as can be kept apart: each detail of a slide (each
+ * screen's words, each text box, its place and size), so two people on one slide rarely clash.
+ */
+function mergeValue(base, mine, theirs, clash, quiet = clash, top = false) {
+  if (same(mine, base)) return copy(theirs)
+  if (same(theirs, base) || same(mine, theirs)) return copy(mine)
+  if (plain(mine) && plain(theirs) && (base === undefined || plain(base)) && !whole(mine) && !whole(theirs) && !whole(base)) {
+    const paired = [base, mine, theirs].some(value => plain(value) && 'text' in value)
+    const out = {}
+    for (const key of new Set([...Object.keys(base || {}), ...Object.keys(mine), ...Object.keys(theirs)])) {
+      if (paired && WORDS.includes(key)) continue
+      // A slide's name in the list follows its words: changed by both, it goes with whose words are kept.
+      const value = key === 'updatedAt' ? later(mine[key], theirs[key]) : top && key === 'title' ? leaf(base?.[key], mine[key], theirs[key], quiet)
+        : mergeValue(base?.[key], mine[key], theirs[key], clash, quiet)
+      if (value !== undefined) out[key] = value
+    }
+    if (paired) {
+      const words = value => plain(value) ? { text: value.text, spans: value.spans } : undefined
+      const kept = leaf(words(base), words(mine), words(theirs), clash)
+      for (const key of WORDS) if (kept?.[key] !== undefined) out[key] = kept[key]
+    }
+    return out
+  }
+  if (keyedList(mine) && keyedList(theirs) && (base === undefined || keyedList(base))) {
+    const by = list => new Map((list || []).map(entry => [entry.id, entry]))
+    const was = by(base), ours = by(mine), others = by(theirs)
+    // One side took out what the other changed: the whole list is a clash.
+    const conflicted = [...was.keys()].some(id => (!ours.has(id) && others.has(id) && !same(others.get(id), was.get(id)))
+      || (!others.has(id) && ours.has(id) && !same(ours.get(id), was.get(id))))
+    if (!conflicted) {
+      return mergeList((base || []).map(entry => entry.id), mine.map(entry => entry.id), theirs.map(entry => entry.id))
+        .map(id => mergeValue(was.get(id), ours.get(id), others.get(id), clash, quiet)).filter(entry => entry !== undefined)
+    }
+  }
+  return clash(mine, theirs)
+}
+
+/** Each key of a table (slides, resources) as each side changed it; what both changed differently, decided by `prefer`. */
 function mergeTable(base = {}, mine = {}, theirs = {}, view, prefer, clashes, describe) {
   const out = {}
   for (const id of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
-    const was = view(base[id]), ours = view(mine[id]), others = view(theirs[id])
-    let pick
-    if (same(ours, was)) pick = 'theirs'
-    else if (same(others, was) || same(ours, others)) pick = 'mine'
-    else {
-      const choice = prefer?.[id] || (typeof prefer === 'string' ? prefer : null)
-      clashes.push(describe(id, mine[id], theirs[id]))
-      pick = choice === 'mine' ? 'mine' : 'theirs'
-    }
-    const kept = pick === 'mine' ? mine[id] : theirs[id]
-    if (kept !== undefined) out[id] = copy(kept)
+    const choice = prefer?.[id] || (typeof prefer === 'string' ? prefer : null)
+    let clashed = false
+    const side = (ours, others) => copy(choice === 'mine' ? ours : others)
+    const kept = mergeValue(view(base[id]), view(mine[id]), view(theirs[id]), (ours, others) => { clashed = true; return side(ours, others) }, side, true)
+    if (clashed) clashes.push(describe(id, mine[id], theirs[id]))
+    if (kept !== undefined) out[id] = kept
   }
   return out
+}
+
+/** The same service, whatever order its keys are in, and whenever it was last saved. */
+export const sameService = (a, b) => {
+  const content = ({ updatedAt, revision, ...rest } = {}) => rest // eslint-disable-line no-unused-vars
+  return same(content(a), content(b))
 }
 
 /** Where an item is listed: the service's order (null) or a section's id. */
