@@ -8,6 +8,7 @@ import { editInPlace } from './richText.js'
 import { borrowAssets, loadShowCore, rememberAssetUrl, screenName, shareAssets } from './core.js'
 import { isPair, keepUpload, listMedia, mediaPath, rememberPreview, uploadedItem } from './media.js'
 import { MediaPicker } from './MediaLibrary.jsx'
+import { mergeServices } from './merge.js'
 import { ALIGN_ROLES, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
@@ -80,6 +81,9 @@ export default function ShowEditPage({ building = false }) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState(false)
+  // Someone else's saved version, and what both changed differently, to choose whose to keep:
+  // when saving (`document`), or for unsaved changes from this device opened after (`kind: 'load'`).
+  const [merge, setMerge] = useState(null)
   const [loadError, setLoadError] = useState('')
   // The drawn slide, the fields typed straight on it, and a redraw after typing that changed nothing.
   const [slideView, setSlideView] = useState(null)
@@ -167,9 +171,17 @@ export default function ShowEditPage({ building = false }) {
     readComments(syncId).then(found => setComments(found.comments), () => setComments([]))
     const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
     const local = keepDraft ? readDraft(syncId) : null
-    setShow({ core, renderer }); setEnvelope(document); setSaved(server); setConflict(false); setHistory([]); setFuture([])
+    setShow({ core, renderer }); setEnvelope(document); setSaved(server); setConflict(false); setMerge(null); setHistory([]); setFuture([])
     if (local?.baseRevision === document.revision && local.project) { setProject(local.project); setMessage('Your unsaved changes on this device are back.') }
     else {
+      // Changed elsewhere since: this device's unsaved changes are combined with it, slide by slide.
+      const merged = local?.project && local.base ? mergeServices(core, local.base, local.project, server) : null
+      if (merged) {
+        setProject(merged.project)
+        setMessage(merged.clashes.length ? '' : 'Your unsaved changes on this device are back, together with what was saved elsewhere since. Save to keep them.')
+        if (merged.clashes.length) setMerge({ kind: 'load', base: local.base, mine: local.project, theirs: server, clashes: merged.clashes })
+        return
+      }
       if (local) setMessage('This service was changed elsewhere since your unsaved changes here, so it opens as saved.')
       writeDraft(syncId, null); setProject(server)
     }
@@ -181,7 +193,8 @@ export default function ShowEditPage({ building = false }) {
   const core = show?.core
   const dirty = Boolean(project && saved && (project !== saved
     || (building && (!savedMeta || meta.title !== savedMeta.title || meta.autoStart !== savedMeta.autoStart))))
-  useEffect(() => { if (!building && project && envelope && dirty) writeDraft(syncId, { baseRevision: envelope.revision, project }) }, [building, project, envelope, dirty, syncId])
+  // Unsaved changes stay on this device, with the version they started from (to combine them with changes saved elsewhere).
+  useEffect(() => { if (!building && project && envelope && dirty) writeDraft(syncId, { baseRevision: envelope.revision, base: saved, project }) }, [building, project, envelope, dirty, syncId, saved])
   useEffect(() => {
     const warn = event => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
@@ -558,22 +571,60 @@ export default function ShowEditPage({ building = false }) {
     navigate(`/templates/${which ? encodeURIComponent(which) : 'new'}?${query}`)
   }
 
-  const save = async () => {
+  const putService = (base, next, basis) => churchApi(`community/service-documents/${encodeURIComponent(syncId)}`, { method: 'PUT', body: {
+    schemaVersion: 1, requestId: uuid(), syncId, baseSyncVersion: base.syncVersion, baseRevision: base.revision,
+    documentSource: documentSourceFor(core, next, basis), status: 'planning', saveKind: 'manual' } })
+  const latestSaved = async () => {
+    const document = (await churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)).serviceDocument
+    return { document, theirs: prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project) }
+  }
+  /**
+   * Save. When someone saved this service elsewhere meanwhile, both are combined slide by slide;
+   * what both changed differently is asked about (`prefer`: 'mine' or 'theirs' for those, or
+   * 'whole' for this version over theirs), against the version they saved (`against`).
+   */
+  const save = async ({ prefer = null, against = null } = {}) => {
     if (building) return saveBuilt()
     if (!dirty || saving) return
     setSaving(true); setError('')
+    let latest = against, combined = false
     try {
-      const result = await churchApi(`community/service-documents/${encodeURIComponent(syncId)}`, { method: 'PUT', body: {
-        schemaVersion: 1, requestId: uuid(), syncId, baseSyncVersion: envelope.syncVersion, baseRevision: envelope.revision,
-        documentSource: documentSourceFor(core, project, saved), status: 'planning', saveKind: 'manual' } })
-      const document = result.serviceDocument
-      const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
-      writeDraft(syncId, null)
-      setEnvelope(document); setSaved(server); setProject(server); setHistory([]); setFuture([]); setMessage('Saved. SyncShow and the Show screens get it on their next load.')
-    } catch (reason) {
-      if (reason.status === 412 || reason.status === 409) setConflict(true)
-      setError(reason.status === 412 || reason.status === 409 ? 'Someone saved this service elsewhere while you were editing.' : failureText(reason))
-    } finally { setSaving(false) }
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let base = envelope, basis = saved, next = project
+        if (latest) {
+          base = latest.document; basis = latest.theirs
+          if (prefer !== 'whole') {
+            const merged = mergeServices(core, saved, project, latest.theirs, { prefer })
+            if (!merged || (merged.clashes.length && !prefer)) {
+              setMerge({ document: latest.document, theirs: latest.theirs, clashes: merged?.clashes || null }); setConflict(true)
+              setError('Someone saved this service elsewhere while you were editing.')
+              return
+            }
+            next = merged.project; combined = true
+          }
+        }
+        try {
+          const document = (await putService(base, next, basis)).serviceDocument
+          const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
+          writeDraft(syncId, null)
+          setEnvelope(document); setSaved(server); setProject(server); setHistory([]); setFuture([]); setMerge(null); setConflict(false)
+          setMessage(combined ? 'Saved, together with the changes someone else saved meanwhile. SyncShow and the Show screens get it on their next load.'
+            : 'Saved. SyncShow and the Show screens get it on their next load.')
+          return
+        } catch (reason) {
+          if (reason.status !== 412 && reason.status !== 409) throw reason
+          latest = await latestSaved()
+        }
+      }
+      throw new Error('This service keeps changing elsewhere. Save again in a moment.')
+    } catch (reason) { setError(failureText(reason)) } finally { setSaving(false) }
+  }
+  /** This device's unsaved changes, opened after someone saved: whose to keep where both changed the same slide. */
+  const resolveLoaded = prefer => {
+    const merged = mergeServices(core, merge.base, merge.mine, merge.theirs, { prefer })
+    if (merged) setProject(merged.project)
+    setMerge(null)
+    setMessage(prefer === 'mine' ? 'Your changes are back on those slides too. Save to keep them.' : 'Those slides show what was saved elsewhere; your other changes are back. Save to keep them.')
   }
 
   // Ctrl/⌘+Z undoes and Shift+Ctrl/⌘+Z (or Ctrl+Y) redoes, except while typing, where they undo the typing;
@@ -651,7 +702,7 @@ export default function ShowEditPage({ building = false }) {
           <button type="button" role="menuitem" onClick={() => setCommentsOpen(open => !open)}>{commentsOpen ? 'Hide comments' : 'Comments'}</button>
           <ExportItems onPick={(kind, label) => { if (!dirty || window.confirm('Export the saved service? Your unsaved changes aren’t in it.')) transfer.exportIt(syncId, kind, `${project.title || 'the service'} as ${label}`) }} />
         </RowMenu>
-        <button type="button" className="button button--primary" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
+        <button type="button" className="button button--primary" onClick={() => save()} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
     </header>}
 
@@ -693,7 +744,12 @@ export default function ShowEditPage({ building = false }) {
         {canvas && !section && <div className="show-edit__canvas-tools" ref={setCanvasTools} />}
         {message && <p className="show-edit__message" role="status">{message}</p>}
         {error && <div className="error show-edit__error" role="alert"><p>{error}</p>
-          {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version</button>}
+          {merge && !merge.kind && <MergeChoice merge={merge} saving={saving} onSave={(prefer, whole) => save({ prefer: whole ? 'whole' : prefer, against: merge })} />}
+          {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version (set mine aside)</button>}
+        </div>}
+        {merge?.kind === 'load' && <div className="show-edit__merge" role="status">
+          <p>This service was saved elsewhere since your unsaved changes on this device. They’re back, combined with it, except where both changed the same thing:</p>
+          <MergeChoice merge={merge} onSave={prefer => resolveLoaded(prefer)} loaded />
         </div>}
         {commentsOpen && <Comments syncId={syncId} role="editor" comments={comments} onChange={setComments} slideTitle={row?.title}
           current={row ? { itemId: row.itemId, screen, fields: [] } : null} onAccept={putInSuggestion}
@@ -749,6 +805,23 @@ export default function ShowEditPage({ building = false }) {
       // A sermon title starts with its picture: the picker opens at once (Cancel leaves the slide's own "Choose a picture").
       if (kind === 'title') choosePicture({ title: made.id, screen })
     }} onError={setError} onClose={() => setAdding(null)} />}
+  </div>
+}
+
+/** What both changed differently, and whose to keep for it; or, when they can't be combined, mine over theirs. */
+function MergeChoice({ merge, saving, loaded = false, onSave }) {
+  if (!merge.clashes) return <div className="show-edit__merge-choice">
+    <p>Your changes and theirs can’t be combined slide by slide.</p>
+    <button type="button" className="button" disabled={saving} onClick={() => onSave(null, true)}>Keep my version (it replaces theirs)</button>
+  </div>
+  const these = merge.clashes.length === 1 ? 'it' : 'these'
+  return <div className="show-edit__merge-choice">
+    {!loaded && <p>Everything else is combined. Both of you changed:</p>}
+    <ul>{merge.clashes.map(clash => <li key={clash.id}>{clash.title}{clash.removed === 'mine' ? ' (you deleted it)' : clash.removed === 'theirs' ? ' (deleted elsewhere)' : ''}</li>)}</ul>
+    <div className="editor__actions">
+      <button type="button" className="button button--primary" disabled={saving} onClick={() => onSave('mine')}>{loaded ? `Use mine for ${these}` : `Keep mine for ${these} and save`}</button>
+      <button type="button" className="button" disabled={saving} onClick={() => onSave('theirs')}>{loaded ? `Keep the saved ${merge.clashes.length === 1 ? 'one' : 'ones'}` : `Keep theirs for ${these} and save`}</button>
+    </div>
   </div>
 }
 
