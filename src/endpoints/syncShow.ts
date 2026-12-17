@@ -5,6 +5,7 @@ import {
   type PayloadRequest,
   type RequiredDataFromCollectionSlug,
 } from 'payload'
+import { announceServiceSaved } from '../lib/serviceEditing'
 import { sql } from '@payloadcms/db-postgres'
 import {
   createHash,
@@ -1417,6 +1418,14 @@ async function replayEditorSave(req: PayloadRequest, communityId: number, curren
   return { ...current, ...snapshot, id: current.id, syncId: current.syncId, lastIdempotencyKey: requestId }
 }
 
+/** Everyone with this service open in libre.show hears of a save as soon as it is in. */
+function announceSaved(communityId: unknown, syncId: string, document: RequestDoc, idempotencyKey: string, editorSave?: EditorSaveEvent) {
+  try {
+    announceServiceSaved(communityId, syncId, { revision: String(document.revision || ''), syncVersion: Number(document.syncVersion) || 0,
+      savedBy: editorSave?.savedBy || 'SyncShow', requestId: idempotencyKey })
+  } catch { /* telling open editors never stops a save */ }
+}
+
 export async function mutateServiceDocument(
   req: PayloadRequest,
   communityId: number,
@@ -1499,6 +1508,7 @@ export async function mutateServiceDocument(
       await recordEditorSave(req, communityId, created, idempotencyKey, write, options.editorSave)
       await adapter.commitTransaction(transactionId)
       committed = true
+      announceSaved(communityId, write.syncId, created, idempotencyKey, options.editorSave)
       return { document: created, created: true }
     }
 
@@ -1553,6 +1563,7 @@ export async function mutateServiceDocument(
     await recordEditorSave(req, communityId, updated, idempotencyKey, write, options.editorSave)
     await adapter.commitTransaction(transactionId)
     committed = true
+    announceSaved(communityId, write.syncId, updated, idempotencyKey, options.editorSave)
     return { document: updated, created: false }
   } catch (error) {
     if (!committed) await adapter.rollbackTransaction(transactionId)
