@@ -17,8 +17,11 @@ import {
 import { changePlannerSelection, plannerClickSelection } from '../src/components/plannerSelection'
 import {
   extractReusableSlide,
+  extractReusableSlides,
   insertReusableSlide,
+  isReusableItem,
 } from '../src/components/plannerReusableSlides'
+import { groupSermonSections } from '../src/components/plannerSermonSections'
 import formatting from '../packages/service-core/node/services/project/SlideFormatting.js'
 const project = () =>
   core.createServiceProject({
@@ -146,6 +149,64 @@ test('reusable slides make independent editable copies; source and assets surviv
     () => extractReusableSlide(reading(), 'reading-reading'),
     /Select a picture/,
   )
+})
+test('a reusable slide brings its picture into a service that has the same file under another name', () => {
+  const hash = 'a'.repeat(64), id = `sha256:${hash}`
+  const picture = (fileName: string, createdAt: string, size = 1000) => ({ id, kind: 'image', mediaType: 'image/jpeg', fileName, storedName: `${hash}.jpg`, size, sha256: hash,
+    createdAt, altText: fileName.replace(/\.jpg$/, ''), attribution: '', width: 1920, height: 1080, orientation: 1 })
+  const withPicture = (asset: any, itemId: string) => {
+    const next = JSON.parse(JSON.stringify(project()))
+    next.assets[id] = asset
+    next.items[itemId] = { id: itemId, kind: 'picture', title: asset.altText, operatorNotes: '', createdAt: asset.createdAt, updatedAt: asset.createdAt,
+      assetIdsByChannel: Object.fromEntries(next.channelIds.map((channel: string) => [channel, id])), fit: 'fit', focalPoint: { x: 0.5, y: 0.5 },
+      altText: asset.altText, attribution: '', presetId: 'picture-fullscreen' }
+    next.rootItemIds.push(itemId)
+    return core.normalizeServiceProject(next)
+  }
+  const source = extractReusableSlide(withPicture(picture('Prayer_of_the_Week.png.jpg', '2026-09-01T00:00:00.000Z'), 'art'), 'art')
+  const service = withPicture(picture('prayer-week.jpg', '2026-12-01T00:00:00.000Z'), 'last-week')
+  const added = insertReusableSlide(service, source, 'last-week', 'this-week')
+  assert.deepEqual(added.project.rootItemIds, ['last-week', 'this-week'])
+  assert.equal(added.project.assets[id].fileName, 'prayer-week.jpg', 'the service keeps its own record of the file')
+  // A different file under the same identity is still refused.
+  const other = withPicture(picture('prayer-week.jpg', '2026-12-01T00:00:00.000Z', 2000), 'last-week')
+  assert.throws(() => insertReusableSlide(other, source, 'last-week', 'this-week'), /Media identity conflicts/)
+})
+test('a reusable slide can hold several slides: a sermon title, its verse and a quote', () => {
+  // As a church's "Prayer of the week": the title with its picture, the week's verse, the prayer.
+  let p = createTemplateDraft(project(), { id: 'prayer', template: 'title', selectedId: null })
+  p = core.addBibleItem(p, {
+    id: 'verse', title: 'Luke 2:11', presetId: 'wotbc-sermon-scripture',
+    range: { bookId: 'Luke', start: { chapter: 2, verse: 11 }, end: { chapter: 2, verse: 11 } },
+    passagesByChannel: Object.fromEntries(['english', 'russian', 'media'].map(id => [id, {
+      translationId: 'BSB', reference: 'Luke 2:11', attribution: 'Credit', verses: [{ number: 11, text: 'Exact verse words' }] }])),
+  })
+  p = createTemplateDraft(p, { id: 'prayer-text', template: 'quote', selectedId: 'verse' })
+  assert.deepEqual(p.rootItemIds, ['prayer', 'verse', 'prayer-text'])
+  const source = extractReusableSlides(p, ['prayer', 'verse', 'prayer-text'])
+  const saved = core.parseHeritageServiceDocumentSource(source).project
+  assert.deepEqual(saved.rootItemIds, ['prayer', 'verse', 'prayer-text'])
+  assert.equal(saved.items.verse.passagesByChannel.russian.verses[0].text, 'Exact verse words', 'the verse keeps its exact words')
+  // Added twice to a service with a slide in it: every copy is its own slide, in the saved order.
+  let target = core.addProjectItem(project(), { id: 'welcome', kind: 'notice', title: 'Welcome', textByChannel: { english: 'Welcome' } })
+  const first = insertReusableSlide(target, source, 'welcome', 'week-1')
+  assert.deepEqual(first.itemIds, ['week-1', 'week-1-2', 'week-1-3'])
+  assert.equal(first.selectedId, 'week-1')
+  const second = insertReusableSlide(first.project, source, 'week-1-3', 'week-2')
+  assert.deepEqual(second.project.rootItemIds, ['welcome', 'week-1', 'week-1-2', 'week-1-3', 'week-2', 'week-2-2', 'week-2-3'])
+  assert.equal(second.project.items['week-2-2'].kind, 'bible')
+  // Each copy becomes a sermon of its own, as a title slide starts one.
+  const grouped = JSON.parse(JSON.stringify(second.project))
+  groupSermonSections(grouped)
+  assert.deepEqual(core.normalizeServiceProject(grouped).rootItemIds, ['welcome', 'week-1-sermon', 'week-2-sermon'])
+  assert.deepEqual(grouped.items['week-2-sermon'].childIds, ['week-2', 'week-2-2', 'week-2-3'])
+  // A reading is not a sermon verse; it still cannot be saved.
+  assert.throws(() => extractReusableSlides(reading(), ['reading-reading']), /Select a picture/)
+  // A video can be part of one, as a picture can.
+  assert.equal(isReusableItem({ kind: 'video' }), true)
+  assert.equal(isReusableItem({ kind: 'song' }), false)
+  assert.throws(() => extractReusableSlides(p, []), /between 1 and 40/)
+  assert.throws(() => insertReusableSlide(second.project, source, null, 'week-1'), /already has a slide/)
 })
 test('Welcome canvas insertion copies frozen template objects before applying defaults', () => {
   let p = createTemplateDraft(project(), { id: 'welcome', template: 'other', selectedId: null })
