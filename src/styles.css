@@ -1066,3 +1066,9 @@ td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: 
 .show-media-picker__scope { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
 .show-media-picker__scope small { flex: 1 1 100%; }
 .show-media__head > .button { margin-left: auto; }
+/* Combining two people's changes: what both changed, and whose to keep. */
+.show-edit__merge-choice { display: grid; gap: .5rem; margin-top: .5rem; color: var(--text); }
+.show-edit__merge-choice p { margin: 0; }
+.show-edit__merge-choice ul { margin: 0; padding-left: 1.2rem; }
+.show-edit__merge { display: grid; gap: .4rem; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.show-edit__merge p { margin: 0; }
