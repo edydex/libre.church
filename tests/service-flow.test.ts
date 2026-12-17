@@ -150,6 +150,28 @@ test('reusable slides make independent editable copies; source and assets surviv
     /Select a picture/,
   )
 })
+test('a reusable slide brings its picture into a service that has the same file under another name', () => {
+  const hash = 'a'.repeat(64), id = `sha256:${hash}`
+  const picture = (fileName: string, createdAt: string, size = 1000) => ({ id, kind: 'image', mediaType: 'image/jpeg', fileName, storedName: `${hash}.jpg`, size, sha256: hash,
+    createdAt, altText: fileName.replace(/\.jpg$/, ''), attribution: '', width: 1920, height: 1080, orientation: 1 })
+  const withPicture = (asset: any, itemId: string) => {
+    const next = JSON.parse(JSON.stringify(project()))
+    next.assets[id] = asset
+    next.items[itemId] = { id: itemId, kind: 'picture', title: asset.altText, operatorNotes: '', createdAt: asset.createdAt, updatedAt: asset.createdAt,
+      assetIdsByChannel: Object.fromEntries(next.channelIds.map((channel: string) => [channel, id])), fit: 'fit', focalPoint: { x: 0.5, y: 0.5 },
+      altText: asset.altText, attribution: '', presetId: 'picture-fullscreen' }
+    next.rootItemIds.push(itemId)
+    return core.normalizeServiceProject(next)
+  }
+  const source = extractReusableSlide(withPicture(picture('Prayer_of_the_Week.png.jpg', '2026-09-01T00:00:00.000Z'), 'art'), 'art')
+  const service = withPicture(picture('prayer-week.jpg', '2026-12-01T00:00:00.000Z'), 'last-week')
+  const added = insertReusableSlide(service, source, 'last-week', 'this-week')
+  assert.deepEqual(added.project.rootItemIds, ['last-week', 'this-week'])
+  assert.equal(added.project.assets[id].fileName, 'prayer-week.jpg', 'the service keeps its own record of the file')
+  // A different file under the same identity is still refused.
+  const other = withPicture(picture('prayer-week.jpg', '2026-12-01T00:00:00.000Z', 2000), 'last-week')
+  assert.throws(() => insertReusableSlide(other, source, 'last-week', 'this-week'), /Media identity conflicts/)
+})
 test('a reusable slide can hold several slides: a sermon title, its verse and a quote', () => {
   // As a church's "Prayer of the week": the title with its picture, the week's verse, the prayer.
   let p = createTemplateDraft(project(), { id: 'prayer', template: 'title', selectedId: null })

@@ -33,6 +33,9 @@ export function extractReusableSlides(raw: any, itemIds: string[]) {
   )
 }
 
+/** Two records of one picture or video: the same bytes, whatever each was named or when it was uploaded. */
+const sameFile = (a: any, b: any) => ['kind', 'mediaType', 'sha256', 'size'].every(key => a?.[key] === b?.[key])
+
 /** A reusable slide's slides, copied after the selected slide. The first copy takes `id`; any
  * others take `id-2`, `id-3`… in order. */
 export function insertReusableSlide(
@@ -55,11 +58,12 @@ export function insertReusableSlide(
   const place = insertionPoint(project, selectedId, true)
   for (const table of ['assets', 'resources'])
     for (const [key, value] of Object.entries(template[table])) {
-      if (
-        project[table][key] &&
-        JSON.stringify(project[table][key]) !== JSON.stringify(value)
-      )
+      const existing = project[table][key]
+      if (existing && JSON.stringify(existing) !== JSON.stringify(value)) {
+        // The same file uploaded again (another name, another day) is the same picture: the service keeps its record.
+        if (table === 'assets' && sameFile(existing, value)) continue
         throw new Error('Media identity conflicts with this service.')
+      }
       project[table][key] = value
     }
   const itemIds = originals.map((_: any, index: number) => index ? `${id}-${index + 1}` : id)
