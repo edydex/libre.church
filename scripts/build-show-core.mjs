@@ -134,6 +134,15 @@ await build({
   tsconfig: path.join(heritage, 'tsconfig.json'),
 })
 
+// A song's titles and lyrics read from its PowerPoint, as the planner's song form does; loaded only
+// when someone imports one, with JSZip from this app's own packages.
+await build({
+  entryPoints: [need(path.join(heritage, 'src/lib/songPptxImport.ts'))],
+  bundle: true, format: 'esm', platform: 'browser', target: 'es2020', minify: true, legalComments: 'eof',
+  outfile: path.join(out, 'song-pptx.js'), external: ['jszip'], logLevel: 'warning',
+  tsconfig: path.join(heritage, 'tsconfig.json'),
+})
+
 // The projector's renderer (and the canvas layout it uses for free-form slides) attach themselves
 // to window; the app imports them for that.
 copyFileSync(need(path.join(syncShow, 'src/renderer/canvas-layout.js')), path.join(out, 'canvas-layout.js'))

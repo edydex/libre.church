@@ -8,7 +8,8 @@ import { editInPlace } from './richText.js'
 import { borrowAssets, loadShowCore, rememberAssetUrl, screenName, shareAssets } from './core.js'
 import { isPair, keepUpload, listMedia, mediaPath, rememberPreview, uploadedItem } from './media.js'
 import { MediaPicker } from './MediaLibrary.jsx'
-import { mergeServices } from './merge.js'
+import { mergeServices, sameService } from './merge.js'
+import { initials, openEditing, personColor } from './together.js'
 import { ALIGN_ROLES, canvasObjects, deckFor, documentSourceFor, dropDestination, duplicateSlides, guidedProject, hasTextLayout, headingChoice, listParts, moveSlidesTo,
   moveToPlace, regroupSermons, withoutEmptiedGroups, newCanvasObject, passageEdited, passageTranslation, prepareAdded, prepareLoaded, readingLook, rememberSongLayout, restorePassage, rowsFor, sectionPlace, setTranslationCue,
   slideFields, slidePlaces, songLanguages, songLayout, TEXT_SIZES, textLayout, titlePicture, translationCue, uploadPicture, uploadVideo, uuid, withAlignment, withBlankScreens, withCanvas, withCanvasEverywhere,
@@ -61,7 +62,8 @@ export default function ShowEditPage({ building = false }) {
   const [envelope, setEnvelope] = useState(null)
   const [saved, setSaved] = useState(null)
   const [project, setProject] = useState(null)
-  // Undo and Redo: the service as it was before each change, and the changes undone.
+  // Undo and Redo: each change as the service was before and after it, and the changes undone.
+  // Undone after someone else's changes came in, only this change is taken back.
   const [history, setHistory] = useState([])
   const [future, setFuture] = useState([])
   const [selected, setSelected] = useState(null)
@@ -84,6 +86,25 @@ export default function ShowEditPage({ building = false }) {
   // Someone else's saved version, and what both changed differently, to choose whose to keep:
   // when saving (`document`), or for unsaved changes from this device opened after (`kind: 'load'`).
   const [merge, setMerge] = useState(null)
+  // Editing together: the others with this service open (where each is, typing what), whether the
+  // church server tells of them, their save that won over this one on the same words, and saves
+  // that failed in a row (to try again more slowly).
+  const [people, setPeople] = useState([])
+  const [together, setTogether] = useState('connecting')
+  const [overridden, setOverridden] = useState(null)
+  const [saveFailed, setSaveFailed] = useState(0)
+  // Words being typed on the slide here ({ key, text, spans } so far), and the slide and screen this
+  // page is on: told to the others as they change.
+  const typing = useRef(null)
+  const here = useRef({})
+  const room = useRef(null)
+  const tellWhere = () => {
+    const { row: at, screen: on } = here.current
+    const words = typing.current
+    room.current?.say(at ? { rowId: at.id, itemId: at.itemId, index: Number.isInteger(at.index) ? at.index : null, screen: on,
+      field: words?.key || null, typing: Boolean(words), draft: words } : null)
+  }
+  const setTypingIn = words => { typing.current = words; tellWhere() }
   const [loadError, setLoadError] = useState('')
   // The drawn slide, the fields typed straight on it, and a redraw after typing that changed nothing.
   const [slideView, setSlideView] = useState(null)
@@ -193,10 +214,13 @@ export default function ShowEditPage({ building = false }) {
   const core = show?.core
   const dirty = Boolean(project && saved && (project !== saved
     || (building && (!savedMeta || meta.title !== savedMeta.title || meta.autoStart !== savedMeta.autoStart))))
+  // Saved on its own: what the header says about it.
+  const saveState = conflict ? 'Not saved' : saveFailed ? 'Not saved yet: trying again' : saving || dirty ? 'Saving…' : 'Saved'
   // Unsaved changes stay on this device, with the version they started from (to combine them with changes saved elsewhere).
   useEffect(() => { if (!building && project && envelope && dirty) writeDraft(syncId, { baseRevision: envelope.revision, base: saved, project }) }, [building, project, envelope, dirty, syncId, saved])
   useEffect(() => {
-    const warn = event => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
+    // Words still being typed are saved once the typing is left: closing first would lose them.
+    const warn = event => { if (dirty || typing.current) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
@@ -205,6 +229,31 @@ export default function ShowEditPage({ building = false }) {
   const slides = rows.filter(row => row.cue)
   const row = slides.find(item => item.id === selected) || slides[0] || null
   const section = place && project.items[place]?.kind === 'group' ? project.items[place] : null
+  // The others editing: each person once (their latest window), where each is in this list, and the
+  // slide each is on, marked in the list with their initials.
+  const slideOf = person => {
+    const at = person.place
+    if (!at) return null
+    return slides.find(item => item.id === at.rowId) || slides.find(item => item.itemId === at.itemId && (at.index == null || item.index === at.index))
+      || slides.find(item => item.itemId === at.itemId) || null
+  }
+  const others = Object.values(people.reduce((found, person) => {
+    if (!found[person.person] || found[person.person].at < person.at) found[person.person] = person
+    return found
+  }, {}))
+  const nameOf = person => person.me ? 'You, in another window' : person.name || 'Someone'
+  const whereIs = person => {
+    const at = slideOf(person)
+    return `${nameOf(person)}${at ? `, on slide ${at.number}` : ''}${person.place?.typing ? ', typing' : ''}`
+  }
+  const marks = new Map()
+  for (const person of people) {
+    const at = slideOf(person)
+    if (!at) continue
+    marks.set(at.id, [...(marks.get(at.id) || []), { tab: person.tab, name: nameOf(person), initials: initials(person.name), color: personColor(person.person),
+      typing: Boolean(person.place?.typing), label: whereIs(person) }])
+  }
+  const goTo = person => { const at = slideOf(person); if (!at) return; if (person.place?.screen && project.channelIds.includes(person.place.screen)) setScreen(person.place.screen); setSelected(at.id); setPlace(null) }
   // Undo (or deleting it) can take the chosen section away.
   useEffect(() => { if (place && !section) setPlace(null) }, [place, section])
   // Back from building a template: the same slide is chosen, and Templates opens again.
@@ -224,11 +273,32 @@ export default function ShowEditPage({ building = false }) {
     churchApi('community/service-documents/library/bible-passage').then(setCatalog, () => setCatalog({ translations: [], books: [] }))
   }, [bible, catalog])
   const { fields, note, canvas } = useMemo(() => core && project && row ? slideFields(core, project, row, screen, { expanded, source: sourceFor === row.itemId }) : { fields: [], note: '' }, [core, project, row, screen, expanded, sourceFor])
+  // Someone else typing on this slide: their words show as they type them, and a moment after, until
+  // their save comes in. Not while words are typed here: drawing the slide again would end that.
+  const drafts = useRef(new Map())
+  const shownDraft = useRef(null)
+  if (!typing.current) {
+    const now = Date.now()
+    for (const person of people) if (person.place?.draft) drafts.current.set(person.tab, { draft: person.place.draft, project, at: now })
+    let found = null
+    for (const [tab, kept] of drafts.current) {
+      const still = people.some(person => person.tab === tab && person.place?.draft)
+      if (!still && (kept.project !== project || now - kept.at > 3000)) { drafts.current.delete(tab); continue }
+      if (!found && fields.some(field => field.key === kept.draft.key)) found = kept.draft
+    }
+    shownDraft.current = found
+  }
+  const theirWords = shownDraft.current
+  // The slide's places are found by their words: where someone else's words show, by those.
+  const placeFields = useMemo(() => theirWords ? fields.map(field => field.key === theirWords.key ? { ...field, value: theirWords.text, spans: theirWords.spans || [] } : field) : fields, [fields, theirWords])
+  const theirKey = theirWords ? `${theirWords.key}\u0000${theirWords.text}\u0000${JSON.stringify(theirWords.spans || [])}` : ''
   // The slide as it is edited: its empty parts show their grey words, which never reach the screens.
   const deck = useMemo(() => {
     if (!core || !project) return null
-    try { return deckFor(core, guidedProject(project, row, screen, fields), syncId) } catch { return deckFor(core, project, syncId) }
-  }, [core, project, row, screen, fields, syncId])
+    let shown = project
+    if (theirWords) { try { shown = fields.find(field => field.key === theirWords.key).apply(project, theirWords.text, theirWords.spans || undefined) } catch { shown = project } }
+    try { return deckFor(core, guidedProject(shown, row, screen, placeFields), syncId) } catch { return deckFor(core, project, syncId) }
+  }, [core, project, row, screen, fields, placeFields, syncId, theirKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const deckIndex = row && deck ? deck.slides.findIndex(slide => slide.id === row.id) : -1
   const titleItem = row && project.items[row.itemId]?.sermonTemplate === 'title' ? project.items[row.itemId] : null
   const picture = titleItem ? titlePicture(titleItem, screen) : null
@@ -238,9 +308,11 @@ export default function ShowEditPage({ building = false }) {
   // leaving it writes them, Escape puts them back.
   useEffect(() => {
     if (!slideView?.surface?.isConnected) { setOnSlide(current => current.fields ? { fields: null, keys: current.keys } : current); return undefined }
-    const matched = slidePlaces(slideView.surface, fields)
+    const matched = slidePlaces(slideView.surface, placeFields)
     const detach = [], starters = new Map()
-    for (const [field, place] of matched) {
+    for (const [shownField, place] of matched) {
+      // Typing starts from the words as saved here, also where someone else's words show.
+      const field = fields.find(other => other.key === shownField.key) || shownField
       let editing = null, starting = false
       const guide = !field.value && Boolean(field.placeholder)
       place.classList.add('show-editable')
@@ -259,11 +331,13 @@ export default function ShowEditPage({ building = false }) {
         // New lines stay in view while typing; the slide fits them again afterwards.
         place.style.overflow = 'visible'
         if (place.parentElement) place.parentElement.style.overflow = 'visible'
+        setTypingIn({ key: field.key, text: field.value, spans: field.spans || [] })
         editing = editInPlace(place, { core, text: field.value, spans: field.spans, placeholder: field.placeholder, multiline: field.multiline, canFormat: field.canFormat, onFormat: setFormatBar,
+          onDraft: draft => setTypingIn({ key: field.key, text: draft.text, spans: draft.spans }),
           // Enter in an outline row goes on to the next row of its kind.
           onAdvance: field.part === 'row' ? () => { follow.current = { after: field } } : null,
-          onCommit: (text, spans) => { editing = null; commit.current(field, text, spans) },
-          onCancel: () => { editing = null; if (field.key.endsWith(`|row|${expanded}`)) setExpanded(null); setRedraw(value => value + 1) } })
+          onCommit: (text, spans) => { editing = null; setTypingIn(null); commit.current(field, text, spans) },
+          onCancel: () => { editing = null; setTypingIn(null); if (field.key.endsWith(`|row|${expanded}`)) setExpanded(null); setRedraw(value => value + 1) } })
         starting = false
       }
       starters.set(field.key, begin)
@@ -301,7 +375,25 @@ export default function ShowEditPage({ building = false }) {
       if (start) start()
     }
     return () => { for (const off of detach) off() }
-  }, [slideView, fields, core, expanded])
+  }, [slideView, fields, core, expanded]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Where someone else is typing on this slide: outlined in their color, with their name.
+  const [theirPlaces, setTheirPlaces] = useState([])
+  useEffect(() => {
+    const surface = slideView?.surface, box = frame.current
+    const typingHere = people.filter(person => person.place?.typing && person.place.field && fields.some(field => field.key === person.place.field))
+    if (!surface?.isConnected || !box || !typingHere.length) { setTheirPlaces(current => current.length ? [] : current); return }
+    const outer = box.getBoundingClientRect(), found = []
+    for (const [field, node] of slidePlaces(surface, placeFields)) {
+      for (const person of typingHere) {
+        if (person.place.field !== field.key) continue
+        const rect = node.getBoundingClientRect()
+        found.push({ tab: person.tab, name: person.me ? 'You, in another window' : person.name || 'Someone', color: personColor(person.person),
+          left: rect.left - outer.left, top: rect.top - outer.top, width: rect.width, height: rect.height })
+      }
+    }
+    setTheirPlaces(found)
+  }, [slideView, fields, placeFields, people])
 
   /** Every change goes through here: it must still make a valid service, or nothing changes. */
   const change = (make, { select, note = '' } = {}) => {
@@ -309,7 +401,7 @@ export default function ShowEditPage({ building = false }) {
       // Sermon sections follow the slide order after every change, as in the workspace.
       const next = regroupSermons(core, make(project))
       core.compileServiceProject(next, { allowEmpty: true })
-      setHistory(list => [...list.slice(-29), project]); setFuture([])
+      remember(project, next)
       setProject(next); setError(''); setMessage(note)
       const nextSlides = rowsFor(core, next, screen).filter(item => item.cue)
       if (select) {
@@ -404,8 +496,28 @@ export default function ShowEditPage({ building = false }) {
       return done
     } catch (reason) { setError(failureText(reason)); return [] } finally { setUploading(false) }
   }
-  const undo = () => { const last = history.at(-1); if (!last) return; setHistory(list => list.slice(0, -1)); setFuture(list => [project, ...list].slice(0, 30)); setProject(last); setMessage('') }
-  const redo = () => { const next = future[0]; if (!next) return; setFuture(list => list.slice(1)); setHistory(list => [...list.slice(-29), project]); setProject(next); setMessage('') }
+  /** One change, for Undo: the service before and after it (`again`: the last change, carried further). */
+  function remember(before, after, { again = false } = {}) {
+    setHistory(list => again && list.length ? [...list.slice(0, -1), { before: list.at(-1).before, after }] : [...list.slice(-29), { before, after }])
+    if (!again) setFuture([])
+  }
+  // A change taken back (or done again) where the service is now: when others' changes came in since,
+  // only this change is undone, and theirs stay, even on the same words.
+  const replay = (from, to) => project === from ? to : mergeServices(core, from, project, to, { prefer: 'mine' })?.project || null
+  const undo = () => {
+    const last = history.at(-1); if (!last) return
+    const target = replay(last.after, last.before)
+    setHistory(list => list.slice(0, -1))
+    if (!target) { setMessage('That change can’t be undone now: the same slides were changed elsewhere since.'); return }
+    setFuture(list => [{ before: target, after: project }, ...list].slice(0, 30)); setProject(target); setMessage('')
+  }
+  const redo = () => {
+    const next = future[0]; if (!next) return
+    const target = replay(next.before, next.after)
+    setFuture(list => list.slice(1))
+    if (!target) { setMessage('That change can’t be done again now: the same slides were changed elsewhere since.'); return }
+    setHistory(list => [...list.slice(-29), { before: project, after: target }]); setProject(target); setMessage('')
+  }
 
   /**
    * A new text size. Changed step by step, a Bible passage is laid out again from where the sizing
@@ -418,7 +530,7 @@ export default function ShowEditPage({ building = false }) {
     try {
       const result = withTextSize(core, base, row.itemId, size)
       core.compileServiceProject(result.project, { allowEmpty: true })
-      if (!again) { setHistory(list => [...list.slice(-29), project]); setFuture([]) }
+      remember(project, result.project, { again })
       sizing.current = { itemId: row.itemId, before: base, after: result.project }
       setProject(result.project); setError('')
       if (!bible) { setMessage(''); return }
@@ -571,61 +683,177 @@ export default function ShowEditPage({ building = false }) {
     navigate(`/templates/${which ? encodeURIComponent(which) : 'new'}?${query}`)
   }
 
-  const putService = (base, next, basis) => churchApi(`community/service-documents/${encodeURIComponent(syncId)}`, { method: 'PUT', body: {
-    schemaVersion: 1, requestId: uuid(), syncId, baseSyncVersion: base.syncVersion, baseRevision: base.revision,
-    documentSource: documentSourceFor(core, next, basis), status: 'planning', saveKind: 'manual' } })
+  // The latest of what this page holds, for saves and others' saves that finish after it moved on.
+  const live = useRef({})
+  live.current = { core, project, saved, envelope, building }
+  const ownRequests = useRef(new Set())
+  const putService = (base, next, basis, kind) => {
+    const requestId = uuid()
+    ownRequests.current.add(requestId)
+    return churchApi(`community/service-documents/${encodeURIComponent(syncId)}`, { method: 'PUT', body: {
+      schemaVersion: 1, requestId, syncId, baseSyncVersion: base.syncVersion, baseRevision: base.revision,
+      documentSource: documentSourceFor(core, next, basis), status: 'planning', saveKind: kind } })
+  }
   const latestSaved = async () => {
     const document = (await churchApi(`community/service-documents/${encodeURIComponent(syncId)}`)).serviceDocument
     return { document, theirs: prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project) }
   }
   /**
-   * Save. When someone saved this service elsewhere meanwhile, both are combined slide by slide;
-   * what both changed differently is asked about (`prefer`: 'mine' or 'theirs' for those, or
-   * 'whole' for this version over theirs), against the version they saved (`against`).
+   * The service is now saved as `now` (the church server's `document`), from `snapshot` here: what
+   * was typed since stays, on top of it.
    */
-  const save = async ({ prefer = null, against = null } = {}) => {
+  const settle = (document, now, snapshot) => {
+    setEnvelope(document); setSaved(now)
+    setProject(current => current === snapshot ? now : now === snapshot ? current : mergeServices(core, snapshot, current, now, { prefer: 'mine' })?.project || current)
+    if (live.current.project === snapshot) writeDraft(syncId, null)
+  }
+  const savingNow = useRef(false)
+  // An error shown because saving failed (cleared once a save works; others' errors stay).
+  const saveError = useRef(false)
+  const failSave = text => { saveError.current = true; setError(text) }
+  /**
+   * Save: on its own a moment after each change, or at once with Ctrl/⌘+S (`kind: 'manual'`). When
+   * someone saved meanwhile, both are combined detail by detail; where both changed the same words,
+   * theirs (saved first) stay, and mine can be put back with one click. `whole` keeps this version
+   * over theirs, when the two can't be combined.
+   */
+  const save = async ({ kind = 'automatic', whole = false } = {}) => {
     if (building) return saveBuilt()
-    if (!dirty || saving) return
-    setSaving(true); setError('')
-    let latest = against, combined = false
+    const mine = live.current.project
+    if (!mine || mine === live.current.saved || savingNow.current) return false
+    savingNow.current = true; setSaving(true)
+    let latest = null, kept = null
     try {
       for (let attempt = 0; attempt < 4; attempt++) {
-        let base = envelope, basis = saved, next = project
+        let base = live.current.envelope, basis = live.current.saved, next = mine
         if (latest) {
           base = latest.document; basis = latest.theirs
-          if (prefer !== 'whole') {
-            const merged = mergeServices(core, saved, project, latest.theirs, { prefer })
-            if (!merged || (merged.clashes.length && !prefer)) {
-              setMerge({ document: latest.document, theirs: latest.theirs, clashes: merged?.clashes || null }); setConflict(true)
-              setError('Someone saved this service elsewhere while you were editing.')
-              return
-            }
-            next = merged.project; combined = true
+          if (!whole) {
+            const merged = mergeServices(core, live.current.saved, mine, latest.theirs, { prefer: 'theirs' })
+            if (!merged) { setMerge({ document: latest.document, theirs: latest.theirs, clashes: null }); setConflict(true); failSave('This service was changed elsewhere in a way that can’t be combined with your changes.'); return false }
+            next = merged.project
+            kept = merged.clashes.length ? { clashes: merged.clashes, theirs: merged.project,
+              mine: mergeServices(core, live.current.saved, mine, latest.theirs, { prefer: 'mine' })?.project || null } : null
           }
         }
         try {
-          const document = (await putService(base, next, basis)).serviceDocument
+          const document = (await putService(base, next, basis, kind)).serviceDocument
           const server = prepareLoaded(core, core.parseHeritageServiceDocumentSource(document.documentSource, { requireCanonical: false }).project)
-          writeDraft(syncId, null)
-          setEnvelope(document); setSaved(server); setProject(server); setHistory([]); setFuture([]); setMerge(null); setConflict(false)
-          setMessage(combined ? 'Saved, together with the changes someone else saved meanwhile. SyncShow and the Show screens get it on their next load.'
-            : 'Saved. SyncShow and the Show screens get it on their next load.')
-          return
+          // The church server's copy differs only in when it was saved: the one here stays, so the slide isn't drawn again.
+          settle(document, sameService(server, next) ? next : server, mine)
+          setMerge(null); setConflict(false); setSaveFailed(0)
+          if (saveError.current) { saveError.current = false; setError('') }
+          if (kept?.mine) setOverridden(kept)
+          if (kind === 'manual') setMessage(latest ? 'Saved, together with the changes saved elsewhere meanwhile.' : 'Saved.')
+          return true
         } catch (reason) {
           if (reason.status !== 412 && reason.status !== 409) throw reason
+          // Someone else saved meanwhile: combining redraws the slide, so it waits while words are typed on it.
+          if (!whole && typingOnSlide()) { pullWaiting.current = true; return false }
           latest = await latestSaved()
         }
       }
-      throw new Error('This service keeps changing elsewhere. Save again in a moment.')
-    } catch (reason) { setError(failureText(reason)) } finally { setSaving(false) }
+      throw new Error('This service keeps changing elsewhere. It is saved again in a moment.')
+    } catch (reason) {
+      setSaveFailed(count => count + 1)
+      if (kind === 'manual') failSave(failureText(reason))
+      return false
+    } finally { savingNow.current = false; setSaving(false) }
+  }
+  /** Mine put back where someone else's save won on the same words. */
+  const putMineBack = () => {
+    const { theirs, mine } = overridden
+    setOverridden(null)
+    change(current => mergeServices(core, theirs, current, mine, { prefer: 'theirs' })?.project || current, { note: 'Your words are back.' })
   }
   /** This device's unsaved changes, opened after someone saved: whose to keep where both changed the same slide. */
   const resolveLoaded = prefer => {
     const merged = mergeServices(core, merge.base, merge.mine, merge.theirs, { prefer })
     if (merged) setProject(merged.project)
     setMerge(null)
-    setMessage(prefer === 'mine' ? 'Your changes are back on those slides too. Save to keep them.' : 'Those slides show what was saved elsewhere; your other changes are back. Save to keep them.')
+    setMessage(prefer === 'mine' ? 'Your changes are back on those slides too.' : 'Those slides show what was saved elsewhere; your other changes are back.')
   }
+
+  // Someone else's save, taken in as soon as it lands: combined with what is changed here and not
+  // saved yet. While words are typed on the slide it waits (drawing the slide again would end the typing).
+  const pulling = useRef(false)
+  const pullWaiting = useRef(false)
+  // Words being typed here, on the slide or under it (told by the editors themselves: a window in
+  // the background may not say what has focus), or on a free-form slide.
+  const typingOnSlide = () => Boolean(typing.current || document.activeElement?.closest?.('.show-canvas--typing'))
+  const pull = async () => {
+    const { core: ready, building: inBuilder } = live.current
+    if (!ready || inBuilder) return
+    if (pulling.current || savingNow.current || typingOnSlide()) { pullWaiting.current = true; return }
+    pulling.current = true; pullWaiting.current = false
+    try {
+      const latest = await latestSaved()
+      const { envelope: here, saved: was, project: current } = live.current
+      if (!here || latest.document.revision === here.revision) return
+      if (savingNow.current || typingOnSlide()) { pullWaiting.current = true; return }
+      if (current === was) { setEnvelope(latest.document); setSaved(latest.theirs); setProject(latest.theirs); return }
+      const merged = mergeServices(ready, was, current, latest.theirs, { prefer: 'theirs' })
+      // Not combinable: this side's next save asks what to keep.
+      if (!merged) return
+      const mine = merged.clashes.length ? mergeServices(ready, was, current, latest.theirs, { prefer: 'mine' })?.project : null
+      // Nothing of this side's left to save: the saved copy itself, so nothing is saved again.
+      const combined = sameService(merged.project, latest.theirs) ? latest.theirs : merged.project
+      setEnvelope(latest.document); setSaved(latest.theirs)
+      setProject(now => now === current ? combined : mergeServices(ready, current, now, combined, { prefer: 'mine' })?.project || now)
+      if (mine) setOverridden({ clashes: merged.clashes, theirs: merged.project, mine })
+    } catch { pullWaiting.current = true } finally {
+      pulling.current = false
+      if (pullWaiting.current && !typingOnSlide()) setTimeout(() => pull(), 300)
+    }
+  }
+  const pullRef = useRef(pull)
+  pullRef.current = pull
+
+  // Saved on its own a moment after a change (sooner while changes keep coming), more slowly after a failure.
+  const dirtySince = useRef(0)
+  useEffect(() => {
+    if (building || !project || !saved || !envelope || project === saved || conflict) { dirtySince.current = 0; return undefined }
+    dirtySince.current ||= Date.now()
+    const wait = saveFailed ? Math.min(30_000, 2000 * 2 ** (saveFailed - 1)) : Math.min(1200, Math.max(0, dirtySince.current + 5000 - Date.now()))
+    const timer = setTimeout(() => { if (!savingNow.current) save().then(done => { if (done) dirtySince.current = 0 }) }, wait)
+    return () => clearTimeout(timer)
+  }, [building, project, saved, envelope, conflict, saveFailed, saving]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Who else has it open, and their saves as they land.
+  useEffect(() => {
+    if (building || !show) return undefined
+    const link = openEditing(syncId, {
+      onPeople: setPeople,
+      onStatus: setTogether,
+      onSaved: notice => {
+        if ([...ownRequests.current].some(id => String(notice.requestId || '').endsWith(id))) return
+        if (notice.revision && notice.revision === live.current.envelope?.revision) return
+        pullRef.current()
+      },
+    })
+    room.current = link
+    tellWhere()
+    return () => { link.close(); room.current = null; setPeople([]) }
+  }, [building, show, syncId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { here.current = { row, screen }; tellWhere() }, [row?.id, screen]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the editor with changes not saved yet: they are saved on the way out (and stay on this device until then).
+  const saveRef = useRef(save)
+  saveRef.current = save
+  useEffect(() => () => { if (live.current.project && live.current.project !== live.current.saved && !live.current.building) saveRef.current() }, [])
+  // A church server that doesn't tell of others' saves: look for them now and then, and on coming back to the page.
+  useEffect(() => {
+    if (building || !show || together !== 'unavailable') return undefined
+    const look = () => { if (document.visibilityState === 'visible') pullRef.current() }
+    const timer = setInterval(look, 20_000)
+    document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look) }
+  }, [building, show, together])
+  // A save that waited while words were typed on the slide comes in once the typing is done.
+  useEffect(() => {
+    const done = () => setTimeout(() => { if (pullWaiting.current && !typingOnSlide()) pullRef.current() }, 150)
+    document.addEventListener('focusout', done)
+    return () => document.removeEventListener('focusout', done)
+  }, [])
 
   // Ctrl/⌘+Z undoes and Shift+Ctrl/⌘+Z (or Ctrl+Y) redoes, except while typing, where they undo the typing;
   // Ctrl/⌘+S saves (finishing any typing first).
@@ -639,7 +867,7 @@ export default function ShowEditPage({ building = false }) {
       if (key === 's') {
         event.preventDefault()
         if (typing) focus.blur()
-        setTimeout(() => latestActions.current.save(), 50)
+        setTimeout(() => latestActions.current.save({ kind: 'manual' }), 50)
       } else if (!typing && !document.querySelector('.show-add, .show__sheet, [role="menu"]')) {
         if (key === 'z' && !event.shiftKey) { event.preventDefault(); latestActions.current.undo() }
         else if ((key === 'z' && event.shiftKey) || key === 'y') { event.preventDefault(); latestActions.current.redo() }
@@ -685,7 +913,12 @@ export default function ShowEditPage({ building = false }) {
     </header>
     : <header className="show__bar">
       <Link to={sermon ? '/sermons' : SHOW_HOME} className="show__back" aria-label={sermon ? 'Back to sermons' : 'Back to services'}>‹</Link>
-      <div className="show__title"><strong>{project.title || 'Service'}</strong><small>{dirty ? 'Not saved yet' : 'Saved'} · {slides.length} slides</small></div>
+      <div className="show__title"><strong>{project.title || 'Service'}</strong><small aria-live="polite">{saveState} · {slides.length} slides</small></div>
+      {others.length > 0 && <div className="show-edit__people" role="group" aria-label="Also editing">
+        {others.slice(0, 4).map(person => <button key={person.tab} type="button" className="show-edit__person" style={{ '--person': personColor(person.person) }}
+          title={whereIs(person)} aria-label={whereIs(person)} onClick={() => goTo(person)}>{initials(person.name)}</button>)}
+        {others.length > 4 && <span className="show-edit__person show-edit__person--more" title={others.slice(4).map(whereIs).join('\n')}>+{others.length - 4}</span>}
+      </div>}
       <div className="show-edit__history">
         <button type="button" className="button show-edit__icon" onClick={undo} disabled={!history.length} aria-label="Undo" title="Undo (Ctrl+Z or ⌘Z)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg></button>
@@ -693,7 +926,11 @@ export default function ShowEditPage({ building = false }) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg></button>
       </div>
       <div className="show__bar-end">
-        <Link className="button" to={servicePath(syncId)} onClick={event => { if (dirty && !window.confirm('Go to Show without saving? Screens show the saved service.')) event.preventDefault() }}>Show</Link>
+        <Link className="button" to={servicePath(syncId)} onClick={async event => {
+          if (!dirty) return
+          event.preventDefault()
+          if (await save({ kind: 'manual' }) || window.confirm('Go to Show without your latest changes? Screens show the saved service.')) navigate(servicePath(syncId))
+        }}>Show</Link>
         {screens}
         {openComments > 0 && <button type="button" className="button show-edit__comments-button" aria-pressed={commentsOpen} onClick={() => setCommentsOpen(open => !open)}>
           {openComments} {openComments === 1 ? 'comment' : 'comments'}</button>}
@@ -702,14 +939,13 @@ export default function ShowEditPage({ building = false }) {
           <button type="button" role="menuitem" onClick={() => setCommentsOpen(open => !open)}>{commentsOpen ? 'Hide comments' : 'Comments'}</button>
           <ExportItems onPick={(kind, label) => { if (!dirty || window.confirm('Export the saved service? Your unsaved changes aren’t in it.')) transfer.exportIt(syncId, kind, `${project.title || 'the service'} as ${label}`) }} />
         </RowMenu>
-        <button type="button" className="button button--primary" onClick={() => save()} disabled={!dirty || saving}>{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
     </header>}
 
     <main className="show-edit__stage">
       <aside className="show-edit__list" aria-label="Slides">
         <div className="show-edit__add-bar"><button type="button" className="button button--primary show-edit__add" onClick={() => setAdding('sermon')}>+ Add slide</button></div>
-        <EditList parts={parts} rows={rows} active={place || row?.id} selection={selection} isOpen={isOpen} onToggle={toggle} onPick={pickFromList} onMenu={openMenu} onKeys={listKeys} dragIds={dragIds} onDrop={dropSlides} />
+        <EditList parts={parts} rows={rows} marks={marks} active={place || row?.id} selection={selection} isOpen={isOpen} onToggle={toggle} onPick={pickFromList} onMenu={openMenu} onKeys={listKeys} dragIds={dragIds} onDrop={dropSlides} />
         {building ? <p className="muted show-edit__list-tip">A template is only these slides, in no service. Words left empty start empty each time it is added.</p>
           : slides.length > 1 && <p className="muted show-edit__list-tip">Drag to move{matchMedia('(pointer: coarse)').matches ? ' (by ⋮⋮)' : ''}. Shift or Ctrl/⌘ chooses several.</p>}
       </aside>
@@ -725,6 +961,8 @@ export default function ShowEditPage({ building = false }) {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" /></svg>
               <span>{uploading ? 'Uploading…' : 'Choose a picture'}</span></button>
           </>}
+          {theirPlaces.map(their => <div key={their.tab} className="show-edit__their" aria-hidden="true"
+            style={{ left: their.left, top: their.top, width: their.width, height: their.height, '--person': their.color }}><span>{their.name}</span></div>)}
           {canvas && <CanvasEditor core={core} project={project} itemId={row.itemId} screen={screen} surface={slideView?.surface} busy={uploading} tools={canvasTools} onFormat={setFormatBar}
             onPicture={() => choosePicture('canvas')}
             onChange={(objects, options = {}) => { if (options.redraw) setRedraw(value => value + 1); else if (!change(current => withCanvas(core, current, row.itemId, screen, objects))) setRedraw(value => value + 1) }} />}
@@ -736,6 +974,8 @@ export default function ShowEditPage({ building = false }) {
           <span><strong>{row.number}</strong> of {slides.length}</span>
           <button type="button" className="button show-edit__icon" aria-label="Next slide" disabled={slides.indexOf(row) >= slides.length - 1} onClick={() => pickRow(slides[slides.indexOf(row) + 1])}>›</button>
         </div>}
+        {row && !section && marks.get(row.id) && <p className="show-edit__here-line">{marks.get(row.id).map(mark => <span key={mark.tab} className="show-edit__here" style={{ '--person': mark.color }}>
+          {mark.typing ? `${mark.name} ${mark.name.startsWith('You') ? 'are' : 'is'} typing here` : `${mark.name} ${mark.name.startsWith('You') ? 'are' : 'is'} on this slide`}</span>)}</p>}
         {row && !section && deckIndex >= 0 && <SlideBar core={core} project={project} rows={rows} row={row} screen={screen} part={part} setPart={setPart} picture={picture} uploading={uploading} busy={busy}
           hiddenTitle={hiddenTitle} catalog={catalog} onChange={change} onResize={resize} onTranslate={translate} onChoosePicture={choosePicture} onChooseVideo={chooseVideo} menuOpen={Boolean(menu)}
           onMenu={box => openMenu(row, box.left, box.bottom + 4)}
@@ -744,8 +984,13 @@ export default function ShowEditPage({ building = false }) {
         {canvas && !section && <div className="show-edit__canvas-tools" ref={setCanvasTools} />}
         {message && <p className="show-edit__message" role="status">{message}</p>}
         {error && <div className="error show-edit__error" role="alert"><p>{error}</p>
-          {merge && !merge.kind && <MergeChoice merge={merge} saving={saving} onSave={(prefer, whole) => save({ prefer: whole ? 'whole' : prefer, against: merge })} />}
+          {merge && !merge.kind && <MergeChoice merge={merge} saving={saving} onSave={() => save({ kind: 'manual', whole: true })} />}
           {conflict && <button type="button" className="button" onClick={() => { writeDraft(syncId, null); load({ keepDraft: false }).then(() => setMessage('The latest saved version is open. Your changes here were set aside.')) }}>Open the latest version (set mine aside)</button>}
+        </div>}
+        {overridden && <div className="show-edit__merge" role="status">
+          <p>{overridden.clashes.map(clash => clash.title).join(', ')} {overridden.clashes.length === 1 ? 'was' : 'were'} changed elsewhere at the same moment as here. Those changes are kept.</p>
+          <div className="editor__actions"><button type="button" className="button" onClick={putMineBack}>Use mine instead</button>
+            <button type="button" className="button" onClick={() => setOverridden(null)}>OK</button></div>
         </div>}
         {merge?.kind === 'load' && <div className="show-edit__merge" role="status">
           <p>This service was saved elsewhere since your unsaved changes on this device. They’re back, combined with it, except where both changed the same thing:</p>
@@ -756,7 +1001,7 @@ export default function ShowEditPage({ building = false }) {
           onPick={comment => { if (comment.screen && comment.screen !== screen) setScreen(comment.screen); const target = rowsFor(core, project, comment.screen || screen).find(item => item.cue && item.itemId === comment.itemId); if (target) setSelected(target.id) }} />}
         {row && !section && <div className="show-edit__fields">
           {onSlide.keys.size > 0 && <p className="muted show-edit__tip">{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} {guides ? 'a part of the slide to type in it' : 'the words on the slide to change them'}{fields.some(field => field.canFormat && onSlide.keys.has(field.key)) ? '; select words to make them bold, colored or highlighted' : ''}.{guides ? ' Grey words and dashed outlines never show on the screens.' : ''}{fields.some(field => field.part === 'row') ? ' Enter goes to the next point.' : ''}{row.kind === 'bible' ? ' Bible words changed here change only this service.' : ''}</p>}
-          {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} />)}
+          {below.map(field => <TextField key={field.key} field={field} onCommit={text => change(current => field.apply(current, text))} onTyping={setTypingIn} />)}
           {note && <p className="muted">{note}</p>}
         </div>}
       </section>
@@ -846,7 +1091,7 @@ function WordsSheet({ core, field, onFormat, onDone, onCancel }) {
 }
 
 /** Words the slide doesn't draw where they can be typed on: typed here, written when you pause or leave. */
-function TextField({ field, onCommit }) {
+function TextField({ field, onCommit, onTyping = () => {} }) {
   const [text, setText] = useState(field.value)
   const timer = useRef(null)
   const last = useRef(field.value)
@@ -858,8 +1103,10 @@ function TextField({ field, onCommit }) {
   }, [field.value])
   const commit = value => { clearTimeout(timer.current); if (value === last.current) return; last.current = value; onCommit(value) }
   useEffect(() => () => clearTimeout(timer.current), [])
-  const props = { ref: input, value: text, placeholder: field.placeholder || '', onBlur: () => commit(text),
-    onChange: event => { const value = event.target.value; setText(value); clearTimeout(timer.current); timer.current = setTimeout(() => commit(value), 700) } }
+  // While typed in, the others are told (and changes saved elsewhere wait until it is left).
+  const props = { ref: input, value: text, placeholder: field.placeholder || '', onFocus: () => onTyping({ key: field.key, text, spans: [] }),
+    onBlur: () => { commit(text); onTyping(null) },
+    onChange: event => { const value = event.target.value; setText(value); onTyping({ key: field.key, text: value, spans: [] }); clearTimeout(timer.current); timer.current = setTimeout(() => commit(value), 700) } }
   return <label className="field">
     <span>{field.label}</span>
     {field.multiline ? <textarea rows={Math.min(8, Math.max(3, text.split('\n').length + 1))} {...props} /> : <input {...props} />}
@@ -995,7 +1242,7 @@ function DescriptionField({ value, onCommit }) {
  * chooses all of it); Shift or Ctrl/⌘ chooses several; dragging moves them (on a touch screen by
  * the ⋮⋮ handle, so the list still scrolls); right-click or the menu key offers more.
  */
-function EditList({ parts, rows, active, selection, isOpen, onToggle, onPick, onMenu, onKeys, dragIds, onDrop }) {
+function EditList({ parts, rows, marks, active, selection, isOpen, onToggle, onPick, onMenu, onKeys, dragIds, onDrop }) {
   const list = useRef(null)
   const [drop, setDrop] = useState(null)
   const dragged = useRef(0)
@@ -1060,6 +1307,8 @@ function EditList({ parts, rows, active, selection, isOpen, onToggle, onPick, on
           {row.cue && <span className="show__number">{row.number}</span>}
           <span className="show-edit__row-title">{row.title || row.kind}{row.cue?.translationAction && <small className="show-edit__cue">{row.cue.translationAction === 'start' ? '▶ Start translation' : '■ Stop translation'}</small>}</span>
           {part.head && !open && <small className="show-edit__count" aria-hidden="true">{part.count}</small>}
+          {marks?.get(row.id) && <span className="show-edit__marks">{marks.get(row.id).map(mark => <span key={mark.tab} className="show-edit__mark" style={{ '--person': mark.color }}
+            title={mark.label} aria-label={mark.label}>{mark.initials}</span>)}</span>}
         </button>
         {(row.cue || heading) && <span className="show-edit__grip" aria-hidden="true" onPointerDown={event => begin(event, part, true)}>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" /></svg></span>}

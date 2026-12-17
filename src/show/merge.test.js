@@ -68,6 +68,67 @@ describe('two people’s changes to one service', () => {
     expect(words(mergeServices(core, base, mine, theirs, { prefer: { [ids[1]]: 'mine' } }).project, ids[1])).toBe('Two (mine)')
   })
 
+  test('the same slide, each in another language: both kept, nothing to ask', () => {
+    const { project: base, ids } = service()
+    const mine = typed(base, ids[1], 'Two in English')
+    const theirs = structuredClone(base)
+    theirs.items[ids[1]].textByChannel = { ...theirs.items[ids[1]].textByChannel, russian: 'Два по-русски' }
+    theirs.items[ids[1]].updatedAt = '2027-01-02T00:00:00.000Z'
+    const merged = mergeServices(core, base, mine, core.normalizeServiceProject(theirs))
+    expect(merged.clashes).toEqual([])
+    expect(merged.project.items[ids[1]].textByChannel.english).toBe('Two in English')
+    expect(merged.project.items[ids[1]].textByChannel.russian).toBe('Два по-русски')
+  })
+
+  test('one text box moved while another retyped it: both kept; the same words typed by both clash', () => {
+    const { project: first, ids } = service()
+    const free = addSlide(core, first, 'other', ids[2])
+    const base = free.project; ids[0] = free.id
+    const box = { id: 'box-1', type: 'text', text: 'Hello', spans: [], align: 'left', color: '#ffffff', fontSize: 80, frame: { x: 0.1, y: 0.1, width: 0.5, height: 0.2, rotation: 0 } }
+    const other = { ...box, id: 'box-2', text: 'Second', frame: { ...box.frame, y: 0.5 } }
+    const start = structuredClone(base)
+    start.items[ids[0]].objectsByChannel = { english: [box, other] }
+    const was = core.normalizeServiceProject(start)
+    const edit = make => { const next = structuredClone(was); make(next.items[ids[0]].objectsByChannel.english); return core.normalizeServiceProject(next) }
+    const moved = edit(list => { list[0].frame.x = 0.3 })
+    const retyped = edit(list => { list[0].text = 'Hello, church'; list[0].spans = [{ start: 0, end: 5, weight: '700' }] })
+    const merged = mergeServices(core, was, moved, retyped)
+    expect(merged.clashes).toEqual([])
+    expect(merged.project.items[ids[0]].objectsByChannel.english[0]).toMatchObject({ text: 'Hello, church', frame: { x: 0.3 } })
+    const also = edit(list => { list[0].text = 'Hello, all' })
+    expect(mergeServices(core, was, also, retyped).clashes.map(clash => clash.id)).toEqual([ids[0]])
+    const secondRetyped = edit(list => { list[1].text = 'Second, retyped' })
+    const both = mergeServices(core, was, retyped, secondRetyped)
+    expect(both.clashes).toEqual([])
+    expect(both.project.items[ids[0]].objectsByChannel.english.map(found => found.text)).toEqual(['Hello, church', 'Second, retyped'])
+  })
+
+  test('one slide, its words changed by one and its source by the other: both kept, though both renamed it', () => {
+    const { project: base, ids } = service()
+    const mine = structuredClone(base), theirs = structuredClone(base)
+    mine.items[ids[1]].textByChannel = { ...mine.items[ids[1]].textByChannel, english: 'Two, reworded' }
+    mine.items[ids[1]].title = 'Two, reworded'
+    theirs.items[ids[1]].quoteSourcesByChannel = { ...theirs.items[ids[1]].quoteSourcesByChannel, english: 'John 3' }
+    theirs.items[ids[1]].title = 'Two — John 3'
+    const merged = mergeServices(core, base, core.normalizeServiceProject(mine), core.normalizeServiceProject(theirs))
+    expect(merged.clashes).toEqual([])
+    expect(words(merged.project, ids[1])).toBe('Two, reworded')
+    expect(merged.project.items[ids[1]].quoteSourcesByChannel.english).toBe('John 3')
+  })
+
+  test('theirs kept on the same words; "Use mine instead" puts mine back over it', () => {
+    const { project: base, ids } = service()
+    const mine = typed(base, ids[1], 'Two (mine)'), theirs = typed(base, ids[1], 'Two (theirs)')
+    const kept = mergeServices(core, base, mine, theirs, { prefer: 'theirs' }).project
+    const back = mergeServices(core, base, mine, theirs, { prefer: 'mine' }).project
+    // Saved and read back, then a change elsewhere meanwhile.
+    const now = typed(core.normalizeServiceProject(structuredClone(kept)), ids[0], 'One, later')
+    const result = mergeServices(core, kept, now, back, { prefer: 'theirs' })
+    expect(result).not.toBeNull()
+    expect(words(result.project, ids[1])).toBe('Two (mine)')
+    expect(words(result.project, ids[0])).toBe('One, later')
+  })
+
   test('a slide one deleted and the other changed: asked; kept, it goes back where it was', () => {
     const { project: base, ids } = service()
     const mine = without(base, ids[1]), theirs = typed(base, ids[1], 'Two, changed')

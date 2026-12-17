@@ -95,7 +95,7 @@ function colorOf(spans, start, end, key) {
  * gets what the format bar shows while words are selected, and `null` when it should go away.
  * An empty place shows `placeholder` in grey; Enter in a one-line place also calls `onAdvance`.
  */
-export function editInPlace(node, { core, text, spans = [], multiline = true, canFormat = false, commitOnBlur = true, placeholder = '', onCommit, onCancel = () => {}, onFormat = () => {}, onAdvance = null }) {
+export function editInPlace(node, { core, text, spans = [], multiline = true, canFormat = false, commitOnBlur = true, placeholder = '', onCommit, onCancel = () => {}, onFormat = () => {}, onAdvance = null, onDraft = null }) {
   const before = { text, spans: spans || [] }
   let draft = before
   let chosen = null
@@ -133,6 +133,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
     const change = patch === 'bold' ? { weight: current.bold ? '400' : '700' } : patch === 'italic' ? { italic: !current.italic }
       : patch === 'underline' ? { underline: !current.underline } : patch
     draft = { ...draft, spans: core.applyTextStyle(draft.text, draft.spans, start, end, change) }
+    onDraft?.(draft)
     paintText(node, draft.text, draft.spans)
     node.focus()
     select(node, start, end)
@@ -141,6 +142,7 @@ export function editInPlace(node, { core, text, spans = [], multiline = true, ca
   const input = () => {
     const value = readText(node)
     draft = { text: value, spans: core.remapTextSpans(draft.text, value, draft.spans) }
+    onDraft?.(draft)
   }
   const beforeInput = event => {
     if (event.inputType !== 'insertParagraph' && event.inputType !== 'insertLineBreak') return
