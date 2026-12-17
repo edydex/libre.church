@@ -22,6 +22,7 @@ import * as eventCoverPreset from './20261214_120000_event_cover_preset';
 import * as eventOrganizers from './20261215_120000_event_organizers';
 import * as songCategories from './20261216_120000_song_categories';
 import * as serviceSharing from './20261217_120000_service_sharing';
+import * as presentationMedia from './20261218_120000_presentation_media';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -201,4 +202,5 @@ export const migrations = [
   { name: '20261215_120000_event_organizers', up: eventOrganizers.up, down: eventOrganizers.down },
   { name: '20261216_120000_song_categories', up: songCategories.up, down: songCategories.down },
   { name: '20261217_120000_service_sharing', up: serviceSharing.up, down: serviceSharing.down },
+  { name: '20261218_120000_presentation_media', up: presentationMedia.up, down: presentationMedia.down },
 ];
