@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { desktop } from './desktop.js'
 import { screenName } from '../core.js'
+import LiveTools from './LiveTools.jsx'
 
 const STATUS = { healthy: 'Showing', cleared: 'Blank', starting: 'Starting…', hidden: 'Hidden', unavailable: 'Not connected' }
 
@@ -38,6 +39,7 @@ export default function ScreensSheet({ screens, onClose }) {
         <button type="button" className={`button${screens.blank ? ' button--primary' : ''}`} onClick={() => (screens.blank ? screens.restore() : screens.clear())}>{screens.blank ? 'Show the slide' : 'Blank the screens'}</button>
         {screens.phase === 'hidden' && <button type="button" className="button" onClick={() => screens.restore()}>Show the screens again</button>}
       </div>
+      <LiveTools screens={screens} />
       <details className="show-present__elsewhere">
         <summary>Hide or end</summary>
         <p className="muted">Hiding takes the screen windows off the TVs and keeps your place. Ending closes them; start again any time.</p>
