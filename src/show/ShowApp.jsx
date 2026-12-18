@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { ChurchProvider, useChurchState } from '../ChurchContext.jsx'
-import { isDesktop, onHostState } from '../lib/host.js'
+import { host as desktopHost, isDesktop, onHostState } from '../lib/host.js'
+import { queueOpenedFiles } from './desktop/desktop.js'
 import Toast from '../components/Toast.jsx'
 import { forgetSession } from '../lib/church.js'
 import { finishHandoff, startHandoff } from '../lib/handoff.js'
@@ -71,6 +72,24 @@ function SignedIn({ children }) {
   return isDesktop ? <Suspense fallback={null}><DesktopWelcome /></Suspense> : <Welcome />
 }
 
+/** In the desktop app: .libreshow files opened from the computer go to Services, which imports them. */
+function OpenedFiles() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    let alive = true
+    const take = async () => {
+      const files = await desktopHost.takeOpenedFiles().catch(() => [])
+      if (!alive || !files.length) return
+      queueOpenedFiles(files.map(file => new File([file.bytes], file.name)))
+      navigate('/')
+    }
+    void take()
+    const stop = desktopHost.onOpenedFiles(take)
+    return () => { alive = false; stop?.() }
+  }, [navigate])
+  return null
+}
+
 /** In the desktop app, pages follow the desktop's church: connecting, disconnecting, going local. */
 function FollowHost() {
   const { refresh } = useChurchState()
@@ -120,6 +139,7 @@ export default function ShowApp() {
   return <ChurchProvider>
     <Toast />
     {isDesktop && <FollowHost />}
+    {isDesktop && <OpenedFiles />}
     <Routes>
       {!isDesktop && <Route path="/handoff" element={<Handoff />} />}
       {isDesktop && <Route path="/settings" element={<SignedIn><Suspense fallback={null}><SettingsPage /></Suspense></SignedIn>} />}

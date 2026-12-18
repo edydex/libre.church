@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import PageHead from './PageHead.jsx'
 import RowMenu from './RowMenu.jsx'
@@ -10,6 +10,7 @@ import { churchApi } from '../lib/church.js'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
 import { localDay } from '../lib/localDay.js'
+import { takeOpenedFiles } from './desktop/desktop.js'
 import { hostState, isDesktop } from '../lib/host.js'
 import { failureText } from '../lib/toast.js'
 
@@ -58,6 +59,10 @@ export default function ShowPage() {
   const [adding, setAdding] = useState(false)
   const navigate = useNavigate()
   const transfer = useTransfer({ onImported: syncId => { refreshServices(); navigate(servicePath(syncId, 'edit')) } })
+  // In the desktop app: a .libreshow file opened from the computer is imported here.
+  const importOpened = useRef(transfer.importIt)
+  importOpened.current = transfer.importIt
+  useEffect(() => (isDesktop ? takeOpenedFiles(file => importOpened.current(file)) : undefined), [])
   const [sharing, setSharing] = useState(null) // { syncId, title, planner }
   // Services and sermon slides shared with someone who doesn't plan services.
   const shared = useCached(profile && !services ? 'show/shared' : null, sharedWithMe, { maxAge: 0 })

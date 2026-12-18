@@ -17,3 +17,18 @@ export async function connectionCall(name, request) {
   error.code = result?.error?.code
   throw error
 }
+
+// .libreshow files opened from the computer (double-clicked, or "Open with libre.show"): the
+// Services page imports each, as its Import button does.
+const waiting = []
+const takers = new Set()
+export function queueOpenedFiles(files) {
+  waiting.push(...files)
+  for (const taker of takers) while (waiting.length) taker(waiting.shift())
+}
+/** The Services page takes the files waiting (now and later); returns a stop function. */
+export function takeOpenedFiles(taker) {
+  takers.add(taker)
+  while (waiting.length) taker(waiting.shift())
+  return () => takers.delete(taker)
+}
