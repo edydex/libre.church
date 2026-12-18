@@ -13,6 +13,8 @@ import SongLibraryPage from './SongLibraryPage.jsx'
 import SongEditPage from './SongEditPage.jsx'
 import SermonsPage from './SermonsPage.jsx'
 import ViewPage from './ViewPage.jsx'
+import RowMenu from './RowMenu.jsx'
+import Avatar from '../components/Avatar.jsx'
 
 // libre.show: prepare and present a church's services. It is its own site in the same family as
 // libre.church, and signs in with libre.church (see lib/handoff.js).
@@ -83,8 +85,12 @@ function Home({ tab = '/' }) {
   return <div className="app show-home">
     <header className="app__header">
       <span className="app__church">{church?.name}<small>libre.show</small></span>
-      <span className="show-home__account">{profile?.name && <span className="muted">{profile.name}</span>}
-        <button type="button" className="button" onClick={signOut}>Sign out</button></span>
+      {/* As in libre.church: the person's avatar, with Sign out under it. */}
+      <RowMenu label={profile?.name ? `Your account: ${profile.name}` : 'Your account'} buttonClassName="show-home__me"
+        trigger={<Avatar name={profile?.name} initials={profile?.initials || '?'} photoUrl={profile?.photoUrl} size={38} />}>
+        {profile?.name && <p className="show-menu__note show-home__who"><strong>{profile.name}</strong>{church?.name ? <><br />{church.name}</> : null}</p>}
+        <button type="button" role="menuitem" onClick={signOut}>Sign out</button>
+      </RowMenu>
     </header>
     {tabs.length > 1 && <nav className="show-tabs" aria-label="libre.show">
       {tabs.map(item => <NavLink key={item.to} to={item.to} end className="show-tabs__tab">
