@@ -49,7 +49,7 @@ export default function SlideView({ show, deck, index, screen, marks = [], draft
         // Say so on the slide rather than leaving it black.
         const note = document.createElement('p')
         note.className = 'show-slide__note'
-        note.textContent = 'This slide shows only in SyncShow.'
+        note.textContent = 'This slide shows only in the libre.show desktop app.'
         container.replaceChildren(note)
         console.warn('Slide could not be drawn', reason)
         return

@@ -9,6 +9,8 @@ import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
+import { useChurchState } from '../ChurchContext.jsx'
+import { THIS_BROWSER } from '../lib/thisBrowser.js'
 import { failureText } from '../lib/toast.js'
 
 const PLANS = ['services', 'sermons', 'own-sermons']
@@ -51,6 +53,9 @@ const day = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString(un
 /** Show: the church's services, to present one from this device. */
 export default function ShowPage() {
   const { profile } = useProfile()
+  // Kept in this browser (no church): nothing to share with anyone.
+  const { church } = useChurchState()
+  const local = church?.id === THIS_BROWSER || church?.id === 'this-computer'
   const services = profile?.permissions?.includes('services')
   const saved = useCached(services ? 'community/service-documents' : null, () => churchApi('community/service-documents'), { maxAge: 60_000 })
   const [adding, setAdding] = useState(false)
@@ -88,7 +93,7 @@ export default function ShowPage() {
     <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
     <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link>
     <RowMenu label={`More for ${item.title || 'this service'}`}>
-      <button type="button" role="menuitem" onClick={() => setSharing({ syncId: item.syncId, title: item.title, planner: true })}>Share…</button>
+      {!local && <button type="button" role="menuitem" onClick={() => setSharing({ syncId: item.syncId, title: item.title, planner: true })}>Share…</button>}
       <ExportItems onPick={(kind, label) => transfer.exportIt(item.syncId, kind, `${item.title || 'the service'} as ${label}`)} />
     </RowMenu></li>
   return <section className="stack show-list">
@@ -98,10 +103,11 @@ export default function ShowPage() {
     {adding && <NewService onCancel={() => setAdding(false)} />}
     {transfer.panel}
     {shareDialog}
+    {church?.id === THIS_BROWSER && <p className="muted show-list__note" role="note">These services are kept in this browser only. To keep one safe, or open it in the desktop app, save it as a .libreshow file from its ⋯ menu. Import opens a .libreshow file here.</p>}
     {saved.error && !saved.data && <p className="error" role="alert">{saved.error}</p>}
     {!saved.data && !saved.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}
     {past.length > 0 && <><h2>Earlier</h2><ul className="songs">{past.slice(0, 12).map(row)}</ul></>}
-    {saved.data && !items.length && <p className="muted">No services yet. Plan one in the church workspace.</p>}
+    {saved.data && !items.length && <p className="muted">{local ? 'No services yet. Make one with New service.' : 'No services yet. Plan one in the church workspace.'}</p>}
   </section>
 }

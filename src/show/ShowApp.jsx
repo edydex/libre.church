@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { ChurchProvider, useChurchState } from '../ChurchContext.jsx'
 import Toast from '../components/Toast.jsx'
 import { forgetSession } from '../lib/church.js'
@@ -13,6 +13,8 @@ import SongLibraryPage from './SongLibraryPage.jsx'
 import SongEditPage from './SongEditPage.jsx'
 import SermonsPage from './SermonsPage.jsx'
 import ViewPage from './ViewPage.jsx'
+import DownloadPage from './DownloadPage.jsx'
+import { leaveThisBrowser, THIS_BROWSER, chooseThisBrowser } from '../lib/thisBrowser.js'
 import RowMenu from './RowMenu.jsx'
 import Avatar from '../components/Avatar.jsx'
 
@@ -22,16 +24,28 @@ const RETURNING = 'libre-show:signed-in-before'
 const returning = () => { try { return Boolean(localStorage.getItem(RETURNING)) } catch { return false } }
 
 function Welcome() {
+  const { refresh } = useChurchState()
+  const [error, setError] = useState('')
   // Someone who used libre.show before goes straight on: the sign-in is libre.church's.
   useEffect(() => { if (returning()) startHandoff() }, [])
+  const tryIt = async () => {
+    setError('')
+    try { await chooseThisBrowser(); refresh() } catch (reason) { setError(reason.message) }
+  }
   return <main className="show-welcome">
     <h1>libre.show</h1>
     <p className="show-welcome__lead">Prepare and present your church’s services from a phone, tablet or computer, and mark the Scripture on the screen as you teach.</p>
     <button type="button" className="button button--primary" onClick={() => startHandoff()}>Continue with libre.church</button>
     <p className="muted">You sign in with your church’s libre.church account. Preparing and presenting services needs the “Service slides” permission.</p>
     <section className="show-welcome__more">
+      <h2>Without signing in</h2>
+      <p>Make a service in this browser. It stays on this device; save it as a .libreshow file to keep it, share it, or open it in the desktop app.</p>
+      <div><button type="button" className="button" onClick={tryIt}>Try it without signing in</button></div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+    <section className="show-welcome__more">
       <h2>On the computer that runs the screens</h2>
-      <p>SyncShow, the desktop app, shows the same slides on every screen and a view for the singers. <a href="https://github.com/edydex/SyncShow/releases" target="_blank" rel="noopener noreferrer">Download SyncShow ↗</a></p>
+      <p>The libre.show desktop app puts each screen on its own TV, shows the singers their words, and keeps working without the internet. <Link to="/download">Download libre.show</Link></p>
       <p className="muted">Part of the same family as <a href="https://libre.church/">libre.church</a> and <a href="https://libre.faith/">libre.faith</a>.</p>
     </section>
   </main>
@@ -74,6 +88,8 @@ const TABS = [
 function Home({ tab = '/' }) {
   const { church, refresh } = useChurchState()
   const { profile } = useProfile()
+  const local = church?.id === THIS_BROWSER
+  const signIn = () => { leaveThisBrowser(); startHandoff('/') }
   const signOut = () => {
     forgetSession()
     try { localStorage.removeItem(RETURNING) } catch { /* storage off */ }
@@ -85,12 +101,16 @@ function Home({ tab = '/' }) {
   return <div className="app show-home">
     <header className="app__header">
       <span className="app__church">{church?.name}<small>libre.show</small></span>
-      {/* As in libre.church: the person's avatar, with Sign out under it. */}
-      <RowMenu label={profile?.name ? `Your account: ${profile.name}` : 'Your account'} buttonClassName="show-home__me"
+      {/* As in libre.church: the person's avatar, with Sign out under it. Without signing in: Sign in. */}
+      {local ? <span className="show-home__account">
+        <Link className="button" to="/download">Desktop app</Link>
+        <button type="button" className="button button--primary" onClick={signIn}>Sign in</button>
+      </span> : <RowMenu label={profile?.name ? `Your account: ${profile.name}` : 'Your account'} buttonClassName="show-home__me"
         trigger={<Avatar name={profile?.name} initials={profile?.initials || '?'} photoUrl={profile?.photoUrl} size={38} />}>
         {profile?.name && <p className="show-menu__note show-home__who"><strong>{profile.name}</strong>{church?.name ? <><br />{church.name}</> : null}</p>}
+        <Link role="menuitem" to="/download">Download the desktop app</Link>
         <button type="button" role="menuitem" onClick={signOut}>Sign out</button>
-      </RowMenu>
+      </RowMenu>}
     </header>
     {tabs.length > 1 && <nav className="show-tabs" aria-label="libre.show">
       {tabs.map(item => <NavLink key={item.to} to={item.to} end className="show-tabs__tab">
@@ -105,6 +125,7 @@ export default function ShowApp() {
     <Toast />
     <Routes>
       <Route path="/handoff" element={<Handoff />} />
+      <Route path="/download" element={<DownloadPage />} />
       {/* A view-only link opens without signing in; a service shared with you opens signed in. */}
       <Route path="/view/:token" element={<div className="app app--show"><ViewPage link /></div>} />
       <Route path="/:syncId/view" element={<SignedIn><div className="app app--show"><ViewPage /></div></SignedIn>} />
