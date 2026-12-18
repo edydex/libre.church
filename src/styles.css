@@ -1120,3 +1120,9 @@ td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: 
 .show-screens__code { font-size: 1.4rem; letter-spacing: .12em; }
 .show-ppt__thumbs { --thumb: 13rem; }
 .show-ppt__thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; }
+
+/* libre.show/download */
+.show-download__back { justify-self: start; }
+.show-download__list { display: grid; gap: .9rem; margin: .5rem 0; padding: 0; list-style: none; }
+.show-download__list li { display: grid; gap: .3rem; justify-items: start; }
+.show-list__note { margin: 0; }
