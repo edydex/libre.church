@@ -2,6 +2,7 @@
 // Heritage Community server; the app only talks to the one the person chose.
 
 import { clearCache } from './cache.js'
+import { hostState, isDesktop } from './host.js'
 
 const CHURCH_KEY = 'libre-church:church-v1'
 const SESSION_KEY = 'libre-church:session-v1'
@@ -51,7 +52,9 @@ export async function findChurch(input) {
   return validateManifest(await response.json().catch(() => null), response.url || address)
 }
 
-export const currentChurch = () => read(CHURCH_KEY)
+// In the desktop app the church is the one the desktop is connected to (or this computer alone),
+// and its requests go to the desktop, which answers them from its own copy.
+export const currentChurch = () => (isDesktop ? hostState()?.church || null : read(CHURCH_KEY))
 export function chooseChurch(church) {
   const previous = currentChurch()
   if (previous && previous.origin !== church.origin) { write(SESSION_KEY, null); clearCache() }
@@ -61,6 +64,11 @@ export function chooseChurch(church) {
 export function leaveChurch() { write(SESSION_KEY, null); write(CHURCH_KEY, null); clearCache() }
 
 export function currentSession() {
+  if (isDesktop) {
+    const state = hostState()
+    // The real sign-in never leaves the desktop app; it adds it to each request itself.
+    return state?.church ? { origin: state.church.origin, token: 'desktop', expiresAt: '9999-12-31T00:00:00.000Z', member: state.member || null } : null
+  }
   const session = read(SESSION_KEY)
   const church = currentChurch()
   if (!session || !church || session.origin !== church.origin) return null
@@ -89,7 +97,7 @@ export async function churchApi(path, { method = 'GET', body, signedIn = true } 
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const result = await response.json().catch(() => ({}))
-  if (response.status === 401 && session) { write(SESSION_KEY, null); clearCache() }
+  if (response.status === 401 && session && !isDesktop) { write(SESSION_KEY, null); clearCache() }
   if (!response.ok) {
     const error = new Error(result.error || result.message || 'Something went wrong. Please try again.')
     error.status = response.status

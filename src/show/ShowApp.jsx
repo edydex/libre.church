@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { ChurchProvider, useChurchState } from '../ChurchContext.jsx'
+import { isDesktop, onHostState } from '../lib/host.js'
 import Toast from '../components/Toast.jsx'
 import { forgetSession } from '../lib/church.js'
 import { finishHandoff, startHandoff } from '../lib/handoff.js'
@@ -13,6 +14,9 @@ import SongLibraryPage from './SongLibraryPage.jsx'
 import SongEditPage from './SongEditPage.jsx'
 import SermonsPage from './SermonsPage.jsx'
 import ViewPage from './ViewPage.jsx'
+
+// Only the desktop app has these pages; on the web they are never loaded.
+const DesktopWelcome = lazy(() => import('./desktop/DesktopWelcome.jsx'))
 
 // libre.show: prepare and present a church's services. It is its own site in the same family as
 // libre.church, and signs in with libre.church (see lib/handoff.js).
@@ -59,7 +63,15 @@ function Handoff() {
 
 function SignedIn({ children }) {
   const { church, session } = useChurchState()
-  return church && session ? children : <Welcome />
+  if (church && session) return children
+  return isDesktop ? <Suspense fallback={null}><DesktopWelcome /></Suspense> : <Welcome />
+}
+
+/** In the desktop app, pages follow the desktop's church: connecting, disconnecting, going local. */
+function FollowHost() {
+  const { refresh } = useChurchState()
+  useEffect(() => onHostState(() => refresh()), [refresh])
+  return null
 }
 
 // The tabs along the top, each shown to those whose permissions reach it.
@@ -84,7 +96,8 @@ function Home({ tab = '/' }) {
     <header className="app__header">
       <span className="app__church">{church?.name}<small>libre.show</small></span>
       <span className="show-home__account">{profile?.name && <span className="muted">{profile.name}</span>}
-        <button type="button" className="button" onClick={signOut}>Sign out</button></span>
+        {isDesktop ? <Link className="button" to="/settings">Settings</Link>
+          : <button type="button" className="button" onClick={signOut}>Sign out</button>}</span>
     </header>
     {tabs.length > 1 && <nav className="show-tabs" aria-label="libre.show">
       {tabs.map(item => <NavLink key={item.to} to={item.to} end className="show-tabs__tab">
@@ -97,8 +110,9 @@ function Home({ tab = '/' }) {
 export default function ShowApp() {
   return <ChurchProvider>
     <Toast />
+    {isDesktop && <FollowHost />}
     <Routes>
-      <Route path="/handoff" element={<Handoff />} />
+      {!isDesktop && <Route path="/handoff" element={<Handoff />} />}
       {/* A view-only link opens without signing in; a service shared with you opens signed in. */}
       <Route path="/view/:token" element={<div className="app app--show"><ViewPage link /></div>} />
       <Route path="/:syncId/view" element={<SignedIn><div className="app app--show"><ViewPage /></div></SignedIn>} />
