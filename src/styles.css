@@ -1098,3 +1098,14 @@ td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: 
 .show-screens__list li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 10px; }
 .show-screens__issues { display: grid; gap: .3rem; margin: 0; padding: .6rem .8rem .6rem 1.8rem; border: 1px solid var(--line); border-radius: 10px; }
 .show-run__tv-video { margin: 0; font-size: .9rem; }
+
+/* The desktop app's Settings. */
+.show-settings__section { padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.show-settings__section:last-child { border-bottom: 0; }
+.show-settings__section h2 { margin: 0; }
+.show-settings__section p { margin: 0; }
+.show-settings__screens { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.show-settings__screens li { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(14rem, 2fr); align-items: center; gap: 1rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 10px; }
+.show-settings__screens .field { margin: 0; }
+.show-settings__more summary { cursor: pointer; font-weight: 600; }
+.show-settings__more { display: grid; gap: .6rem; }

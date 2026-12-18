@@ -17,6 +17,7 @@ import ViewPage from './ViewPage.jsx'
 
 // Only the desktop app has these pages; on the web they are never loaded.
 const DesktopWelcome = lazy(() => import('./desktop/DesktopWelcome.jsx'))
+const SettingsPage = lazy(() => import('./desktop/SettingsPage.jsx'))
 
 // libre.show: prepare and present a church's services. It is its own site in the same family as
 // libre.church, and signs in with libre.church (see lib/handoff.js).
@@ -113,6 +114,7 @@ export default function ShowApp() {
     {isDesktop && <FollowHost />}
     <Routes>
       {!isDesktop && <Route path="/handoff" element={<Handoff />} />}
+      {isDesktop && <Route path="/settings" element={<SignedIn><Suspense fallback={null}><SettingsPage /></Suspense></SignedIn>} />}
       {/* A view-only link opens without signing in; a service shared with you opens signed in. */}
       <Route path="/view/:token" element={<div className="app app--show"><ViewPage link /></div>} />
       <Route path="/:syncId/view" element={<SignedIn><div className="app app--show"><ViewPage /></div></SignedIn>} />
