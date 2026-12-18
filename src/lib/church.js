@@ -2,6 +2,7 @@
 // Heritage Community server; the app only talks to the one the person chose.
 
 import { clearCache } from './cache.js'
+import { browserChurch, browserSession, usesThisBrowser } from './thisBrowser.js'
 
 const CHURCH_KEY = 'libre-church:church-v1'
 const SESSION_KEY = 'libre-church:session-v1'
@@ -51,7 +52,8 @@ export async function findChurch(input) {
   return validateManifest(await response.json().catch(() => null), response.url || address)
 }
 
-export const currentChurch = () => read(CHURCH_KEY)
+// libre.show without signing in: "This browser" is the church, answered by its service worker.
+export const currentChurch = () => (usesThisBrowser() ? browserChurch() : read(CHURCH_KEY))
 export function chooseChurch(church) {
   const previous = currentChurch()
   if (previous && previous.origin !== church.origin) { write(SESSION_KEY, null); clearCache() }
@@ -61,6 +63,7 @@ export function chooseChurch(church) {
 export function leaveChurch() { write(SESSION_KEY, null); write(CHURCH_KEY, null); clearCache() }
 
 export function currentSession() {
+  if (usesThisBrowser()) return browserSession()
   const session = read(SESSION_KEY)
   const church = currentChurch()
   if (!session || !church || session.origin !== church.origin) return null

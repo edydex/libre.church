@@ -39,7 +39,7 @@ export default function ConnectPage() {
     <div className="stack connect__about">
       <h2>A shared home for church life</h2>
       <p className="muted">Each church runs its own Heritage Community server, so its members, events and songs stay with the church. There is no shared sign-in here: you sign in to your own church.</p>
-      <p className="muted">Church leaders: <a href="https://github.com/edydex/heritage-community" target="_blank" rel="noopener noreferrer">set up your church’s server ↗</a>. It works with <a href="https://libre.faith" target="_blank" rel="noopener noreferrer">Heritage Bible</a> and <a href="https://libre.show" target="_blank" rel="noopener noreferrer">SyncShow</a>. <a href="/payment-integration-options/" target="_blank" rel="noopener">Compare event payment options ↗</a>.</p>
+      <p className="muted">Church leaders: <a href="https://github.com/edydex/heritage-community" target="_blank" rel="noopener noreferrer">set up your church’s server ↗</a>. It works with <a href="https://libre.faith" target="_blank" rel="noopener noreferrer">Heritage Bible</a> and <a href="https://libre.show" target="_blank" rel="noopener noreferrer">libre.show</a>. <a href="/payment-integration-options/" target="_blank" rel="noopener">Compare event payment options ↗</a>.</p>
     </div>
   </section>
 }
