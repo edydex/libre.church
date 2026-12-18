@@ -14,7 +14,7 @@ install -m 0644 "$MEDIA/source-revision" "$TARGET$DEPLOYMENT_ROOT/source-revisio
 
 BRANCH=$(cat "$MEDIA/source-branch")
 in-target git clone --branch "$BRANCH" "$DEPLOYMENT_ROOT/source.bundle" "$DEPLOYMENT_ROOT/app"
-in-target git -C "$DEPLOYMENT_ROOT/app" remote set-url origin https://github.com/edydex/heritage_study_bible.git
+in-target git -C "$DEPLOYMENT_ROOT/app" remote set-url origin https://github.com/edydex/libre.church.git
 in-target git -C "$DEPLOYMENT_ROOT/app" config "branch.$BRANCH.remote" origin
 in-target git -C "$DEPLOYMENT_ROOT/app" config "branch.$BRANCH.merge" "refs/heads/$BRANCH"
 

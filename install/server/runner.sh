@@ -33,7 +33,7 @@ deployment_root="${deployment_root%/}"
 case "$deployment_root" in ''|/|/bin|/sbin|/usr|/etc|/var|/opt|/srv|/home|/root|/tmp|/var/tmp|/var/lib) fail 'Choose a dedicated installation directory.';; esac
 [[ "$(realpath -m -- "$deployment_root")" == "$deployment_root" ]] || fail 'The deployment root must not traverse symlinks.'
 app="$deployment_root/app"
-server="$app/community-server"
+server="$app/server"
 translation="$deployment_root/components/multilinguum-$UNIFIED_MULTILINGUUM_REVISION"
 read_default() { [[ ! -f /etc/default/heritage-community ]] || awk -F= -v key="$1" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' /etc/default/heritage-community; }
 default_install="$(read_default HERITAGE_INSTALL_DIR)"
@@ -53,7 +53,7 @@ inspect_checkout() {
   [[ -z "$(git -C "$path" status --porcelain)" ]] || fail "Local changes at $path were preserved. Commit or preserve them before updating."
   [[ -z "$expected" || "$(git -C "$path" rev-parse HEAD)" == "$expected" ]] || fail "Source at $path differs from the selected version set."
 }
-community_repo=https://github.com/edydex/heritage_study_bible.git
+community_repo=https://github.com/edydex/libre.church.git
 translation_repo=https://github.com/edydex/multilinguum.git
 existing=0
 configured=0

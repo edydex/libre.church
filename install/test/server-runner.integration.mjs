@@ -16,7 +16,7 @@ const deploy = process.env.HERITAGE_FIXTURE_DEPLOY;
 assert.ok(deploy, 'Provide the two real component lifecycle libraries for the fixture.');
 const runner = await readFile(join(workspace, 'server/runner.sh'), 'utf8');
 const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-const repoUrls = { heritage: 'https://github.com/edydex/heritage_study_bible.git', multilinguum: 'https://github.com/edydex/multilinguum.git', syncshow: 'https://github.com/edydex/SyncShow.git' };
+const repoUrls = { heritage: 'https://github.com/edydex/libre.church.git', multilinguum: 'https://github.com/edydex/multilinguum.git', syncshow: 'https://github.com/edydex/libre.show.git' };
 
 async function put(path, text) { await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, text); }
 function git(path, ...args) { return execFileSync(realGit, ['-C', path, ...args], { encoding: 'utf8' }).trim(); }
@@ -29,11 +29,11 @@ async function fixture(t) {
   const translation = join(root, 'translation-remote');
   await mkdir(community); await mkdir(translation);
   git(community, 'init', '-q'); git(translation, 'init', '-q');
-  await put(join(community, 'community-server/.gitignore'), '.env.production\n');
-  await put(join(community, 'community-server/docker-compose.production.yml'), 'services: {}\n');
-  await mkdir(join(community, 'community-server/deploy/lib'), { recursive: true });
-  for (const name of ['common.sh', 'translation.sh']) await copyFile(join(deploy, 'lib', name), join(community, 'community-server/deploy/lib', name));
-  await put(join(community, 'community-server/deploy/install.sh'), `#!/usr/bin/env bash
+  await put(join(community, 'server/.gitignore'), '.env.production\n');
+  await put(join(community, 'server/docker-compose.production.yml'), 'services: {}\n');
+  await mkdir(join(community, 'server/deploy/lib'), { recursive: true });
+  for (const name of ['common.sh', 'translation.sh']) await copyFile(join(deploy, 'lib', name), join(community, 'server/deploy/lib', name));
+  await put(join(community, 'server/deploy/install.sh'), `#!/usr/bin/env bash
 set -Eeuo pipefail
 printf 'install\\n' >>"$FIXTURE_LOG"
 [[ "\${FIXTURE_FAIL:-}" != install ]] || exit 19
@@ -42,7 +42,7 @@ printf 'COMMUNITY_NAME=Fixture church\\nPRIVATE_SENTINEL=keep-this-exactly\\n' >
 printf 'private-recording-and-account-data' >"$FIXTURE_INSTALL/state/data"
 ln -s "$HERITAGE_ENV_FILE" "$HERITAGE_INSTALL_DIR/.env.production"
 `);
-  await put(join(community, 'community-server/deploy/heritage-community'), `#!/usr/bin/env bash
+  await put(join(community, 'server/deploy/heritage-community'), `#!/usr/bin/env bash
 set -Eeuo pipefail
 HERE="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd -P)"
 source "$HERE/lib/common.sh"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPOSITORY_URL="${HERITAGE_REPOSITORY_URL:-https://github.com/edydex/heritage_study_bible.git}"
+REPOSITORY_URL="${HERITAGE_REPOSITORY_URL:-https://github.com/edydex/libre.church.git}"
 REPOSITORY_REF="${HERITAGE_REPOSITORY_REF:-main}"
 DEPLOYMENT_ROOT="${HERITAGE_DEPLOYMENT_ROOT:-/opt/heritage-community}"
 REPOSITORY_DIR="${DEPLOYMENT_ROOT}/app"
@@ -63,7 +63,7 @@ else
   git clone --filter=blob:none --branch "$REPOSITORY_REF" "$REPOSITORY_URL" "$REPOSITORY_DIR"
 fi
 
-INSTALLER="${REPOSITORY_DIR}/community-server/deploy/install.sh"
+INSTALLER="${REPOSITORY_DIR}/server/deploy/install.sh"
 [[ -f "$INSTALLER" ]] || fail "The selected repository revision does not contain ${INSTALLER}."
 
 exec bash "$INSTALLER" --deployment-root "$DEPLOYMENT_ROOT" "$@"

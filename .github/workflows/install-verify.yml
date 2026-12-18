@@ -1,8 +1,10 @@
-name: Verify unified workspace
+name: Verify the server installer (install/)
 
 on:
   push:
+    paths: ['install/**', 'server/deploy/**', '.github/workflows/install-verify.yml']
   pull_request:
+    paths: ['install/**', 'server/deploy/**', '.github/workflows/install-verify.yml']
   workflow_dispatch:
 
 permissions:
@@ -12,6 +14,9 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: install
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -25,16 +30,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          revision=$(node -e "process.stdout.write(require('./components.lock.json').components.find(c => c.id === 'heritage').revision)")
-          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
-          git init --quiet "$RUNNER_TEMP/heritage-component"
-          git -C "$RUNNER_TEMP/heritage-component" remote add origin https://github.com/edydex/heritage_study_bible.git
-          git -C "$RUNNER_TEMP/heritage-component" fetch --depth=1 origin "$revision"
-          git -C "$RUNNER_TEMP/heritage-component" checkout --quiet --detach "$revision"
-          test "$(git -C "$RUNNER_TEMP/heritage-component" rev-parse HEAD)" = "$revision"
+          # The server's deploy libraries are in this repository now (server/deploy/lib).
           mkdir -p "$RUNNER_TEMP/heritage-fixture/component-deploy/lib"
           cp -R server test "$RUNNER_TEMP/heritage-fixture/"
-          cp "$RUNNER_TEMP/heritage-component/community-server/deploy/lib/common.sh" "$RUNNER_TEMP/heritage-component/community-server/deploy/lib/translation.sh" "$RUNNER_TEMP/heritage-fixture/component-deploy/lib/"
+          cp ../server/deploy/lib/common.sh ../server/deploy/lib/translation.sh "$RUNNER_TEMP/heritage-fixture/component-deploy/lib/"
           docker build -t heritage-runner-tests -f test/runner.Dockerfile .
       - name: Isolated Debian lifecycle rehearsal
         shell: bash

@@ -236,7 +236,7 @@ test('BibleRangeV1 fails closed at the bundled BSB per-chapter verse maximum', (
 })
 
 test('BibleRangeV1 verse maxima stay aligned with every bundled BSB chapter', () => {
-  const bsbDirectory = new URL('../../public/data/translations/BSB/', import.meta.url)
+  const bsbDirectory = new URL('../../tests/fixtures/bible/BSB/', import.meta.url)
   const index = JSON.parse(readFileSync(
     new URL('index.json', bsbDirectory),
     'utf8',

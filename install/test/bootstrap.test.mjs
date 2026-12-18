@@ -51,7 +51,7 @@ test('a failed fetch leaves no partially installed checkout', async t => {
 });
 
 test('rejects traversal, moving refs, and credential-bearing repository URLs', () => {
-  const component = {id:'heritage',repository:'https://github.com/edydex/heritage_study_bible.git',revision:'a'.repeat(40)};
+  const component = {id:'heritage',repository:'https://github.com/edydex/libre.church.git',revision:'a'.repeat(40)};
   for (const change of [{id:'../elsewhere'},{revision:'main'},{repository:'https://token@github.com/edydex/repo.git'}]) {
     assert.throws(()=>validateManifest({schemaVersion:1,components:[{...component,...change}]}));
   }

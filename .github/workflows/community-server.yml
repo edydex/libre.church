@@ -1,0 +1,940 @@
+name: Community Server
+
+on:
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'tests/fixtures/community-service-plan-conformance-*.json'
+      - '.github/workflows/community-server.yml'
+  push:
+    branches: ['main']
+    paths:
+      - 'server/**'
+      - 'tests/fixtures/community-service-plan-conformance-*.json'
+      - '.github/workflows/community-server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Static validation
+        run: |
+          npm run test:deploy
+          npm run test:appliance
+          npm run typecheck
+          npm run test:syncshow
+          npm run test:editor
+          node --import tsx --test tests/songbook-publication.test.ts tests/songbook-search.test.ts tests/workspace-navigation.test.ts tests/translation-access.test.ts tests/translation-provider-settings.test.ts tests/translation-plans.test.ts tests/calendar.test.ts tests/sermon-presentation.test.ts tests/linked-sermons.test.ts tests/planner-templates.test.ts tests/service-reference-layout.test.ts tests/service-flow.test.ts tests/service-editing.test.ts tests/service-media-library.test.ts tests/book-readalong.test.ts tests/planner-presentation.test.ts tests/passage-shortcuts.test.ts tests/passage-editing.test.ts tests/online-bible-passage.test.ts tests/slide-typography.test.ts tests/song-layout-preference.test.ts tests/presentation-palette.test.ts tests/bible-import.test.ts tests/event-registration.test.ts tests/people-directory.test.ts tests/serving.test.ts tests/home-groups.test.ts tests/zeffy.test.ts tests/stripe.test.ts tests/repeat-wording.test.ts tests/event-files.test.ts tests/schedule-details.test.ts
+          npm run build
+
+      - name: Create isolated test configuration
+        run: |
+          cat >.env.production <<'EOF'
+          POSTGRES_DB=heritage_community
+          POSTGRES_USER=heritage
+          POSTGRES_PASSWORD=ci-database-password
+          DATABASE_URL=postgresql://heritage:ci-database-password@postgres:5432/heritage_community
+          PAYLOAD_SECRET=ci-payload-secret-at-least-thirty-two-characters
+          COMMUNITY_PUBLIC_URL=http://127.0.0.1:3300
+          COMMUNITY_ID=ci-church
+          COMMUNITY_NAME=CI Church
+          COMMUNITY_DESCRIPTION=Production stack integration test
+          COMMUNITY_TIME_ZONE=UTC
+          COMMUNITY_AUTH_ENABLED=true
+          HERITAGE_APP_URL=https://heritage.faith
+          HERITAGE_APP_ORIGINS=https://heritage.faith,https://localhost,capacitor://localhost,http://localhost
+          SMTP_HOST=smtp.invalid
+          SMTP_PORT=587
+          SMTP_USER=
+          SMTP_PASS="ci-$$-smtp-password"
+          SMTP_FROM=admin@example.org
+          SMTP_FROM_NAME=CI Church
+          COMMUNITY_LOCAL_PORT=3300
+          BACKUP_RETENTION_DAYS=2
+          TUNNEL_TOKEN=
+          BOOTSTRAP_ADMIN_NAME=CI Administrator
+          BOOTSTRAP_ADMIN_EMAIL=admin@example.org
+          BOOTSTRAP_ADMIN_PASSWORD="ci-$$-administrator-password"
+          EOF
+          chmod 600 .env.production
+
+      - name: Validate production Compose profiles
+        run: |
+          docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
+          TUNNEL_TOKEN=ci-token docker compose --env-file .env.production -f docker-compose.production.yml \
+            --profile operations --profile cloudflare-token config --quiet
+
+      - name: Build, migrate, and start production containers
+        run: |
+          docker compose --env-file .env.production -f docker-compose.production.yml build community migrate
+          docker compose --env-file .env.production -f docker-compose.production.yml up -d postgres
+          docker compose --env-file .env.production -f docker-compose.production.yml \
+            --profile operations run --rm -T migrate
+          docker compose --env-file .env.production -f docker-compose.production.yml up -d community
+
+      - name: Verify bootstrap, isolation, and backup
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3300/.well-known/heritage-community.json >/dev/null; then
+              break
+            fi
+            if [ "$attempt" = 60 ]; then
+              docker compose --env-file .env.production -f docker-compose.production.yml logs
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3300/ | grep -F 'CI Church'
+          jq -n --arg email admin@example.org --arg password 'ci-$-administrator-password' \
+            '{email: $email, password: $password}' >/tmp/heritage-ci-login.json
+          curl -fsS -c /tmp/heritage-ci-cookies.txt \
+            -H 'Origin: http://127.0.0.1:3300' -H 'Content-Type: application/json' \
+            --data-binary @/tmp/heritage-ci-login.json \
+            http://127.0.0.1:3300/api/users/login >/tmp/heritage-ci-login-response.json
+          jq -e '.user.systemRole == "system-admin"' /tmp/heritage-ci-login-response.json
+          jq -n '{displayName: "Second User", email: "second@example.org", password: "second-user-password", systemRole: "member"}' \
+            >/tmp/heritage-ci-second-user.json
+          curl -fsS -b /tmp/heritage-ci-cookies.txt \
+            -H 'Origin: http://127.0.0.1:3300' -H 'Content-Type: application/json' \
+            --data-binary @/tmp/heritage-ci-second-user.json \
+            http://127.0.0.1:3300/api/users >/tmp/heritage-ci-second-user-response.json
+          CROSS_ORIGIN_STATUS=$(curl -sS -o /tmp/heritage-ci-csrf-response.json -w '%{http_code}' \
+            -b /tmp/heritage-ci-cookies.txt \
+            -H 'Origin: https://heritage.faith' -H 'Content-Type: application/json' \
+            --data '{"name":"CSRF Probe","slug":"csrf-probe"}' \
+            http://127.0.0.1:3300/api/communities)
+          test "$CROSS_ORIGIN_STATUS" = 403
+          curl -fsS -b /tmp/heritage-ci-cookies.txt -H 'Origin: http://127.0.0.1:3300' \
+            'http://127.0.0.1:3300/api/communities?where%5Bslug%5D%5Bequals%5D=csrf-probe' \
+            | jq -e '.totalDocs == 0'
+          ADMIN_ID=$(jq -r '.user.id' /tmp/heritage-ci-login-response.json)
+          COMMUNITY_TOKEN_HASH=$(printf 'ci-community-token' | sha256sum | cut -d' ' -f1)
+          docker compose --env-file .env.production -f docker-compose.production.yml exec -T postgres \
+            psql -U heritage -d heritage_community -v ON_ERROR_STOP=1 \
+            -c "INSERT INTO community_sessions (user_id, token_hash, expires_at) VALUES (${ADMIN_ID}, '${COMMUNITY_TOKEN_HASH}', now() + interval '1 day')"
+          curl -fsS -H 'Authorization: Community ci-community-token' \
+            'http://127.0.0.1:3300/api/users?limit=10' \
+            | jq -e '.totalDocs == 1 and .docs[0].email == "admin@example.org"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H 'Authorization: Community ci-community-token' -H 'Content-Type: application/json' \
+            --data '{"name":"Forbidden","slug":"forbidden"}' \
+            http://127.0.0.1:3300/api/communities)" = 403
+          docker compose --env-file .env.production -f docker-compose.production.yml exec -T community \
+            node -e 'process.exit(process.env.SMTP_PASS === "ci-$-smtp-password" ? 0 : 1)'
+          for attempt in $(seq 1 30); do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+              --data '{"token":"invalid"}' http://127.0.0.1:3300/api/community/auth/session)" = 401
+          done
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data '{"token":"invalid"}' http://127.0.0.1:3300/api/community/auth/session)" = 429
+          test -z "$(docker compose --env-file .env.production -f docker-compose.production.yml port postgres 5432)"
+          HERITAGE_BACKUP_DIR=/tmp/heritage-ci-backups deploy/backup.sh --online --label ci
+          HERITAGE_BACKUP_DIR=/tmp/heritage-ci-backups deploy/status.sh --verify-backup
+
+      - name: Verify saved translation plans against real PostgreSQL
+        run: node tests/translation-plans-http.mjs
+
+      - name: Verify local-only mode without SMTP
+        run: |
+          sed -i \
+            -e 's/^COMMUNITY_AUTH_ENABLED=true$/COMMUNITY_AUTH_ENABLED=false/' \
+            -e 's/^SMTP_HOST=.*/SMTP_HOST=/' \
+            -e 's/^SMTP_FROM=.*/SMTP_FROM=/' \
+            .env.production
+          docker compose --env-file .env.production -f docker-compose.production.yml \
+            up -d --force-recreate community
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3300/.well-known/heritage-community.json \
+              | jq -e 'has("auth") | not' >/dev/null; then
+              break
+            fi
+            if [ "$attempt" = 60 ]; then
+              docker compose --env-file .env.production -f docker-compose.production.yml logs
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3300/.well-known/heritage-community.json \
+            | jq -e '(has("auth") | not) and (has("capabilities") | not)'
+          test "$(curl -sS -o /tmp/heritage-ci-disabled-auth.json -w '%{http_code}' \
+            -H 'Content-Type: application/json' --data '{"email":"admin@example.org"}' \
+            http://127.0.0.1:3300/api/community/auth/magic-link)" = 503
+          jq -e '.code == "COMMUNITY_AUTH_DISABLED"' /tmp/heritage-ci-disabled-auth.json
+          HERITAGE_BACKUP_DIR=/tmp/heritage-ci-backups deploy/status.sh --verify-backup
+
+      - name: Container logs
+        if: always()
+        run: docker compose --env-file .env.production -f docker-compose.production.yml logs --tail 200
+
+      - name: Clean up
+        if: always()
+        run: docker compose --env-file .env.production -f docker-compose.production.yml down --volumes --remove-orphans
+
+  syncshow-payload-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_syncshow_payload_live
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_syncshow_payload_live"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_syncshow_payload_live
+      SERVICE_PLAN_LIVE_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_syncshow_payload_live
+      SONG_PUBLIC_LINK_LIVE_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_syncshow_payload_live
+      HERITAGE_DISPOSABLE_CI: heritage-community-syncshow-payload-live-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+      COMMUNITY_ID: local-church
+      HERITAGE_SYNCSHOW_SERMON_MEDIA_ENABLED: 'true'
+      BOOTSTRAP_ADMIN_EMAIL: fixture-admin@example.test
+      BOOTSTRAP_ADMIN_PASSWORD: disposable-ci-administrator-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Migrate the disposable lifecycle database
+        env:
+          NODE_ENV: production
+        run: npm run migrate
+      - name: Check service planning, recording actors, storage and recovery
+        env:
+          NODE_ENV: production
+        run: npm run test:syncshow:service-plan-live
+      - name: Check song publication lifecycle
+        run: npm run test:syncshow:song-link-live
+
+  syncshow-sermon-history-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-history-password
+          POSTGRES_DB: heritage_syncshow_sermon_history_live
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_syncshow_sermon_history_live"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-history-password@127.0.0.1:5432/heritage_syncshow_sermon_history_live
+      SERMON_HISTORY_LIVE_DATABASE_URL: postgresql://heritage_ci:disposable-ci-history-password@127.0.0.1:5432/heritage_syncshow_sermon_history_live
+      HERITAGE_DISPOSABLE_CI: heritage-community-syncshow-sermon-history-live-v1
+      PAYLOAD_SECRET: disposable-ci-history-secret-at-least-thirty-two-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      # This check creates and tears down its own history tables. It must never
+      # share the migrated lifecycle database above or inherit bootstrap users.
+      - name: Check isolated sermon-history constraints
+        env:
+          NODE_ENV: test
+        run: npm run test:syncshow:sermon-history-live
+
+  songbook-publication:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: songbook_ci
+          POSTGRES_PASSWORD: songbook-ci-database-password
+          POSTGRES_DB: songbook_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U songbook_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://songbook_ci:songbook-ci-database-password@127.0.0.1:5432/songbook_ci
+      HERITAGE_SONGBOOK_TEST_DATABASE: postgresql://songbook_ci:songbook-ci-database-password@127.0.0.1:5432/songbook_ci
+      HERITAGE_DISPOSABLE_CI: songbook-publication
+      PAYLOAD_SECRET: disposable-songbook-ci-secret-at-least-thirty-two-characters
+      COMMUNITY_ID: songbook-ci
+      COMMUNITY_NAME: Songbook CI Church
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3300
+      COMMUNITY_AUTH_ENABLED: 'false'
+      HERITAGE_SERMON_MEDIA_PATH: /tmp/heritage-songbook-ci-media
+      BOOTSTRAP_ADMIN_EMAIL: songbook-ci@example.org
+      BOOTSTRAP_ADMIN_PASSWORD: disposable-songbook-ci-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --include=dev --legacy-peer-deps
+      - run: npm run migrate
+      - run: node --import tsx --test --test-force-exit tests/songbook-publication-payload.test.ts tests/songbook-publication.test.ts tests/songbook-search.test.ts
+      - name: Build calendar and sermon rehearsal server
+        run: npm run build
+      - name: Exercise calendar and sermon workflows over HTTP
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3300 > /tmp/community-workflows.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3300/.well-known/heritage-community.json > /dev/null; then break; fi
+            sleep 1
+          done
+          node --import tsx --test tests/community-workflows-http.test.ts
+
+  bible-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-bible-import-password
+          POSTGRES_DB: bible_import_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d bible_import_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://heritage_ci:disposable-bible-import-password@127.0.0.1:5432/bible_import_ci
+      HERITAGE_BIBLE_IMPORT_TEST_DATABASE: postgresql://heritage_ci:disposable-bible-import-password@127.0.0.1:5432/bible_import_ci
+      HERITAGE_DISPOSABLE_CI: bible-import
+      PAYLOAD_SECRET: disposable-bible-import-acceptance-secret
+      COMMUNITY_ID: bible-import-ci
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:4389
+      COMMUNITY_AUTH_ENABLED: 'false'
+      HERITAGE_SERMON_MEDIA_PATH: /tmp/heritage-bible-import-media
+      BOOTSTRAP_ADMIN_EMAIL: bible-import-ci@example.org
+      BOOTSTRAP_ADMIN_PASSWORD: disposable-bible-import-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --include=dev --legacy-peer-deps
+      - run: npm run migrate
+      - run: node --import tsx --test --test-force-exit tests/bible-import-payload.test.ts tests/bible-import.test.ts
+
+  member-book-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: book_ci
+          POSTGRES_USER: heritage
+          POSTGRES_PASSWORD: ci-book-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage -d book_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - name: Verify member-only audio and atomic attachment
+        run: node --import tsx --test tests/book-readalong-payload.test.ts
+        env:
+          DATABASE_URL: postgresql://heritage:ci-book-password@127.0.0.1:5432/book_ci
+          BOOK_TEST_DATABASE_URL: postgresql://heritage:ci-book-password@127.0.0.1:5432/book_ci
+          HERITAGE_DISPOSABLE_CI: heritage-book-readalong-ci
+          PAYLOAD_SECRET: ci-book-secret-at-least-thirty-two-characters
+          COMMUNITY_ID: book-ci
+          COMMUNITY_NAME: Book CI
+          COMMUNITY_PUBLIC_URL: http://127.0.0.1:4300
+          COMMUNITY_AUTH_ENABLED: 'true'
+          HERITAGE_SERMON_MEDIA_PATH: /tmp/heritage-book-ci-media
+          NODE_ENV: production
+
+  workspace-invitations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: heritage_invitation_test
+          POSTGRES_USER: heritage
+          POSTGRES_PASSWORD: invitation-ci-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage -d heritage_invitation_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:accounts
+      - name: Verify invitations with captured email and real PostgreSQL
+        run: node --import tsx --test --test-force-exit tests/community-invitation-payload.test.ts
+        env:
+          DATABASE_URL: postgresql://heritage:invitation-ci-password@127.0.0.1:5432/heritage_invitation_test
+          INVITATION_TEST_DATABASE_URL: postgresql://heritage:invitation-ci-password@127.0.0.1:5432/heritage_invitation_test
+          HERITAGE_DISPOSABLE_CI: heritage-invitation-test-v1
+
+  editor-history-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_history_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_history_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_history_test
+      SERVICE_HISTORY_LIVE_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_history_test
+      HERITAGE_DISPOSABLE_CI: heritage-community-history-payload-live-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+      COMMUNITY_ID: editor-history-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:service-history-live
+
+  calendar-mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: heritage_calendar_mcp_test
+          POSTGRES_USER: heritage_calendar_test
+          POSTGRES_PASSWORD: calendar-ci-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_calendar_test -d heritage_calendar_mcp_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:calendar-mcp
+        env:
+          DATABASE_URL: postgresql://heritage_calendar_test:calendar-ci-password@127.0.0.1:5432/heritage_calendar_mcp_test
+          CALENDAR_MCP_TEST_DATABASE_URL: postgresql://heritage_calendar_test:calendar-ci-password@127.0.0.1:5432/heritage_calendar_mcp_test
+          HERITAGE_DISPOSABLE_CI: heritage-calendar-mcp-test-v1
+          COMMUNITY_ID: local-church
+
+  calendar-mcp-deployment-migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: heritage_calendar_mcp_deployment_test
+          POSTGRES_USER: heritage_calendar_test
+          POSTGRES_PASSWORD: calendar-ci-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_calendar_test -d heritage_calendar_mcp_deployment_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: node --import tsx --test --test-force-exit tests/calendar-mcp-migration-history.test.ts
+        env:
+          DATABASE_URL: postgresql://heritage_calendar_test:calendar-ci-password@127.0.0.1:5432/heritage_calendar_mcp_deployment_test
+          CALENDAR_MCP_MIGRATION_TEST_DATABASE_URL: postgresql://heritage_calendar_test:calendar-ci-password@127.0.0.1:5432/heritage_calendar_mcp_deployment_test
+          HERITAGE_DISPOSABLE_CI: heritage-calendar-mcp-migration-test-v1
+          PAYLOAD_SECRET: disposable-calendar-ci-secret-at-least-thirty-two-characters
+          COMMUNITY_ID: local-church
+          NODE_ENV: production
+
+  event-registration-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_event_registration_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_event_registration_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_event_registration_test
+      EVENT_REGISTRATION_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_event_registration_test
+      HERITAGE_DISPOSABLE_CI: heritage-event-registration-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:event-registration-live
+
+  people-directory-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_people_directory_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_people_directory_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_people_directory_test
+      PEOPLE_DIRECTORY_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_people_directory_test
+      HERITAGE_DISPOSABLE_CI: heritage-people-directory-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:people-directory-live
+
+  serving-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_serving_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_serving_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_serving_test
+      SERVING_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_serving_test
+      HERITAGE_DISPOSABLE_CI: heritage-serving-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:serving-live
+
+  calendar-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_calendar_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_calendar_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_calendar_test
+      CALENDAR_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_calendar_test
+      HERITAGE_DISPOSABLE_CI: heritage-calendar-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:calendar-live
+
+  home-groups-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_home_groups_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_home_groups_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_home_groups_test
+      HOME_GROUPS_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_home_groups_test
+      HERITAGE_DISPOSABLE_CI: heritage-home-groups-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:home-groups-live
+
+  zeffy-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_zeffy_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_zeffy_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_zeffy_test
+      ZEFFY_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_zeffy_test
+      HERITAGE_DISPOSABLE_CI: heritage-zeffy-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:zeffy-live
+
+  stripe-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_stripe_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_stripe_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_stripe_test
+      STRIPE_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_stripe_test
+      HERITAGE_DISPOSABLE_CI: heritage-stripe-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:stripe-live
+
+  church-app-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_church_app_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_church_app_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_church_app_test
+      CHURCH_APP_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_church_app_test
+      HERITAGE_DISPOSABLE_CI: heritage-church-app-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:church-app-live
+
+  event-dates-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_event_dates_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_event_dates_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_event_dates_test
+      EVENT_DATES_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_event_dates_test
+      HERITAGE_DISPOSABLE_CI: heritage-event-dates-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:event-dates-live
+
+  event-files-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_event_files_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_event_files_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_event_files_test
+      EVENT_FILES_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_event_files_test
+      HERITAGE_DISPOSABLE_CI: heritage-event-files-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:event-files-live
+
+  people-access-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_people_access_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_people_access_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_people_access_test
+      PEOPLE_ACCESS_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_people_access_test
+      HERITAGE_DISPOSABLE_CI: heritage-people-access-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:people-access-live
+
+  church-invites-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: heritage_ci
+          POSTGRES_PASSWORD: disposable-ci-database-password
+          POSTGRES_DB: heritage_church_invites_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U heritage_ci -d heritage_church_invites_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_church_invites_test
+      CHURCH_INVITES_TEST_DATABASE_URL: postgresql://heritage_ci:disposable-ci-database-password@127.0.0.1:5432/heritage_church_invites_test
+      HERITAGE_DISPOSABLE_CI: heritage-church-invites-test-v1
+      PAYLOAD_SECRET: disposable-ci-payload-secret-at-least-thirty-two-characters
+      COMMUNITY_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:church-invites-live

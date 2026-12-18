@@ -7,8 +7,17 @@ schedule** and **the church's songs**, straight from your own church's server.
 - **libre.church** (this app) is for the local church: what's on, when you serve, what we sing.
 - **SyncShow** runs the screens on Sunday.
 
-Every church runs its own [Heritage Community](https://github.com/edydex/heritage-community)
-server. The app keeps no data of its own and talks only to the church you choose.
+Every church runs its own Heritage Community server. The app keeps no data of its own and
+talks only to the church you choose.
+
+## In this repository
+
+- `src/`, `android/`: the church app (libre.church on the web and on Android).
+- `server/`: the church's own server (Heritage Community: Payload CMS, Postgres, the APIs the
+  church app, libre.show and the Bible app use). Moved here from heritage_study_bible's
+  `community-server/`, with its history. See `server/docs/SELF_HOSTING.md`.
+- `install/`: the unified installer and operations tool (moved here from edydex/heritage-community).
+- `tests/fixtures/`: contract fixtures the server's tests share with the Bible app.
 
 ## What it does today
 

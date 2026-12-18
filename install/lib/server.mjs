@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const repositories = {
-  heritage: 'https://github.com/edydex/heritage_study_bible.git',
+  heritage: 'https://github.com/edydex/libre.church.git',
   multilinguum: 'https://github.com/edydex/multilinguum.git',
-  syncshow: 'https://github.com/edydex/SyncShow.git',
+  syncshow: 'https://github.com/edydex/libre.show.git',
 };
 const operations = ['plan', 'setup', 'update', 'status', 'backup', 'restore'];
 

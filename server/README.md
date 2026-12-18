@@ -1,3 +1,6 @@
+> Moved on 2026-12-18 from `heritage_study_bible/community-server` into the libre.church repository
+> (`server/`), with its history. Install with `server/deploy/bootstrap.sh` from this repository.
+
 # Heritage Community Server
 
 The optional Community Accounts service provides record-level personal reading

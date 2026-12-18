@@ -43,7 +43,7 @@ password), run `su -` first and execute the same commands as root without the
 ```sh
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl
-curl -fsSL https://raw.githubusercontent.com/edydex/heritage_study_bible/main/community-server/deploy/bootstrap.sh \
+curl -fsSL https://raw.githubusercontent.com/edydex/libre.church/main/server/deploy/bootstrap.sh \
   -o /tmp/heritage-community-bootstrap.sh
 sed -n '1,220p' /tmp/heritage-community-bootstrap.sh
 sudo bash /tmp/heritage-community-bootstrap.sh

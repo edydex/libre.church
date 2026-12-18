@@ -1,6 +1,6 @@
 [Unit]
 Description=Back up Heritage Community PostgreSQL and media
-Documentation=https://github.com/edydex/heritage_study_bible
+Documentation=https://github.com/edydex/libre.church
 Requires=docker.service
 After=docker.service network-online.target
 ConditionPathExists=@INSTALL_DIR@/docker-compose.production.yml

@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 DEPLOYMENT_ROOT=/opt/heritage-community
 PENDING_FILE="${DEPLOYMENT_ROOT}/state/appliance-setup-pending"
-INSTALLER="${DEPLOYMENT_ROOT}/app/community-server/deploy/install.sh"
+INSTALLER="${DEPLOYMENT_ROOT}/app/server/deploy/install.sh"
 
 if [[ ${EUID} -ne 0 ]]; then
   command -v sudo >/dev/null 2>&1 || {
