@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "channel": "development",
+  "description": "Development integration revisions with local verification. This set is not yet an accepted integrated release.",
+  "components": [
+    {
+      "id": "heritage",
+      "name": "Heritage Bible and Community server",
+      "repository": "https://github.com/edydex/heritage_study_bible.git",
+      "revision": "6447035b07d3692b4586bc843b5281698c9d55f4"
+    },
+    {
+      "id": "syncshow",
+      "name": "SyncShow",
+      "repository": "https://github.com/edydex/SyncShow.git",
+      "revision": "9a8d41a05e53d0b6edc3202bdad6cd99d405e6c1"
+    },
+    {
+      "id": "multilinguum",
+      "name": "Multilinguum",
+      "repository": "https://github.com/edydex/multilinguum.git",
+      "revision": "674c013930eaa3549cf337626db0d6cef7d36672"
+    }
+  ]
+}

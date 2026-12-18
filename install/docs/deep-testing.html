@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heritage · Deep Testing walkthrough</title>
+<style>
+:root{color-scheme:light dark;--paper:#f4f3ef;--ink:#182638;--muted:#526174;--card:#fff;--line:#ccd6d8;--accent:#17685e;--wash:#e8efeb;--warning:#785009;--warning-bg:#fff2d7;--bad:#aa302a}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,-apple-system,sans-serif}header,main,footer{max-width:1100px;margin:auto;padding:28px}header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:14px}a{color:var(--accent);text-underline-offset:3px}h1{font:500 clamp(36px,6vw,62px)/1.08 Georgia,serif;letter-spacing:-.035em;max-width:850px;margin:12px 0 22px}h2{font-size:25px;line-height:1.25;margin:0 0 16px}h3{font-size:19px;margin:22px 0 8px}p{margin:0 0 16px}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:700;color:var(--accent)}.intro{font-size:20px;max-width:830px;color:var(--muted)}.section{padding:30px 0;border-top:1px solid var(--line)}.prep{background:var(--wash);padding:24px;border-radius:12px;margin:26px 0}.prep li+li{margin-top:14px}.prep ol{padding-left:24px}.muted,small{color:var(--muted)}.route{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.route article{border-top:3px solid var(--accent);padding:16px 0}.route h3{margin:0 0 8px}.route p{margin:0}.notice{padding:18px 22px;border-left:4px solid var(--warning);background:var(--warning-bg);margin:18px 0;color:var(--warning)}button,input,select,textarea{font:inherit;color:inherit}button,input,select,textarea{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:10px 12px}button,select{cursor:pointer;min-height:44px}button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}label{display:block;font-size:14px;font-weight:600}label input,label textarea,label select{display:block;width:100%;margin-top:6px;font-weight:400;font-size:16px}textarea{resize:vertical;min-height:100px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.wide{grid-column:1/-1}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.summary{background:var(--ink);color:var(--paper);padding:24px;border-radius:12px;margin:24px 0}.summary p{margin:0 0 10px}.summary small{color:inherit}.meter{height:9px;background:#78858c;border-radius:20px;overflow:hidden;margin:14px 0}.meter span{display:block;height:100%;background:#a4dac7;width:0}nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin:20px 0}nav a{padding:5px 0}details.case{margin:12px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}summary{cursor:pointer;padding:17px 20px;min-height:52px}summary .id{font-size:13px;color:var(--muted);margin-right:8px}summary .result{float:right;font-size:13px;margin-left:12px;color:var(--muted)}.case[data-status=fail] summary .result{color:var(--bad);font-weight:700}.case[data-status=pass] summary .result{color:var(--accent);font-weight:700}.case-body{padding:0 22px 22px}.case-body ol{padding-left:22px}.case-body li+li{margin-top:8px}.expected{border-left:3px solid var(--accent);padding-left:16px;margin:18px 0}.hint{font-size:14px;color:var(--muted)}.result-fields{display:grid;grid-template-columns:180px 1fr;gap:16px;padding-top:16px;border-top:1px solid var(--line)}.result-fields textarea{min-height:85px}.stage-header{display:flex;justify-content:space-between;gap:20px;align-items:baseline}.stage-header small{white-space:nowrap}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th:first-child,td:first-child{padding-left:0}code{overflow-wrap:anywhere;font-size:.9em}footer{font-size:13px;color:var(--muted)}#save-state[data-error=true]{color:var(--bad)}.print-result{display:none}ul,ol{padding-left:23px}li+li{margin-top:6px}@media(prefers-color-scheme:dark){:root{--paper:#131d27;--ink:#e6edf2;--muted:#b5c4d0;--card:#1b2a36;--line:#425361;--accent:#8ad0bd;--wash:#203830;--warning:#f4cc86;--warning-bg:#352d20;--bad:#ffaaa4}button.primary{color:#13221d}.summary{background:#223b47;color:#edf5f7}}@media(max-width:720px){header,main,footer{padding:20px}.route,.fields,.result-fields{grid-template-columns:1fr}.stage-header{display:block}.wide{grid-column:auto}summary .result{float:none;display:block;margin:6px 0 0 22px}.prep{padding:20px}.case-body{padding:0 17px 18px}summary{padding:16px}th,td{min-width:130px}}@media print{body{background:#fff;color:#111;font-size:11pt}header,main,footer{max-width:none;padding:12px}.actions,nav,#save-state,.result-fields,.meter{display:none}.print-result{display:block;white-space:pre-wrap}.route{display:block}.section{padding:18px 0}.prep,.summary,.notice{background:#eee;color:#111}.summary small{color:#111}details.case{break-inside:avoid;border-color:#aaa}details.case>.case-body{display:block}summary{font-weight:bold}.case-body{padding:0 15px 15px}.fields{display:block}.fields label{margin:12px 0}.fields textarea{height:auto;min-height:60px}a{color:#111}}
+</style>
+</head>
+<body>
+<header><strong>HERITAGE / CHURCH RESOURCES</strong><a href="progress.html">← Progress report</a><span>Testing plan · September 22, 2026</span></header>
+<main>
+<p class="eyebrow">Heritage · Community · SyncShow · Multilinguum</p>
+<h1>Freeze the features.<br>Test a real church service.</h1>
+<p class="intro">A short preparation pass is worth doing. Another broad feature pass is not. The next useful evidence comes from actual phones, a tablet, the church screens and bilingual listeners.</p>
+<div class="prep"><p><strong>September 22 update:</strong> rerun N3 on Android 1.1.52 for unified Books, resumable downloads, background playback and sentence following.</p><p><strong>September 21 update:</strong> run N1–N3 for reading groups, reusable Welcome/Closing slides, automatic translation cues and private church books. Earlier saved results are retained; rerun affected cases on the new build.</p>
+<h2>Before the round: three concrete jobs</h2>
+<ol>
+<li><strong>Choose and install the test versions.</strong> Use the installed Android update checker to get <strong>1.1.52-preview.1</strong> from v1.1.32 (or use the direct APK), and the published <strong>SyncShow Preview 33</strong> installer for your computer. Record each device below. The updated public web reader also has Automatic Sync; use manual Sync now initially to isolate account issues. Install updates over the existing app so we actually test preservation of notes.</li>
+<li><strong>Complete WOTBC manager and provider setup for the translation tests.</strong> A successful personal-sync login does not grant church-manager access. Provider credentials are configured and a bounded English rehearsal passed. The actual mixer and bilingual service still require acceptance. Use an approved WOTBC provider configuration; no credential copying is part of this walkthrough.</li>
+<li><strong>Keep recording attachment outside this first baseline.</strong> Browsing completed recordings is included. Directly attaching a recording to a sermon is still unpublished local work. Finish and deliver that workflow before case A3, or leave A3 blocked and test the rest now.</li>
+</ol>
+<p><strong>Do one short quality check before the long audio rehearsal.</strong> Real Russian recognition has changed a word’s meaning in prior tests. If that repeats, fix that specific problem and retest the excerpt before spending time on a full service.</p>
+<p class="muted">Official desktop release packaging, the musician screen, saved lesson-annotation replay and more features can wait. The overall ≈80% readiness estimate remains a rough engineering estimate; this checklist measures a different thing: what you actually tried.</p>
+</div>
+<section class="section" id="schedule">
+<h2>Three sessions, not one exhausting checklist</h2>
+<div class="route">
+<article><h3>1 · At a desk</h3><p><strong>60–90 minutes.</strong> Preflight, phone sync, songs/notes, Prepare → Load → Show. Use labeled rehearsal content. No translation spending is necessary.</p></article>
+<article><h3>2 · At the church</h3><p><strong>90–120 minutes.</strong> Real outputs, pastor tablet, short bilingual translation, audio choices and recovery. Reuse the prepared service from session 1.</p></article>
+<article><h3>3 · Full rehearsal</h3><p><strong>45–60 minutes or one sermon.</strong> Run the workflow without coaching, then review the archive. Only do this after the short critical cases pass.</p></article>
+</div>
+<p class="muted">These are scheduling estimates, excluding setup trouble and fixes. Full-length recording attachment is a separate follow-up once delivered. Stop when a serious failure would make later results misleading; continue unrelated sections.</p>
+<h3>Bring these</h3>
+<p>One SyncShow computer, a pastor’s tablet, two reader devices (at least one Android phone), the actual English/Russian congregation outputs and stage screen, the mixer-connected capture computer, headphones, and someone comfortable checking both languages. One person can cover several roles. Keep another person on the operator controls while the pastor tests the remote.</p>
+<p>Prepare one clearly named <strong>DEEP TEST — date</strong> service with a bilingual song, a Bible passage, sermon notes, an image and a short video. Use new labeled test notes/resources; preserve existing personal data. The previous paid tests used a saved local sermon excerpt, so the other laptop is not required. It is useful if you choose it as the physical audio source for the mixer test.</p>
+</section>
+<section class="section" id="baseline">
+<h2>Record the test setup</h2>
+<p>Your results stay in this browser on this page’s origin. <strong>Export results</strong> before changing computers or clearing browser data. This page does not send results, credentials, or requests to any service.</p>
+<div class="fields" id="run-fields">
+<label>Run name<input data-meta="name" placeholder="Sunday rehearsal — date / place"></label>
+<label>People / roles<input data-meta="people" placeholder="Operator, pastor, English/Russian listener"></label>
+<label class="wide">Installed apps, devices and browsers<textarea data-meta="devices" placeholder="Phone A: Android version + Heritage version; Phone B/browser; SyncShow About version; tablet/browser; screen connections"></textarea></label>
+<label>Audio source and route<input data-meta="audio" placeholder="Saved excerpt → mixer → capture input; or another named USB/line-in/virtual audio input"></label>
+<label>Translation setup<input data-meta="translation" placeholder="Server, direction, profile, selected models, notes, speech"></label>
+<label class="wide">Decisions, unresolved prerequisites and overall notes<textarea data-meta="notes" placeholder="Who completed manager/provider setup? Which cases must wait? Agreed acceptable translation delay? Known workarounds?"></textarea></label>
+</div>
+<div class="actions"><button class="primary" id="export-md" type="button">Export results (.md)</button><button id="export-json" type="button">Export results (.json)</button><button id="print" type="button">Print walkthrough</button><button id="expand" type="button" aria-expanded="false">Expand all cases</button></div>
+<p class="muted" id="save-state" role="status">Results save locally as you work.</p>
+<div class="summary" aria-live="polite"><p id="result-summary"></p><div class="meter" role="progressbar" aria-label="Tests executed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div><small>Executed = Pass + Fail. Blocked and Not run never count as passes. The optional attachment case is included in the total; a blocked result does not stop independent tests.</small></div>
+<nav aria-label="Walkthrough sections" id="case-nav"></nav>
+</section>
+<div id="stages"></div>
+<section class="section" id="decisions">
+<h2>What counts as ready for a supervised pilot?</h2>
+<p>Every case for the features you intend to use should pass, with no unresolved data-loss, privacy, wrong-screen or essential-control failure. Both language directions must get bilingual meaning approval before calling both supported in practice. A skipped feature must be explicitly excluded from the pilot. One rehearsal gives evidence for that setup; it does not prove every phone or venue.</p>
+<ul><li><strong>Stop the affected part:</strong> missing/overwritten notes, private content visible publicly, the wrong screen being changed, translation reversing a statement, unresponsive Stop or continuing new speech generation after it is disabled.</li><li><strong>Fix before relying on it:</strong> repeated reconnect failures, inability to reopen a prepared service, unusable translation delay or a workaround requiring an expert each week.</li><li><strong>Record for later:</strong> cosmetic spacing, wording and small inconveniences that do not alter meaning or interrupt the service.</li></ul>
+<p>Freeze versions during a run. If we fix a problem, record the new build, rerun the failed case and the related workflow. Do not erase notes, reset an account, revoke every device or uninstall an app as a routine response to a failure.</p>
+<h3>Give me a useful failure report</h3>
+<p>Use the notes field for the case: <strong>device/build → exact steps → expected → actual → time</strong>. For translation, include the source video timestamp, direction, profile, notes/speech choices, what you heard and what appeared. For sync, identify both labeled test notes and whether each device was online. Screenshots or a short screen recording help. Keep API keys, sign-in links and unrelated private content out of the report.</p>
+<p><strong>First thing to do:</strong> complete P1–P3, then S1–S6 on the real phone. If WOTBC’s translation credentials are still pending, keep moving through the preparation and pastor sections.</p>
+</section>
+<section class="section" id="evidence">
+<h2>The baseline behind this plan</h2>
+<p>Builds checked September 21, 2026. WOTBC’s app, database, translation processor, public discovery and tunnel passed status checks. The backup was less than 48 hours old, its checksums passed, and the private recording inventory matched. That proves health and backup consistency, not manager sign-in, provider setup, audible playback or translation quality.</p>
+<div class="table-wrap"><table><thead><tr><th>Part</th><th>Use for this round</th><th>Boundary</th></tr></thead><tbody>
+<tr><td>Android</td><td><a href="https://github.com/edydex/heritage_study_bible/releases/tag/v1.1.52-preview.1">1.1.52-preview.1</a>, code 55; <code>c2e1c0c</code></td><td>Published download/native checks passed, including Community-book playback; physical phone acceptance remains open.</td></tr>
+<tr><td>Web reader</td><td><a href="https://heritage.faith/#/settings/sync">heritage.faith</a>; last verified <code>c2e1c0c</code></td><td>Real two-browser manual sync passed previously. Automatic Sync is included; physical-device acceptance remains.</td></tr>
+<tr><td>SyncShow</td><td><a href="https://github.com/edydex/heritage-preview-builds/releases/tag/syncshow-v1.4.0-preview.33">Windows / Mac / Linux Preview 33 installers</a>; <code>70d16d0</code></td><td>Downloaded package/launch checked. Do not substitute a newer source checkout or an older installed app without recording it.</td></tr>
+<tr><td>Community / translation</td><td><code>09dc4ab</code> / <code>674c013</code></td><td>Manager sign-in verified; provider and live device acceptance remain open.</td></tr>
+<tr><td>Recording → sermon</td><td>Unpublished local work beyond this set</td><td>A3 stays blocked until a tested workflow is delivered. A1/A2 still apply to existing archive review.</td></tr>
+</tbody></table></div>
+<p class="muted">Android APK SHA-256: <code>e47e28dd85c4a85953fb9f74f8bf1709490874b1807f8a565303eb13ba120d2e</code>. Use the exact source versions listed above for this test baseline.</p>
+<p><a href="sunday-operator-guide.md">Sunday operator guide</a> · <a href="android-preview.md">Android update instructions</a> · <a href="verification/2026-09-14-automatic-sync.md">Automatic Sync evidence</a> · <a href="verification/2026-09-14-committed-recognition.md">Known recognition issue</a> · <a href="verification/api-test-budget.json">API budget ledger</a> · <a href="deep-testing.md">Text walkthrough</a></p>
+</section>
+</main>
+<footer>A dated, local checklist for a real rehearsal. It does not control your apps or automatically mark earlier engineering checks as passes.</footer>
+<script id="walkthrough-data" type="application/json">
+[
+  {
+    "id": "preflight",
+    "title": "P · Preflight",
+    "timing": "Before either session",
+    "intro": "Clear these first. A blocked provider setup only blocks the paid translation section.",
+    "cases": [
+      {
+        "id": "P1",
+        "title": "Install the agreed builds without losing data",
+        "steps": [
+          "Export or otherwise retain a recoverable copy of important personal data. Keep the previous SyncShow installer and its existing profile. Ask the server operator to confirm the recent backup is usable; do not perform a destructive restore on the church server.",
+          "Use Settings → More settings to check for Android 1.1.52-preview.1, or install its direct APK over the existing app. The checker can detect this numeric-version update from earlier builds through 1.1.51. Quit SyncShow and install the published Preview 33 package for your computer. Record the actual versions and devices above.",
+          "Open an existing Bible note and an existing service before creating rehearsal content."
+        ],
+        "expect": "Existing data is present, the Bible opens, and the versions match the plan. A clean reinstall alone is not an update-preservation test.",
+        "hint": "If the tablet is an iPad, test the web remote there. Android release evidence does not imply a native iOS app was tested."
+      },
+      {
+        "id": "P2",
+        "title": "Prove the three kinds of access",
+        "steps": [
+          "Open Heritage Settings → Sync and confirm the personal account used by both reader devices.",
+          "Open WOTBC in Heritage as the intended church member and check access to a member resource.",
+          "Open https://wotbc.heritage.faith/admin as the intended manager. Enter Plan a service and Live translation. Pair SyncShow with WOTBC and approve the presentation/translation permissions it requests."
+        ],
+        "expect": "Each intended role reaches its own screens. Personal-sync login is not mistaken for manager permission; an ordinary member cannot enter manager controls.",
+        "hint": "Use a separate signed-out browser for public checks. Never paste sign-in links, passwords or pairing credentials into this checklist."
+      },
+      {
+        "id": "P3",
+        "title": "Prepare the service, screens and audio route",
+        "steps": [
+          "Create DEEP TEST — date with a bilingual song, a Bible passage, sermon notes, one image and one short video. Keep rehearsal publication separate from existing church resources.",
+          "Label the real English, Russian and stage outputs. Connect the pastor tablet to the intended Wi-Fi. Identify the actual capture input and headphones.",
+          "For translation, have the authorized server operator finish WOTBC provider configuration and confirm the chosen profile is usable. Record the selected models and sharing/overage choice; otherwise mark the translation cases Blocked."
+        ],
+        "expect": "Everyone knows which app/device controls what. There is one deliberate audio source and one capture input; playback is not feeding back into the selected input.",
+        "hint": "Healthy server status is not a provider test. Do not copy credentials from another machine as an unreviewed shortcut."
+      }
+    ]
+  },
+  {
+    "id": "sync",
+    "title": "S · Bible and personal sync",
+    "timing": "Desk · 25–35 minutes",
+    "intro": "Start with manual sync to isolate account problems, then test automation. Use notes labeled DEEP TEST so real writing is easy to distinguish.",
+    "cases": [
+      {
+        "id": "S1",
+        "title": "Phone sign-in, restart and offline Bible",
+        "steps": [
+          "On the physical phone, request the real sign-in email and open the link using the normal phone flow. Confirm it returns to Heritage successfully.",
+          "Open a Bible chapter and an existing note. Close and reopen the app, then turn on airplane mode and reopen that already available Bible content.",
+          "Navigate to the next chapter, create a labeled note offline, and restart once more. Restore connectivity."
+        ],
+        "expect": "The real email flow works, existing and new local data survive restart, and available Bible content remains readable offline. A lack of internet does not trap navigation."
+      },
+      {
+        "id": "S2",
+        "title": "Manual notes and reading position in both directions",
+        "steps": [
+          "On device A create DEEP TEST A in a chosen verse, then Sync now. On device B, Sync now and find the same note.",
+          "Edit that note on B, sync B then A, and confirm the edit. Add DEEP TEST B and repeat the opposite direction.",
+          "Advance reading position on A and sync both. While B is actively reading another chapter it should stay there. Reopen the reader from its normal starting point to check saved resume behavior."
+        ],
+        "expect": "The supported personal notes and saved position converge both ways. Synchronization does not unexpectedly navigate the actively open reader.",
+        "hint": "The public web reader can be device B using manual Sync now."
+      },
+      {
+        "id": "S3",
+        "title": "Automatic Sync stays out of the way",
+        "steps": [
+          "On Android 1.1.52-preview.1 or the updated web reader, open Settings → Sync. For a new installation Automatic Sync starts off; an update preserves your previous choice. Enable it and restart the app.",
+          "Open the Bible and navigate immediately. Leave it foregrounded and online with no text editor focused. After the initial delay (about 10 seconds, possibly longer while busy), check the last-sync status.",
+          "Create a note, leave editing, and wait for the next cycle: about 3 minutes after the previous attempt completes. Sync the second device manually to confirm receipt; repeat with B making the change and A receiving automatically."
+        ],
+        "expect": "The preference survives restart, launch/navigation remain responsive, and a real background sync cycle transfers the notes. No second tap on Sync now is needed on A.",
+        "hint": "This is foreground automation, not a promise to run every 3 minutes with the phone locked. Two automatic clients require two builds containing the feature."
+      },
+      {
+        "id": "S4",
+        "title": "Offline, background and toggle-off behavior",
+        "steps": [
+          "With Automatic Sync on, go offline, edit a labeled note and continue reading. Return online and to the foreground, leave editing, and allow the scheduler to retry.",
+          "If a failed attempt occurred, allow for backoff: approximately 6, 12, 24, then at most 30 minutes. Use Sync now if you need to distinguish an account problem from waiting; record that it was manual.",
+          "Turn Automatic Sync off. After any in-flight sync finishes, make another labeled change and wait longer than 3 minutes. Verify it is not sent until manual sync. Turn automation back on if that is your preference."
+        ],
+        "expect": "Offline data stays safe; background/locked operation does not promise timers. Automatic attempts resume without a burst of duplicates, and turning the option off stops new automatic attempts.",
+        "hint": "An already started request may finish after the toggle is disabled. Do not call a manual recovery an automatic-sync pass."
+      },
+      {
+        "id": "S5",
+        "title": "Conflicting and concurrent edits preserve writing",
+        "steps": [
+          "Sync both devices first. Disconnect B, then edit the same labeled note differently on A and B. Reconnect and sync both.",
+          "Follow the app’s conflict review and keep the intended version; confirm the other text is available to review before resolving.",
+          "On a slower connection, start syncing a longer labeled note and immediately continue typing. After the request finishes, reopen the note and sync again."
+        ],
+        "expect": "There is no silent loss of either conflicting version. Text entered during a request survives in both the visible editor and saved storage, and reaches the other device after resolution.",
+        "hint": "Record the two exact labeled texts if something disappears. Do not erase the account to recover from this test."
+      },
+      {
+        "id": "S6",
+        "title": "Reading-plan progress and ordinary use",
+        "steps": [
+          "Choose a test reading plan and mark one reading complete on A. Sync both devices and check B’s corresponding progress.",
+          "On B change supported progress, sync back and reopen the plan. Read and annotate for 10 minutes while Automatic Sync is enabled on A.",
+          "Record any heat, stutter, battery change or unexpected navigation. During the full rehearsal, observe the same phone again.",
+          "From a different chapter, search Joh 3:16 once. It should bring verse 16 into view immediately. Open a saved note on another chapter once; the referenced verse should be visible.",
+          "Try Luk 12:34, then Jo 3 and Ma 5. Choose a book in the ambiguity popup; unavailable chapters explain why they cannot be selected."
+        ],
+        "expect": "Supported plan progress converges and normal reading feels unchanged. Battery observations are recorded as observations, not a measured efficiency guarantee."
+      }
+    ]
+  },
+  {
+    "id": "resources",
+    "title": "R · Church songs and sermon notes",
+    "timing": "Desk · 15–20 minutes",
+    "intro": "Use the real manager/member roles and one labeled resource. Avoid testing public sharing with private sermon preparation.",
+    "cases": [
+      {
+        "id": "R1",
+        "title": "Song edit → prepare → read",
+        "steps": [
+          "Add or edit the rehearsal song through SyncShow/Community, including the English and Russian verses and chorus order.",
+          "Reopen it from the other preparation entry point and add it to the test service.",
+          "Open the intended shared song in Heritage as a member; compare the actual lyrics and selected version. Confirm ^1/^2 cues become verse headings, dashed slide dividers become paragraph gaps, and the sung lines are unchanged in both languages. Press Share song: confirm Link copied, scan the QR code on a second device, and compare the opened song. If clipboard permission is blocked, the popup must offer manual copying without claiming success. Explicitly save it offline, disconnect that phone, and reopen it."
+        ],
+        "expect": "The same intended song/version appears in preparation and Heritage, both languages retain their text, and the explicitly saved resource opens offline."
+      },
+      {
+        "id": "R2",
+        "title": "Sermon notes appear on the correct passage",
+        "steps": [
+          "Create a labeled sermon with one primary Bible passage, a second mentioned passage and short reviewed notes.",
+          "Keep it private first and check a signed-out browser cannot read the private preparation. Publish only the harmless rehearsal resource to the intended audience.",
+          "From Heritage, open the linked passage and its sermon resources. Verify title, passage, notes, formatting and return-to-Bible navigation. Edit the published notes and check the intended update."
+        ],
+        "expect": "The right passage leads to the right reviewed content. Private preparation remains private, and the reader does not lose its place."
+      },
+      {
+        "id": "R3",
+        "title": "Member-only, public and withdrawn resources",
+        "steps": [
+          "For the labeled resource, compare manager, member and signed-out access against the selected audience.",
+          "Change or withdraw its sharing deliberately, refresh each browser and try the old link again.",
+          "After the test, leave the harmless resource private or remove only the labeled rehearsal copy, according to the intended church workflow."
+        ],
+        "expect": "Fresh server access matches the selected audience and withdrawal. Previously downloaded/offline copies may remain on a device; withdrawal is not remote deletion of an exported copy."
+      },
+      {
+        "id": "R4",
+        "title": "Published, Unlisted and Private songs",
+        "steps": [
+          "Use one labeled rehearsal song. In Song library, click its publication dropdown and choose Published. Wait for Saved without leaving the list, then reload to confirm it persisted.",
+          "In a signed-out browser, find it on /songs. Search by both titles, switch Русский/English, open it and return; compare both sets of words.",
+          "Refresh church resources in Heritage Bible and find the same published song in Songs.",
+          "Choose Unlisted from the row dropdown and wait for Saved. The public list and refreshed Heritage catalog must omit it, while its direct public link still opens.",
+          "Choose Private from the row dropdown and wait for Saved. Its title and lyrics must disappear publicly; old song pages and previously issued public links must stop working.",
+          "Repeat a visibility change using row checkboxes → Edit → Songbook publication. Leave the rehearsal songs Private afterwards."
+        ],
+        "expect": "Individual and bulk choices control fresh public access. Private data and uploaded files are never included. Previously downloaded copies may remain offline."
+      },
+      {
+        "id": "R5",
+        "title": "Church workspace navigation on phone and desktop",
+        "steps": [
+          "Open Song library, Sermon library, Media library and a sermon editor. Open the hamburger on each page and navigate using its full-size workspace choices.",
+          "Check that the current section is highlighted and the mobile drawer closes after navigation. Visit Plan a service and confirm its compact menu still works."
+        ],
+        "expect": "All church admin pages provide consistent reachable navigation; the planner keeps its compact layout."
+      },
+      {
+        "id": "R6",
+        "title": "Phone pull-down refresh and saved lyrics during failure",
+        "steps": [
+          "Publish a clearly labeled bilingual rehearsal song. On the updated phone, open Community → Songs and drag downward from the top until Release to refresh appears. Open the song and read both languages so its words are saved.",
+          "Turn on airplane mode, return to Songs, and pull down again. A connection failure may be immediate; a stalled request stops after about five seconds. Open the saved song and switch EN/RU. Restart Heritage and try again offline.",
+          "Restore connectivity. Change only the rehearsal song to Private, then refresh successfully. Confirm it disappears from the Community list. Check an existing Bible note is untouched."
+        ],
+        "expect": "Failed refresh shows a small message and keeps the last successful list and previously opened words accessible. Successful refresh follows Published status. Personal notes and Bible downloads survive.",
+        "hint": "A song never opened/downloaded needs a connection once. Existing songs are not automatically published. Test both a short pull that cancels and a deliberate pull; normal scrolling must remain comfortable."
+      },
+      {
+        "id": "R7",
+        "title": "Song tags sort by category and then title",
+        "steps": [
+          "Create or use three labeled rehearsal songs with titles ending Alpha, Middle, and Zulu. Assign Choir to all three; assign Solo and Communal to additional rehearsal songs if available.",
+          "In Songs, enable the Tags column if your saved column preference hides it. Click Tags to sort and confirm Alpha → Middle → Zulu within Choir. Reverse the category sort and check the same title order inside each group.",
+          "Filter by Choir, edit one song to Solo, and confirm the list/filter updates. Leave only intended labels and sharing on the rehearsal songs."
+        ],
+        "expect": "Solo, Choir, and Communal are selectable tags; filters work and category ordering has a predictable alphabetical secondary sort."
+      }
+    ]
+  },
+  {
+    "id": "calendar",
+    "title": "E · Church calendar",
+    "timing": "Desk · 10–15 minutes",
+    "intro": "Use clearly labeled rehearsal events. Restore the church defaults afterwards; do not change real events just to test.",
+    "cases": [
+      {
+        "id": "E1",
+        "title": "Calendar privacy and Events/Recurring filters",
+        "steps": [
+          "In Events → Calendar settings, record the current default visibility. Create three rehearsal events: Church default, Public, and Members only. Make one weekly series with an end date.",
+          "In a signed-out browser use the Calendar button on the church home, then open Community Home → Calendar on the phone as a signed-in member. Events starts checked and Recurring unchecked; toggle Recurring and inspect dates and details.",
+          "If authorized for the rehearsal, change the default visibility and confirm only events using Church default follow it. Explicit Public/Members choices stay unchanged. Restore the original default and cancel the rehearsal events."
+        ],
+        "expect": "Anonymous visitors see only public events/series. Members can see member events. Turning a filter off hides its category and selected details. Private titles and locations do not leak into the public feed."
+      },
+      {
+        "id": "E2",
+        "title": "Date-click creation and Pacific recurring times",
+        "steps": [
+          "Open Events → Calendar settings. Confirm WOTBC uses America/Los_Angeles. Save the default once, reload, then click a date and create a clearly labeled event at 10:00 AM.",
+          "Create a weekly 10:00 AM rehearsal series across the November clock change, with an explicit ending date. Browse both months in the admin preview and Community calendar. Also create a three-day rehearsal event: it should be one bar within a week, continue on the next row across a week boundary, and open its own details page when clicked. Reload that page and return to the calendar. Check an old event saved with PST in Firefox. The optional registration website can be blank; entering test should identify that field instead of showing a generic save error.",
+          "Open an occurrence to edit the series, verify the whole-series explanation, and compare its time after saving. Cancel the rehearsal events when finished."
+        ],
+        "expect": "Date-click creation pre-fills the chosen date and saved time zone. WOTBC follows Pacific daylight saving automatically; 10:00 AM stays 10:00 AM after the clock change. Existing event times do not move when the default zone changes."
+      }
+    ]
+  },
+  {
+    "id": "show",
+    "title": "H · Prepare → Load → Show",
+    "timing": "Desk first; repeat on real outputs",
+    "intro": "English, Russian, stage, media and offline behavior each need their own observation.",
+    "cases": [
+      {
+        "id": "H1",
+        "title": "Save and reopen a service from both entry points",
+        "steps": [
+          "In Community Plan a service, arrange the test song, Scripture, sermon and media. Save and reopen.",
+          "Open the same service in SyncShow Prepare. Change one harmless item or order, save, and reopen in Community.",
+          "Save translation direction, profile, optional notes and speech choices for the service without starting translation."
+        ],
+        "expect": "The intended service/order is shared and settings survive reopening. Preparation alone does not activate the microphone or start paid processing."
+      },
+      {
+        "id": "H2",
+        "title": "Load complete content and check every output",
+        "steps": [
+          "Load the service and wait until its package/assets are ready. Enter Show and move through every test item.",
+          "Read the actual English and Russian outputs separately. Check line wrapping, punctuation, verse/chorus order and Scripture references.",
+          "Check the stage-facing screen’s current/next material. Play the short video and image; confirm the intended audio destination and end-of-media behavior."
+        ],
+        "expect": "Each physical output shows its assigned content legibly, including stage information and media. No operator controls or private notes appear on the congregation screen."
+      },
+      {
+        "id": "H3",
+        "title": "Continue a loaded presentation offline",
+        "steps": [
+          "With the package fully loaded, disconnect only the presentation computer’s network; leave the shared church infrastructure running.",
+          "Advance and go back through the song, Scripture, image and video. Check every output again.",
+          "Reconnect, return to Prepare, and deliberately reload if accepting newer server changes."
+        ],
+        "expect": "The already loaded show continues without internet or Community. Restoring connectivity does not silently replace the running show with different content.",
+        "hint": "This does not promise offline cloud translation or download of media that was never loaded."
+      },
+      {
+        "id": "H4",
+        "title": "Open, hide and close translation screens",
+        "steps": [
+          "Without a loaded slideshow, use Open screen for the needed translation output.",
+          "Try Hide, show it again, then Close screen. Load a slideshow afterward and repeat the transition.",
+          "Observe the operator, congregation and stage screens while doing this."
+        ],
+        "expect": "Hide gives the intended blank output; Close screen removes that output window. Display visibility changes do not themselves start/stop the translation session or speech generation."
+      },
+      {
+        "id": "H5",
+        "title": "Prepare a sermon and add all its slides",
+        "steps": [
+          "Open Prepare a sermon → New sermon. Give it a rehearsal title, speaker, date and language. Add a main point, exact Bible passage, image and short video. Enter/check English and Russian text, preview the stage screen, and save.",
+          "Reopen the sermon and verify every slide. In Plan a service → Sermon, choose it from the newest-added-first dropdown and click Add whole sermon. Save and reopen the service.",
+          "Compare the copied slides and media with the sermon, load the service in SyncShow, and check English/Russian/stage outputs. Disconnect only after loading and verify the media still play.",
+          "Add an Other slide with text, an uploaded picture, a brace, an outline circle and a filled circle. Move, resize and rotate the objects; change their order. Select words and apply a highlight. Save and reopen the sermon.",
+          "Check English, Russian and Stage-Facing Screen previews. Add the whole saved sermon to a service and open it in SyncShow Preview 33. Compare the objects and highlights, then disconnect after Load and advance through the slide offline.",
+          "Check the sermon picker is above Status/Save in the left pane and object tools sit beside the slide. Right-click a slide and open Slide settings; edit its name, close, save and reopen.",
+          "Add a passage using 1 chr 3 7-10. Try Ma 5 3-9 and choose Matthew; Malachi should explain its chapter limit. Confirm the inserted verses.",
+          "Add an object and click outside text entry, then press Ctrl+Z (Windows/Linux) or Command+Z (Mac). The slide change should undo. Type inside text and use the same shortcut; it should undo typing instead.",
+          "Hover over a song title in the song collection, public songbook and service song list; check its first section. Try keyboard focus and Escape too."
+        ],
+        "expect": "Sermon slides are reusable and saved independently. Adding the whole sermon copies its current saved slides, notes and media into the service. Later sermon edits do not silently alter the saved service.",
+        "hint": "An empty or unsaved deck cannot supply slides. The manuscript/passages workflow remains under More; public sermon publication is still a separate reviewed action."
+      }
+    ]
+  },
+  {
+    "id": "pastor",
+    "title": "T · Pastor teaching and any remote",
+    "timing": "Church · 15–20 minutes",
+    "intro": "Use the actual tablet and projector. Stylus-only is optional and should stay off for ordinary finger testing.",
+    "cases": [
+      {
+        "id": "T1",
+        "title": "Persistent pen, highlight and the fading pointer",
+        "steps": [
+          "Pair the tablet through Remote Control, expand Teach and select the intended congregation output.",
+          "Draw with pen and highlighter in several colors/widths. Try Undo and Clear. Verify marks line up on the actual projected slide.",
+          "Select Pointer and draw continuously for 3 seconds. Watch the start of the trail disappear while the newer end remains. Stop and wait approximately 1 second. Switch back to pen."
+        ],
+        "expect": "Each pointer fragment fades progressively over roughly 1 second; a long trail does not wait for pen-up to vanish all at once. Persistent ink remains until its explicit removal. Tablet drawing does not scroll the page.",
+        "hint": "If using an actual stylus, optionally try stylus-only. Some web/browser combinations report it as touch or mouse; keep the normal mode usable."
+      },
+      {
+        "id": "T2",
+        "title": "Pastor gallery and host-wide slide-change notice",
+        "steps": [
+          "On the tablet open the nearby-slide gallery, select a nearby slide, then use Show all to choose one farther away.",
+          "Have a second remote use next/previous or choose another slide. Observe the host after each confirmed remote change.",
+          "Dismiss the host notice once and allow another to expire. Look at the projector and stage screen throughout."
+        ],
+        "expect": "The confirmed slide changes everywhere. The SyncShow host gets a screen-wide notice for slide changes from any remote, lasting about 6 seconds unless dismissed. The notice does not appear on congregation or stage outputs."
+      },
+      {
+        "id": "T3",
+        "title": "Remote reconnect and host control stay predictable",
+        "steps": [
+          "Disconnect the tablet’s Wi-Fi. Continue changing slides from the host, then reconnect the tablet.",
+          "Check the tablet reflects the current slide before choosing another. Change slides from the host while the tablet gallery is open.",
+          "Return to the earlier slide and inspect ink behavior; record what persists and whether it matches the teacher’s expectation."
+        ],
+        "expect": "No stale remote action replays on reconnection, the gallery catches up to the confirmed slide, and the host remains in control. Lesson ink saving/replay after closing the Show is outside this release."
+      }
+    ]
+  },
+  {
+    "id": "translation",
+    "title": "L · Translation and listening",
+    "timing": "Church · 35–50 minutes",
+    "intro": "Run the short meaning check before the full sermon. WOTBC provider and manager prerequisites must pass first. All paid testing stays within the previously authorized total $20.",
+    "cases": [
+      {
+        "id": "L1",
+        "title": "One session, started from either place",
+        "steps": [
+          "Choose the test service in SyncShow, set the intended direction, and start translation with generated speech off. On the mixer computer choose Connect this mixer and the correct input; speak a short phrase and check its level meter.",
+          "Open the same service’s Live translation controls in Community. Compare the acknowledged running state, direction and speech choice.",
+          "Stop from Community, confirm capture/session stops, then start from Community and confirm SyncShow sees the same session. Stop again before changing the setup."
+        ],
+        "expect": "Either entry point controls one authoritative service session. Simply opening a page does not capture audio. Stop is acknowledged by both controllers and there is no duplicate billable session."
+      },
+      {
+        "id": "L2",
+        "title": "Short English ↔ Russian meaning check",
+        "steps": [
+          "Use 60–90 seconds of the authorized WOTBC sermon starting at 41:32, plus a short English source passage. Have a bilingual listener first write down the actual important wording, names, numbers, Scripture references and negations without relying on the AI transcript.",
+          "Run Quality, speech off, notes off. Compare both recognized source and translated text with that reference. Record at least five source-end → audience-caption delay observations using the actual audio and screen.",
+          "Repeat the exact excerpt with relevant sermon notes enabled. Check whether terminology improves and whether the output invents anything present only in the notes. Repeat the direction check with English → Russian."
+        ],
+        "expect": "No reversal/omission of important meaning or fabricated sermon content. The bilingual listener accepts both directions and identifies whether notes helped. Record delay and agree whether it is usable; no unmeasured latency promise counts as a pass.",
+        "hint": "A previous Russian test confused a word meaning condescension with distortion. Listen for actual errors, not merely fluent phrasing. A delay measured after an internal recognition window is not total audience delay."
+      },
+      {
+        "id": "L3",
+        "title": "Economy and note sharing on the same excerpt",
+        "steps": [
+          "Check the budget ledger and actual provider usage before starting. At this plan’s date, $0.79 of $20 was conservatively accounted, with no pending reservation; this is not a live balance. Reserve no more than $2 of additional spending for the initial short comparison and check usage again before continuing.",
+          "Select Economy only after its project, sharing and overage behavior are understood. Run the same short excerpt without notes, then with notes if you explicitly enable that session’s sharing choice.",
+          "Compare important meaning, delay and terminology with L2; record the actual selected models. Stop if costs are unknown enough that the remaining authorized budget cannot be established."
+        ],
+        "expect": "Economy remains a usable optional choice, with honest quality/cost results. Notes are optional, and shared-data notes need an intentional per-session choice. The word Economy never counts as proof of free usage.",
+        "hint": "The $2 checkpoint is a manual test limit, not an app-enforced hard cap. Service usage is partial and can exclude unknown costs. Do not spend beyond the cumulative $20 authorization."
+      },
+      {
+        "id": "L4",
+        "title": "Text displays and voice generation are independent",
+        "steps": [
+          "Run a brief live input with speech off. Try full-screen text, lower third, ticker and text off on the chosen output. Confirm no pulpit video appears on these presentation outputs.",
+          "Enable Generate translated speech, listen on headphones, then disable it during a sentence. Watch the operator/usage evidence for new speech requests, and keep speaking.",
+          "After text has continued for a while, re-enable speech. Then turn only the text display off, leaving speech enabled."
+        ],
+        "expect": "Text continues with generated speech off and no new TTS requests are made. Turning speech off clears queued translated playback; turning it back on starts current content instead of reading the backlog. Text visibility and server-side speech generation remain independent.",
+        "hint": "A phone’s Listen to selection is local playback preference. It does not replace the operator’s Generate translated speech switch."
+      },
+      {
+        "id": "L5",
+        "title": "Audience phone, live page and translation-only page",
+        "steps": [
+          "On the actual phone open https://wotbc.heritage.faith/live. Check the intended Word of Truth channel/service selection and play the original video when a playable service is available.",
+          "Choose translated listening and text. Confirm you do not unintentionally hear original and translated speech together. Measure perceived alignment; adjust the available delay if needed.",
+          "Open /translate for an in-person listener, try the floating translation view where supported, rotate the phone, lock/unlock it and return to playback."
+        ],
+        "expect": "The intended WOTBC service/source is shown, text-only attendance works without a video feed, and supported playback resumes predictably. Unsupported floating-view/browser behavior has a usable normal-page fallback.",
+        "hint": "Record the real phone/browser. Browser automation alone does not prove audible speech or background audio support. An offline YouTube channel is not itself a translation failure."
+      },
+      {
+        "id": "L6",
+        "title": "Pause, stop and budget after the short test",
+        "steps": [
+          "Pause the audio source for 20 seconds, then speak again. Check that silence does not produce invented sermon text.",
+          "Stop translation from the other controller and confirm capture, text delivery and generated speech finish/stop as intended. Verify no new processing keeps accumulating afterward.",
+          "Review Service usage and provider usage, record any unknown amounts, update the cumulative test ledger and keep the total within $20 before approving the long rehearsal."
+        ],
+        "expect": "Silence and stopping do not create phantom content or leave an unnoticed running session. Final usage is recorded honestly; unknown costs are not treated as zero."
+      }
+    ]
+  },
+  {
+    "id": "recovery",
+    "title": "F · Recover without losing the service",
+    "timing": "Church · 10–15 minutes",
+    "intro": "Disconnect one test device at a time. Do not power off shared infrastructure during other people’s work.",
+    "cases": [
+      {
+        "id": "F1",
+        "title": "Capture and listener network interruption",
+        "steps": [
+          "During a short harmless phrase, disconnect the capture computer’s network for about 15 seconds. Watch both operator status and listener display. Keep the already loaded presentation moving.",
+          "Reconnect using the indicated recovery action. Speak a new clearly different phrase and verify current content arrives once.",
+          "Separately disconnect/reconnect one audience phone while the source continues."
+        ],
+        "expect": "The operator sees the interruption, loaded Show keeps working, reconnect reaches the current session without duplicating old text or flooding speech backlog, and one disconnected listener does not disrupt everyone."
+      },
+      {
+        "id": "F2",
+        "title": "Restart the client and explain the recovery",
+        "steps": [
+          "With no important unsaved edits, close/reopen the listener and remote. Rejoin the same session.",
+          "After stopping translation, close/reopen SyncShow, load the saved test package and find the service’s saved settings.",
+          "Have the volunteer explain the recovery steps unaided. Record any hidden setting, missing message or expert-only step."
+        ],
+        "expect": "Saved work remains available, rejoining does not silently start capture or another session, and the recovery can be performed by the intended volunteer. Server restore/reboot drills are a separate scheduled maintenance test."
+      }
+    ]
+  },
+  {
+    "id": "archive",
+    "title": "A · Recordings and sermon publication",
+    "timing": "After stopping the test service",
+    "intro": "Archive review is already available. The final attachment case deliberately waits for the unpublished work to be delivered.",
+    "cases": [
+      {
+        "id": "A1",
+        "title": "Review the finished text-only and spoken sessions",
+        "steps": [
+          "Stop the service and allow finalization. Open Recorded services → Browse recordings from the manager workspace or an appropriately permitted SyncShow connection.",
+          "Find the exact session by time/service and inspect original and translated transcripts. Open both the text-only session and the one with generated speech.",
+          "Play available audio, pause, seek near its end and reopen the record. Compare the transcript/session identity with what was actually run."
+        ],
+        "expect": "The correct completed session and languages are retained. Text-only records are valid without fabricated audio. Available audio really plays and seeks on the intended device.",
+        "hint": "Preview 29 may need its separate recording-review permission approved. A new permission problem is not proof the archive disappeared."
+      },
+      {
+        "id": "A2",
+        "title": "Long recording and private access",
+        "steps": [
+          "After the full rehearsal, open its full-length archive on the operator computer and a phone with appropriate access.",
+          "Play from the start, seek to the middle and near the end, leave/reopen it, and watch for freezing, browser crashes or excessive delay.",
+          "Try the private recording link in a signed-out browser and with an unprivileged member session."
+        ],
+        "expect": "The full-length recording remains usable on real devices and unauthorized access is denied. Record memory/phone trouble; short synthetic playback does not establish this result.",
+        "hint": "The existing review loads full audio into memory, so this is a real acceptance risk. There was also an unresolved internal-browser preview crash in local attachment work."
+      },
+      {
+        "id": "A3",
+        "title": "Attach → review → publish → withdraw a sermon recording",
+        "steps": [
+          "Prerequisite: deliver the newer recording-to-sermon workflow in a named server/app build and record those versions. Until then choose Blocked; do not hunt for this control in Preview 29.",
+          "With a harmless test recording, choose transcript only, audio only, then both across separate labeled drafts. Interrupt/resume one upload and retry; confirm no duplicate attachment.",
+          "Review the private draft, publish only the selected intended content, open it from the Bible passage as a signed-out/member reader as appropriate, then withdraw and retry fresh links."
+        ],
+        "expect": "Selected transcript/audio attaches once, is private before approval, plays after intentional publication, and fresh access is removed after withdrawal. Test full-length audio too before calling this feature ready.",
+        "hint": "Not in the first frozen baseline. Existing preparation/publication tests and archive browsing can be completed while this case is blocked."
+      }
+    ]
+  },
+  {
+    "id": "rehearsal",
+    "title": "G · The full service rehearsal",
+    "timing": "45–60 minutes or one actual sermon",
+    "intro": "Only start after the short critical cases for the chosen service mode pass.",
+    "cases": [
+      {
+        "id": "G1",
+        "title": "A volunteer runs the whole service",
+        "steps": [
+          "Choose one already accepted profile/direction/display/speech combination. Check the remaining paid-test budget. Record initial phone battery and the source video/time. Use the real mixer path for this rehearsal even if a saved excerpt was easier earlier.",
+          "Have the volunteer open the apps, select the service, Load, check outputs, start capture, present the song/Scripture/sermon, let the pastor use ink/pointer/gallery, and monitor translation. Do not coach unless needed; write down each intervention.",
+          "Run the full sermon, with a bilingual listener checking meaning at the beginning, middle and end. Track at least five audience-delay observations throughout, physical audibility, device heat/battery and dropped/repeated material.",
+          "Stop translation, review usage and the completed recording, confirm reading notes still exist, and complete A2. Export this checklist and decide which failures require fixes before a supervised pilot."
+        ],
+        "expect": "The actual workflow completes without expert rescue, lost work, wrong outputs, private leaks or unaccepted translation errors. Costs stay within authorization. The volunteer can repeat it next week.",
+        "hint": "A successful local-file run does not prove the physical mixer path. A supervised pilot can omit blocked features, but those omissions must be explicit."
+      }
+    ]
+  },
+  {
+    "id": "service-flow",
+    "title": "N · New service flow, cues and church books",
+    "timing": "Current builds on the real presentation computer",
+    "intro": "Use a disposable rehearsal service. Keep the actual Sunday plan intact. These checks are not automatically marked passed by CI.",
+    "cases": [
+      {
+        "id": "N1",
+        "title": "Readings, songs and reusable artwork",
+        "steps": [
+          "Create a rehearsal service: confirm Welcome appears first. Edit its bottom topic on English and Russian screens, then reopen it.",
+          "Add Psalm 119:162–175 as a reading. Confirm one numbered title parent, passage children and a final blank. Add a song afterward: it must be a sibling.",
+          "Re-add Good and Gracious King from the library. Step forward through Refrain and all repeat/chorus recalls. Check English, Russian and stage-facing outputs.",
+          "Add Blank and Closing from Media. Remove the automatic blank if desired, save, reload and load the service in SyncShow."
+        ],
+        "expect": "Each Next step follows the planned order. No raw repeat labels, unwanted nesting or missing images. Existing service copies are unchanged.",
+        "hint": "Old song snapshots and already split readings are preserved; use newly added entries for this parser/pagination test."
+      },
+      {
+        "id": "N2",
+        "title": "Automatic translation from the named mixer input",
+        "steps": [
+          "Choose and remember the real mixer/USB/line-in/virtual input in SyncShow Translation controls. Prepare the matching service translation plan and select text output and optional phone audio.",
+          "Right-click the intended slide in Community: add Start Translate. Add Stop Translate later. Save, refresh its translation plan if required, and reload the service in SyncShow.",
+          "Advance to the slide before Start. Confirm preparation completes but no words are transcribed before Start. Advance through Start and Stop using Next only.",
+          "Rehearse jumping forward/backward, an input unplug/reconnect, a closed Show and a temporarily disconnected network. Do not start another paid session while testing a failed Stop."
+        ],
+        "expect": "Preparation stays quiet. Translation starts and stops at the marked slides, uses the named input and reports failures. It never silently switches to the built-in microphone or stops another operator’s session.",
+        "hint": "Record source, device, language direction, notes choice, speech setting and measured delay. Provider tests use the approved budget."
+      },
+      {
+        "id": "N3",
+        "title": "Community Books, downloads and sentence following",
+        "steps": [
+          "Sign into the intended church, then open Books from Resources or Community Home. Its member-only book should appear automatically; pull down or press Refresh to retry.",
+          "Play, seek by paragraph, hold Play/Pause for controls, rewind ten seconds, change chapter while paused, and reopen the book to check resume.",
+          "Listen while watching the active sentence. Text should move only when that sentence leaves the readable area. Record any wrong boundary or excessive jump.",
+          "Download the book and audio. Interrupt and resume once, then enable airplane mode, reopen the app and play a different downloaded chapter. Lock the screen and check playback continues. Remove the copy through Internal Storage. In a separate signed-out or nonmember profile, check the same book and audio links."
+        ],
+        "expect": "The book uses the normal reader and audio library. Downloaded chapters work offline while the church account remains signed in, playback survives the locked screen, and a nonmember cannot retrieve the private book or audio. Paused chapter changes stay paused.",
+        "hint": "Native service playback and sign-out have emulator coverage. Verify real phone, headset and car behavior separately. Browser storage can be evicted; expired church sign-in requires reconnection."
+      }
+    ]
+  }
+]
+</script>
+<script>
+'use strict';
+const plan=JSON.parse(document.getElementById('walkthrough-data').textContent);
+const labels={unrun:'Not run',pass:'Pass',fail:'Fail',blocked:'Blocked'};
+const key='heritage-deep-testing-20260914-v1';
+const cases=plan.flatMap(stage=>stage.cases);
+let state={schemaVersion:1,planDate:'2026-09-16',meta:{},results:{}};
+const saveState=document.getElementById('save-state');
+try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(saved&&saved.schemaVersion===1&&saved.meta&&saved.results){state={...state,meta:saved.meta,results:saved.results};}}catch{saveState.textContent='Saved results could not be read. Export this run before leaving the page.';saveState.dataset.error='true';}
+function result(id){const item=state.results[id];return {status:item&&Object.hasOwn(labels,item.status)?item.status:'unrun',notes:typeof item?.notes==='string'?item.notes:''};}
+function counts(){const c={pass:0,fail:0,blocked:0,unrun:0};for(const item of cases)c[result(item.id).status]++;return c;}
+function refresh(){const c=counts(),executed=c.pass+c.fail,percent=Math.round(executed/cases.length*100);document.getElementById('result-summary').textContent=executed+' / '+cases.length+' executed ('+percent+'%) · '+c.pass+' passed · '+c.fail+' failed · '+c.blocked+' blocked · '+c.unrun+' not run';document.getElementById('progress-fill').style.width=percent+'%';document.querySelector('[role=progressbar]').setAttribute('aria-valuenow',String(percent));for(const item of cases){const r=result(item.id),el=document.getElementById(item.id);el.dataset.status=r.status;el.querySelector('.result').textContent=labels[r.status];el.querySelector('.print-result').textContent='Result: '+labels[r.status]+(r.notes?'\nNotes: '+r.notes:'');}}
+function save(){state.updatedAt=new Date().toISOString();try{localStorage.setItem(key,JSON.stringify(state));saveState.textContent='Saved in this browser · '+new Date().toLocaleTimeString();saveState.dataset.error='false';}catch{saveState.textContent='Local saving is unavailable. Export results before leaving this page.';saveState.dataset.error='true';}refresh();}
+for(const input of document.querySelectorAll('[data-meta]')){input.value=typeof state.meta[input.dataset.meta]==='string'?state.meta[input.dataset.meta]:'';input.addEventListener('input',()=>{state.meta[input.dataset.meta]=input.value;save();});}
+for(const stage of plan){const link=document.createElement('a');link.href='#'+stage.id;link.textContent=stage.title;document.getElementById('case-nav').append(link);const section=document.createElement('section');section.id=stage.id;section.className='section';const top=document.createElement('div');top.className='stage-header';const h=document.createElement('h2');h.textContent=stage.title;const timing=document.createElement('small');timing.textContent=stage.timing;top.append(h,timing);section.append(top);const intro=document.createElement('p');intro.textContent=stage.intro;section.append(intro);for(const item of stage.cases){const r=result(item.id),detail=document.createElement('details');detail.className='case';detail.id=item.id;const summary=document.createElement('summary');const id=document.createElement('span');id.className='id';id.textContent=item.id;const title=document.createElement('strong');title.textContent=item.title;const badge=document.createElement('span');badge.className='result';summary.append(id,title,badge);const body=document.createElement('div');body.className='case-body';const ol=document.createElement('ol');for(const text of item.steps){const li=document.createElement('li');li.textContent=text;ol.append(li);}body.append(ol);const expected=document.createElement('p');expected.className='expected';const b=document.createElement('strong');b.textContent='Pass looks like: ';expected.append(b,document.createTextNode(item.expect));body.append(expected);if(item.hint){const hint=document.createElement('p');hint.className='hint';hint.textContent=item.hint;body.append(hint);}const fields=document.createElement('div');fields.className='result-fields';const statusLabel=document.createElement('label');statusLabel.textContent='Result for '+item.id;const select=document.createElement('select');for(const [value,text] of Object.entries(labels)){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}select.value=r.status;statusLabel.append(select);const noteLabel=document.createElement('label');noteLabel.textContent='Notes / evidence for '+item.id;const textarea=document.createElement('textarea');textarea.value=r.notes;textarea.placeholder='Device/build, steps, expected vs actual, time, evidence location';noteLabel.append(textarea);fields.append(statusLabel,noteLabel);body.append(fields);const print=document.createElement('p');print.className='print-result';body.append(print);select.addEventListener('change',()=>{state.results[item.id]={status:select.value,notes:textarea.value};save();});textarea.addEventListener('input',()=>{state.results[item.id]={status:select.value,notes:textarea.value};save();});detail.append(summary,body);section.append(detail);}document.getElementById('stages').append(section);}
+function report(){const c=counts();const lines=['# Heritage Deep Testing results','', 'Plan: 2026-09-14','Exported: '+new Date().toISOString(),'',`${c.pass+c.fail}/${cases.length} executed; ${c.pass} passed; ${c.fail} failed; ${c.blocked} blocked; ${c.unrun} not run.`,'','These are recorded operator results, not automatically verified app checks.',''];for(const [name,value] of Object.entries(state.meta))if(value)lines.push('## '+name,'',String(value),'');for(const stage of plan){lines.push('## '+stage.title,'');for(const item of stage.cases){const r=result(item.id);lines.push('### '+item.id+' — '+item.title,'','Result: '+labels[r.status],'','Expected: '+item.expect,'',r.notes||'No notes recorded.','');}}return lines.join('\n');}
+function download(content,extension,mime){const url=URL.createObjectURL(new Blob([content],{type:mime}));const a=document.createElement('a');a.href=url;a.download='heritage-deep-testing-'+new Date().toISOString().slice(0,10)+'.'+extension;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);saveState.textContent='Export requested. Check your browser downloads; the results remain saved here.';}
+document.getElementById('export-md').addEventListener('click',()=>download(report(),'md','text/markdown;charset=utf-8'));
+document.getElementById('export-json').addEventListener('click',()=>download(JSON.stringify({...state,exportedAt:new Date().toISOString(),cases:cases.map(item=>({id:item.id,title:item.title,expected:item.expect,...result(item.id)}))},null,2),'json','application/json'));
+document.getElementById('expand').addEventListener('click',event=>{const open=event.currentTarget.getAttribute('aria-expanded')!=='true';for(const detail of document.querySelectorAll('details.case'))detail.open=open;event.currentTarget.setAttribute('aria-expanded',String(open));event.currentTarget.textContent=open?'Collapse all cases':'Expand all cases';});
+let beforePrint=[];window.addEventListener('beforeprint',()=>{beforePrint=Array.from(document.querySelectorAll('details.case'),d=>d.open);document.querySelectorAll('details.case').forEach(d=>d.open=true);});window.addEventListener('afterprint',()=>document.querySelectorAll('details.case').forEach((d,i)=>d.open=beforePrint[i]));document.getElementById('print').addEventListener('click',()=>window.print());
+refresh();
+</script>
+</body>
+</html>
