@@ -1109,3 +1109,10 @@ td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: 
 .show-settings__screens .field { margin: 0; }
 .show-settings__more summary { cursor: pointer; font-weight: 600; }
 .show-settings__more { display: grid; gap: .6rem; }
+.show-screens__passage { display: grid; gap: .4rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; }
+.show-screens__passage p { margin: 0; max-height: 9rem; overflow: auto; }
+.show-screens__pair { display: flex; align-items: center; gap: 1rem; }
+.show-screens__pair img { border-radius: 8px; background: #fff; }
+.show-screens__code { font-size: 1.4rem; letter-spacing: .12em; }
+.show-ppt__thumbs { --thumb: 13rem; }
+.show-ppt__thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; }

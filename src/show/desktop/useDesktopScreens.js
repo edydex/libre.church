@@ -17,14 +17,15 @@ const LIVE = new Set(['live', 'cleared', 'hidden', 'interrupted'])
  * `phase` is 'off' (nothing on the TVs), or the desktop's: 'live', 'cleared' (blank), 'hidden',
  * 'interrupted'. `index` is the slide on the TVs while they run, else null.
  */
-export function useDesktopScreens(syncId, deck) {
+export function useDesktopScreens(syncId, deck, { powerPoint = false } = {}) {
   const [state, setState] = useState(null) // the desktop's show state
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [plan, setPlan] = useState(null)
   const [mine, setMine] = useState(false) // these TVs show this service (not another one started elsewhere)
   const last = useRef(-1)
-  const enabled = Boolean(desktop && syncId)
+  // PowerPoint presentations (two files, one per language) run without a service.
+  const enabled = Boolean(desktop && (syncId || powerPoint))
 
   const take = useCallback(next => {
     if (!next) return
@@ -39,10 +40,14 @@ export function useDesktopScreens(syncId, deck) {
     let alive = true
     desktop.getShowState().then(next => alive && take(next)).catch(() => {})
     // Already running when the page opens: they show this service if the desktop's loaded service is this one.
-    desktop.getAppState().then(app => { if (alive && app?.serviceHandoff?.project?.id && deck?.project?.id) setMine(app.serviceHandoff.project.id === deck.project.id) }).catch(() => {})
+    desktop.getAppState().then(app => {
+      if (!alive) return
+      if (powerPoint) setMine(!app?.serviceHandoff)
+      else if (app?.serviceHandoff?.project?.id && deck?.project?.id) setMine(app.serviceHandoff.project.id === deck.project.id)
+    }).catch(() => {})
     const stop = desktop.onShowStateChanged(change => take(change?.state || change))
     return () => { alive = false; stop?.() }
-  }, [enabled, take, deck?.project?.id])
+  }, [enabled, take, deck?.project?.id, powerPoint])
 
   const phase = state && LIVE.has(state.phase) && state.totalCues > 0 ? state.phase : 'off'
   const running = phase !== 'off' && mine
@@ -58,6 +63,7 @@ export function useDesktopScreens(syncId, deck) {
 
   /** Gets the service ready for Show (the latest copy, its pictures, its slides drawn for the TVs). */
   const prepare = useCallback(async () => {
+    if (powerPoint) return { sourceMode: 'pptx' }
     setBusy('Getting the service ready…')
     const installed = await desktopHost.showInstall(syncId)
     let sourceMode = 'syncshow'
@@ -68,7 +74,7 @@ export function useDesktopScreens(syncId, deck) {
       if (published?.legacyFallback) sourceMode = 'pptx'
     }
     return { ...installed, sourceMode }
-  }, [syncId])
+  }, [syncId, powerPoint])
 
   const start = useCallback(async (options = {}) => {
     if (!enabled) return false
@@ -108,6 +114,7 @@ export function useDesktopScreens(syncId, deck) {
     blank: running && phase === 'cleared',
     index,
     outputs: running ? state?.outputs || [] : [],
+    bible: running ? state?.bible || null : null,
     operator: state?.operator || null,
     busy,
     error,
