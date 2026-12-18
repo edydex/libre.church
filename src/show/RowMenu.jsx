@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
-/** A "⋯" button at the end of a row, with the row's less common actions under it. */
-export default function RowMenu({ label, children }) {
+/**
+ * A "⋯" button at the end of a row, with the row's less common actions under it. `trigger`, when
+ * given, is shown on the button instead of the dots (the account menu shows the person's avatar).
+ */
+export default function RowMenu({ label, children, trigger = null, buttonClassName = '' }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
   useEffect(() => {
@@ -21,8 +24,8 @@ export default function RowMenu({ label, children }) {
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', keys) }
   }, [open])
   return <div className="show-menu" ref={box}>
-    <button type="button" className="button show-menu__button" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg></button>
+    <button type="button" className={trigger ? `show-menu__button ${buttonClassName}` : 'button show-menu__button'} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+      {trigger || <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg>}</button>
     {open && <div className="show-menu__list" role="menu" aria-label={label}
       onClick={event => { if (event.target.closest('[role="menuitem"]')) setOpen(false) }}>{children}</div>}
   </div>
