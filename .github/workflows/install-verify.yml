@@ -1,0 +1,45 @@
+name: Verify the server installer (install/)
+
+on:
+  push:
+    paths: ['install/**', 'server/deploy/**', '.github/workflows/install-verify.yml']
+  pull_request:
+    paths: ['install/**', 'server/deploy/**', '.github/workflows/install-verify.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: install
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: CLI and bootstrap tests
+        run: npm test
+      - name: Prepare public component libraries and disposable image
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The server's deploy libraries are in this repository now (server/deploy/lib).
+          mkdir -p "$RUNNER_TEMP/heritage-fixture/component-deploy/lib"
+          cp -R server test "$RUNNER_TEMP/heritage-fixture/"
+          cp ../server/deploy/lib/common.sh ../server/deploy/lib/translation.sh "$RUNNER_TEMP/heritage-fixture/component-deploy/lib/"
+          docker build -t heritage-runner-tests -f test/runner.Dockerfile .
+      - name: Isolated Debian lifecycle rehearsal
+        shell: bash
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,exec,size=256m,mode=1777 --tmpfs /run/lock:rw,size=1m,mode=1777 \
+            -e HERITAGE_ISOLATED_RUNNER_TEST=1 -e HERITAGE_FIXTURE_DEPLOY=/work/component-deploy \
+            -v "$RUNNER_TEMP/heritage-fixture:/work:ro" \
+            heritage-runner-tests node --test test/server-runner.integration.mjs

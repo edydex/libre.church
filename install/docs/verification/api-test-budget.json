@@ -1,0 +1,355 @@
+{
+  "authorizedBy": "User: feel free to use my tokens/money to test it (up to $20)",
+  "authorizedAt": "2026-09-12",
+  "currency": "USD",
+  "maximum": 20,
+  "chargedOrConservativelyEstimated": 0.79,
+  "reservedForPendingRequests": 0,
+  "requests": [
+    {
+      "id": "2026-09-14-original-host-text-01",
+      "status": "completed",
+      "reservedAt": "2026-09-14T07:52:06.063114+00:00",
+      "maximumUsd": 2,
+      "scope": "Original Multilinguum container only. Public authorized WOTBC sermon 45s RU-to-EN plus synthetic 10.49s EN-to-RU. No WOTBC changes or credential transfer.",
+      "limits": {
+        "realtimeSecretRequests": 2,
+        "realtimeConnections": 2,
+        "audioSecondsTotalMaximum": 120,
+        "responsesRequests": 2,
+        "requestBytesMaximum": 45000,
+        "maxOutputTokensPerResponse": 4096,
+        "speechRequests": 0,
+        "hardTimeoutSeconds": 180
+      },
+      "models": [
+        "gpt-live-transcribe",
+        "gpt-6-astra"
+      ],
+      "worstCaseUsd": 1.3436,
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-live-transcribe",
+        "https://developers.openai.com/api/docs/models/gpt-6-astra"
+      ],
+      "completedAt": "2026-09-14T07:53:51.296Z",
+      "calculatedListPriceUsd": 0.07120082,
+      "chargedOrConservativelyEstimatedUsd": 0.08,
+      "accountBillVerified": false,
+      "actualRequests": 4,
+      "actualAudioSeconds": 55.48525,
+      "actualResponseUsage": [
+        {
+          "input_tokens": 974,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 450,
+          "output_tokens_details": {
+            "reasoning_tokens": 159
+          },
+          "total_tokens": 1424
+        },
+        {
+          "input_tokens": 839,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 297,
+          "output_tokens_details": {
+            "reasoning_tokens": 115
+          },
+          "total_tokens": 1136
+        }
+      ],
+      "result": "Both directions passed. No TTS requests. Original-host provider proof only."
+    },
+    {
+      "id": "2026-09-14-original-host-asr-02",
+      "status": "completed",
+      "reservedAt": "2026-09-14T07:57:44.671652+00:00",
+      "maximumUsd": 0.25,
+      "scope": "Original host only, no credential transfer or configuration changes. Repeat authorized 45s sermon twice: high transcription delay and original 8s commits, then low delay and a single commit. ASR only; no text model or speech generation.",
+      "limits": {
+        "realtimeSecretRequests": 2,
+        "realtimeConnections": 2,
+        "audioSecondsTotalMaximum": 120,
+        "responsesRequests": 0,
+        "speechRequests": 0,
+        "hardTimeoutSeconds": 180
+      },
+      "models": [
+        "gpt-live-transcribe"
+      ],
+      "worstCaseUsd": 0.034,
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-live-transcribe"
+      ],
+      "completedAt": "2026-09-14T07:59:35.304Z",
+      "calculatedListPriceUsd": 0.025500000000000002,
+      "chargedOrConservativelyEstimatedUsd": 0.03,
+      "actualAudioSeconds": 90.0,
+      "actualRequests": 2,
+      "accountBillVerified": false,
+      "result": "Both requests completed, but neither higher delay nor one final commit resolved the apparent Russian terminology errors. No default setting changed."
+    },
+    {
+      "id": "2026-09-14-original-host-reference-03",
+      "status": "completed",
+      "reservedAt": "2026-09-14T08:02:26.923183+00:00",
+      "maximumUsd": 0.1,
+      "scope": "One whole-file transcription of the authorized 45-second sermon, on original host; independent automated comparison, not human reference. No translation/TTS or configuration changes.",
+      "limits": {
+        "fileTranscriptionRequests": 1,
+        "audioSecondsMaximum": 45,
+        "hardTimeoutSeconds": 55
+      },
+      "models": [
+        "gpt-transcribe"
+      ],
+      "worstCaseUsd": 0.003375,
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-transcribe"
+      ],
+      "completedAt": "2026-09-14T08:02:44.754Z",
+      "calculatedListPriceUsd": 0.0033749999999999995,
+      "chargedOrConservativelyEstimatedUsd": 0.01,
+      "actualRequests": 1,
+      "actualAudioSeconds": 45,
+      "actualUsage": {
+        "type": "duration",
+        "seconds": 45
+      },
+      "accountBillVerified": false,
+      "result": "Whole-file GPT-Transcribe produced coherent Russian and the repeated sermon term снисхождение; separate model output, not human ground truth or live-pipeline acceptance."
+    },
+    {
+      "id": "2026-09-14-committed-pipeline-04",
+      "status": "failed",
+      "reservedAt": "2026-09-14T08:15:16.798862+00:00",
+      "maximumUsd": 0.1,
+      "scope": "Original host current capture pipeline, GPT-Transcribe committed-turn recognition, public RU sermon 45s and synthetic EN 10.49s; engine output captured instead of translation/TTS. No configuration changes or credential transfer.",
+      "limits": {
+        "realtimeSecretRequests": 2,
+        "realtimeConnections": 2,
+        "audioSecondsTotalMaximum": 120,
+        "responsesRequests": 0,
+        "speechRequests": 0,
+        "hardTimeoutSeconds": 180
+      },
+      "models": [
+        "gpt-transcribe"
+      ],
+      "worstCaseUsd": 0.009,
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-transcribe"
+      ],
+      "completedAt": "2026-09-14T08:19:06.618857+00:00",
+      "chargedOrConservativelyEstimatedUsd": 0.01,
+      "accountBillVerified": false,
+      "result": "Terminal process exit 1: test fixture omitted required source voiceMode channel. Provider session create returned 200; no quality result. Count bounded maximum audio cost because final usage is unavailable."
+    },
+    {
+      "maximumUsd": 0.1,
+      "scope": "Original host current capture pipeline, GPT-Transcribe committed-turn recognition, public RU sermon 45s and synthetic EN 10.49s; engine output captured instead of translation/TTS. No configuration changes or credential transfer.",
+      "limits": {
+        "realtimeSecretRequests": 2,
+        "realtimeConnections": 2,
+        "audioSecondsTotalMaximum": 120,
+        "responsesRequests": 0,
+        "speechRequests": 0,
+        "hardTimeoutSeconds": 180
+      },
+      "models": [
+        "gpt-transcribe"
+      ],
+      "worstCaseUsd": 0.009,
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-transcribe"
+      ],
+      "id": "2026-09-14-committed-pipeline-05",
+      "status": "completed",
+      "reservedAt": "2026-09-14T08:19:06.619212+00:00",
+      "fixtureValidation": "Offline actual pipeline emits both source and cascade text for both languages; zero provider calls.",
+      "completedAt": "2026-09-14T08:20:19.272Z",
+      "calculatedListPriceUsd": 0.00416139375,
+      "chargedOrConservativelyEstimatedUsd": 0.01,
+      "actualAudioSeconds": 55.48525,
+      "actualRequests": 2,
+      "accountBillVerified": false,
+      "result": "Both directions completed with the real capture pipeline. Recognition was more coherent but retained terminology errors; forced eight-second cuts still lost words."
+    },
+    {
+      "id": "2026-09-14-committed-pipeline-06",
+      "status": "completed",
+      "reservedAt": "2026-09-14T08:30:35.595996+00:00",
+      "maximumUsd": 0.1,
+      "scope": "Same authorized RU/EN fixtures and real capture pipeline with updated production transcriber: compatible GPT-Transcribe configuration, ordered completion and natural-pause commits. Engine records input; translation/TTS are disabled. Original host only; no configuration changes or credential transfer.",
+      "limits": {
+        "realtimeSecretRequests": 2,
+        "realtimeConnections": 2,
+        "audioSecondsTotalMaximum": 120,
+        "responsesRequests": 0,
+        "speechRequests": 0,
+        "hardTimeoutSeconds": 180
+      },
+      "models": [
+        "gpt-transcribe"
+      ],
+      "worstCaseUsd": 0.009,
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-transcribe"
+      ],
+      "completedAt": "2026-09-14T08:36:34.754Z",
+      "calculatedListPriceUsd": 0.00416139375,
+      "chargedOrConservativelyEstimatedUsd": 0.01,
+      "actualAudioSeconds": 55.48525,
+      "actualRequests": 2,
+      "accountBillVerified": false,
+      "result": "Both fixtures passed with the real capture pipeline and updated production adapter. Natural-pause commits preserved the complete known English sentence and Russian phrase at the old eight-second boundary. Russian terminology errors remain; no translation/TTS, relay or WOTBC acceptance."
+    },
+    {
+      "id": "2026-09-14-full-engine-07",
+      "status": "completed",
+      "reservedAt": "2026-09-14T08:50:39.389737+00:00",
+      "maximumUsd": 6,
+      "scope": "Original host only: actual capture, SessionEngine, Quality text translation and natural speech, voice off/on and private local archive. Authorized 45s RU sermon plus synthetic 10.49s EN. Recording relay replaces LiveKit; no WOTBC or microphone changes, credential transfer, account sharing changes or cloned speech.",
+      "limits": {
+        "realtimeSecretRequests": 2,
+        "realtimeConnections": 2,
+        "audioSecondsTotalMaximum": 120,
+        "responsesRequests": 10,
+        "requestBytesMaximum": 24000,
+        "maxOutputTokensPerResponse": 4096,
+        "speechRequests": 6,
+        "speechInputBytesMaximum": 1200,
+        "speechInstructionsCharactersMaximum": 5500,
+        "speechResponseBytesMaximum": 8388608,
+        "hardTimeoutSeconds": 240
+      },
+      "models": [
+        "gpt-transcribe",
+        "gpt-6-astra",
+        "gpt-4o-mini-tts"
+      ],
+      "budgetBasis": "Text upper bound 10 * (24000 byte-as-token input * $10/M + 4096 output * $50/M) = $4.448. Reserve $0.10 for each of six short speech requests plus $0.009 for 120s ASR, rounded up to $6. Stop on guard/engine failure. Reconcile all dispatched and uncertain requests.",
+      "pricingSources": [
+        "https://developers.openai.com/api/docs/models/gpt-transcribe",
+        "https://developers.openai.com/api/docs/models/gpt-6-astra",
+        "https://developers.openai.com/api/docs/models/gpt-4o-mini-tts"
+      ],
+      "fixtureValidation": "Offline actual capture/engine/archive exercise passed both fixtures, caption continuation and off/on controls, with zero provider requests.",
+      "completedAt": "2026-09-14T08:52:29.976Z",
+      "actualRequests": 15,
+      "actualAudioSeconds": 55.48525,
+      "actualSpeechRequests": 5,
+      "generatedSpeechSeconds": 29.309833333333334,
+      "textUsage": [
+        {
+          "input_tokens": 880,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 146,
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "total_tokens": 1026
+        },
+        {
+          "input_tokens": 906,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 194,
+          "output_tokens_details": {
+            "reasoning_tokens": 71
+          },
+          "total_tokens": 1100
+        },
+        {
+          "input_tokens": 943,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 123,
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "total_tokens": 1066
+        },
+        {
+          "input_tokens": 965,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 131,
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "total_tokens": 1096
+        },
+        {
+          "input_tokens": 977,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 108,
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "total_tokens": 1085
+        },
+        {
+          "input_tokens": 976,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 105,
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "total_tokens": 1081
+        },
+        {
+          "input_tokens": 944,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 81,
+          "output_tokens_details": {
+            "reasoning_tokens": 27
+          },
+          "total_tokens": 1025
+        },
+        {
+          "input_tokens": 894,
+          "input_tokens_details": {
+            "cache_write_tokens": 0,
+            "cached_tokens": 0
+          },
+          "output_tokens": 186,
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "total_tokens": 1080
+        }
+      ],
+      "calculatedTextAndRecognitionListPriceUsd": 0.13271139375,
+      "speechUsageTokensAvailable": false,
+      "conservativeSpeechAllowanceUsd": 0.5,
+      "chargedOrConservativelyEstimatedUsd": 0.64,
+      "accountBillVerified": false,
+      "result": "Actual capture, Quality translation, natural speech, voice off/on and local archive passed. RU: 7 captions, 5 speech requests; two captions while off with no new speech request, then speech resumed. EN: one translated caption, zero speech requests. Local recording relay only; no microphone, WOTBC, LiveKit or phone acceptance. Russian recognition/meaning problems remain."
+    }
+  ],
+  "policy": "Reserve a conservative maximum before each paid test. Count failed or uncertain requests until usage is reconciled. Stop before the cumulative maximum can exceed $20. No data-sharing opt-in is changed by this authorization."
+}
