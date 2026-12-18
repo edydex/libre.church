@@ -13,6 +13,7 @@
     "sync-shared": "scripts/sync-shared.sh",
     "dev:show": "vite --config vite.show.config.js",
     "build:show": "vite build --config vite.show.config.js",
+    "build:desktop": "vite build --config vite.desktop.config.js",
     "deploy:show": "npm run build:show && npx wrangler deploy --config wrangler.show.jsonc"
   },
   "dependencies": {

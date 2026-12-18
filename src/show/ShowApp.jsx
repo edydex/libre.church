@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { ChurchProvider, useChurchState } from '../ChurchContext.jsx'
+import { host as desktopHost, isDesktop, onHostState } from '../lib/host.js'
+import { queueOpenedFiles } from './desktop/desktop.js'
 import Toast from '../components/Toast.jsx'
 import { forgetSession } from '../lib/church.js'
 import { finishHandoff, startHandoff } from '../lib/handoff.js'
@@ -17,6 +19,11 @@ import DownloadPage from './DownloadPage.jsx'
 import { leaveThisBrowser, THIS_BROWSER, chooseThisBrowser } from '../lib/thisBrowser.js'
 import RowMenu from './RowMenu.jsx'
 import Avatar from '../components/Avatar.jsx'
+
+// Only the desktop app has these pages; on the web they are never loaded.
+const DesktopWelcome = lazy(() => import('./desktop/DesktopWelcome.jsx'))
+const SettingsPage = lazy(() => import('./desktop/SettingsPage.jsx'))
+const PowerPointPage = lazy(() => import('./desktop/PowerPointPage.jsx'))
 
 // libre.show: prepare and present a church's services. It is its own site in the same family as
 // libre.church, and signs in with libre.church (see lib/handoff.js).
@@ -75,7 +82,33 @@ function Handoff() {
 
 function SignedIn({ children }) {
   const { church, session } = useChurchState()
-  return church && session ? children : <Welcome />
+  if (church && session) return children
+  return isDesktop ? <Suspense fallback={null}><DesktopWelcome /></Suspense> : <Welcome />
+}
+
+/** In the desktop app: .libreshow files opened from the computer go to Services, which imports them. */
+function OpenedFiles() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    let alive = true
+    const take = async () => {
+      const files = await desktopHost.takeOpenedFiles().catch(() => [])
+      if (!alive || !files.length) return
+      queueOpenedFiles(files.map(file => new File([file.bytes], file.name)))
+      navigate('/')
+    }
+    void take()
+    const stop = desktopHost.onOpenedFiles(take)
+    return () => { alive = false; stop?.() }
+  }, [navigate])
+  return null
+}
+
+/** In the desktop app, pages follow the desktop's church: connecting, disconnecting, going local. */
+function FollowHost() {
+  const { refresh } = useChurchState()
+  useEffect(() => onHostState(() => refresh()), [refresh])
+  return null
 }
 
 // The tabs along the top, each shown to those whose permissions reach it.
@@ -101,16 +134,21 @@ function Home({ tab = '/' }) {
   return <div className="app show-home">
     <header className="app__header">
       <span className="app__church">{church?.name}<small>libre.show</small></span>
-      {/* As in libre.church: the person's avatar, with Sign out under it. Without signing in: Sign in. */}
-      {local ? <span className="show-home__account">
-        <Link className="button" to="/download">Desktop app</Link>
-        <button type="button" className="button button--primary" onClick={signIn}>Sign in</button>
-      </span> : <RowMenu label={profile?.name ? `Your account: ${profile.name}` : 'Your account'} buttonClassName="show-home__me"
-        trigger={<Avatar name={profile?.name} initials={profile?.initials || '?'} photoUrl={profile?.photoUrl} size={38} />}>
-        {profile?.name && <p className="show-menu__note show-home__who"><strong>{profile.name}</strong>{church?.name ? <><br />{church.name}</> : null}</p>}
-        <Link role="menuitem" to="/download">Download the desktop app</Link>
-        <button type="button" role="menuitem" onClick={signOut}>Sign out</button>
-      </RowMenu>}
+      {/* As in libre.church: the person's avatar, with Sign out under it (in the desktop app: Settings).
+          The desktop app on its own computer, with nobody signed in, shows Settings plainly; libre.show
+          without signing in shows Sign in. */}
+      {isDesktop && !profile?.name ? <Link className="button" to="/settings">Settings</Link>
+        : local ? <span className="show-home__account">
+          <Link className="button" to="/download">Desktop app</Link>
+          <button type="button" className="button button--primary" onClick={signIn}>Sign in</button>
+        </span> : <RowMenu label={profile?.name ? `Your account: ${profile.name}` : 'Your account'} buttonClassName="show-home__me"
+          trigger={<Avatar name={profile?.name} initials={profile?.initials || '?'} photoUrl={profile?.photoUrl} size={38} />}>
+          {profile?.name && <p className="show-menu__note show-home__who"><strong>{profile.name}</strong>{church?.name ? <><br />{church.name}</> : null}</p>}
+          {isDesktop ? <Link role="menuitem" to="/settings">Settings</Link> : <>
+            <Link role="menuitem" to="/download">Download the desktop app</Link>
+            <button type="button" role="menuitem" onClick={signOut}>Sign out</button>
+          </>}
+        </RowMenu>}
     </header>
     {tabs.length > 1 && <nav className="show-tabs" aria-label="libre.show">
       {tabs.map(item => <NavLink key={item.to} to={item.to} end className="show-tabs__tab">
@@ -123,9 +161,13 @@ function Home({ tab = '/' }) {
 export default function ShowApp() {
   return <ChurchProvider>
     <Toast />
+    {isDesktop && <FollowHost />}
+    {isDesktop && <OpenedFiles />}
     <Routes>
-      <Route path="/handoff" element={<Handoff />} />
-      <Route path="/download" element={<DownloadPage />} />
+      {!isDesktop && <Route path="/handoff" element={<Handoff />} />}
+      {!isDesktop && <Route path="/download" element={<DownloadPage />} />}
+      {isDesktop && <Route path="/settings" element={<SignedIn><Suspense fallback={null}><SettingsPage /></Suspense></SignedIn>} />}
+      {isDesktop && <Route path="/powerpoint" element={<SignedIn><Suspense fallback={null}><PowerPointPage /></Suspense></SignedIn>} />}
       {/* A view-only link opens without signing in; a service shared with you opens signed in. */}
       <Route path="/view/:token" element={<div className="app app--show"><ViewPage link /></div>} />
       <Route path="/:syncId/view" element={<SignedIn><div className="app app--show"><ViewPage /></div></SignedIn>} />

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import PageHead from './PageHead.jsx'
 import RowMenu from './RowMenu.jsx'
@@ -9,6 +9,9 @@ import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
+import { localDay } from '../lib/localDay.js'
+import { takeOpenedFiles } from './desktop/desktop.js'
+import { hostState, isDesktop } from '../lib/host.js'
 import { useChurchState } from '../ChurchContext.jsx'
 import { THIS_BROWSER } from '../lib/thisBrowser.js'
 import { failureText } from '../lib/toast.js'
@@ -24,7 +27,7 @@ const refreshServices = () => refresh(cacheKey(SERVICES), () => churchApi(SERVIC
 function NewService({ onCancel }) {
   const navigate = useNavigate()
   const [title, setTitle] = useState('Sunday Morning Service')
-  const [date, setDate] = useState(() => { const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); return next.toISOString().slice(0, 10) })
+  const [date, setDate] = useState(() => { const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); return localDay(next) })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const create = async event => {
@@ -61,6 +64,10 @@ export default function ShowPage() {
   const [adding, setAdding] = useState(false)
   const navigate = useNavigate()
   const transfer = useTransfer({ onImported: syncId => { refreshServices(); navigate(servicePath(syncId, 'edit')) } })
+  // In the desktop app: a .libreshow file opened from the computer is imported here.
+  const importOpened = useRef(transfer.importIt)
+  importOpened.current = transfer.importIt
+  useEffect(() => (isDesktop ? takeOpenedFiles(file => importOpened.current(file)) : undefined), [])
   const [sharing, setSharing] = useState(null) // { syncId, title, planner }
   // Services and sermon slides shared with someone who doesn't plan services.
   const shared = useCached(profile && !services ? 'show/shared' : null, sharedWithMe, { maxAge: 0 })
@@ -85,29 +92,32 @@ export default function ShowPage() {
       {shareDialog}
     </section>
   }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const items = [...(saved.data?.items ?? [])].filter(item => item.status !== 'archived' && item.status !== 'cancelled')
   const upcoming = items.filter(item => (item.serviceDate || '') >= today).sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
   const past = items.filter(item => (item.serviceDate || '') < today).sort((a, b) => (b.serviceDate || '').localeCompare(a.serviceDate || ''))
   const row = item => <li key={item.syncId} className="show-list__item">
-    <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}</span></Link>
+    <Link to={servicePath(item.syncId)}><strong>{item.title || 'Service'}</strong><span className="muted">{day(item.serviceDate)}{item.status === 'ready' ? ' · Ready' : ''}{item.savedHere ? ' · Not sent to the church yet' : ''}</span></Link>
     <Link className="button show-list__edit" to={servicePath(item.syncId, 'edit')} aria-label={`Edit ${item.title || 'service'}`}>Edit</Link>
     <RowMenu label={`More for ${item.title || 'this service'}`}>
       {!local && <button type="button" role="menuitem" onClick={() => setSharing({ syncId: item.syncId, title: item.title, planner: true })}>Share…</button>}
       <ExportItems onPick={(kind, label) => transfer.exportIt(item.syncId, kind, `${item.title || 'the service'} as ${label}`)} />
     </RowMenu></li>
   return <section className="stack show-list">
-    <PageHead title="Services" action={!adding && <span className="show-head__actions"><ImportButton onFile={transfer.importIt} disabled={transfer.busy} />
+    <PageHead title="Services" action={!adding && <span className="show-head__actions">
+      {isDesktop && hostState()?.features?.powerPoint && <Link className="button" to="/powerpoint">PowerPoint</Link>}
+      <ImportButton onFile={transfer.importIt} disabled={transfer.busy} />
       <button type="button" className="button button--primary" onClick={() => setAdding(true)}>New service</button></span>}>
-      Prepare and present a service from this phone, tablet or computer, and mark the slides as you go.</PageHead>
+      {isDesktop ? 'Prepare a service, then show it on the TVs. Everything is kept on this computer.' : 'Prepare and present a service from this phone, tablet or computer, and mark the slides as you go.'}</PageHead>
     {adding && <NewService onCancel={() => setAdding(false)} />}
     {transfer.panel}
     {shareDialog}
+    {saved.data?.offline && <p className="muted" role="status">The church server can’t be reached. These are the services kept on this computer; changes are sent when it can be reached.</p>}
     {church?.id === THIS_BROWSER && <p className="muted show-list__note" role="note">These services are kept in this browser only. To keep one safe, or open it in the desktop app, save it as a .libreshow file from its ⋯ menu. Import opens a .libreshow file here.</p>}
     {saved.error && !saved.data && <p className="error" role="alert">{saved.error}</p>}
     {!saved.data && !saved.error && <p className="muted">Loading…</p>}
     {upcoming.length > 0 && <><h2>Coming up</h2><ul className="songs">{upcoming.map(row)}</ul></>}
     {past.length > 0 && <><h2>Earlier</h2><ul className="songs">{past.slice(0, 12).map(row)}</ul></>}
-    {saved.data && !items.length && <p className="muted">{local ? 'No services yet. Make one with New service.' : 'No services yet. Plan one in the church workspace.'}</p>}
+    {saved.data && !items.length && <p className="muted">{isDesktop || local ? 'No services yet. Make one with New service.' : 'No services yet. Plan one in the church workspace.'}</p>}
   </section>
 }

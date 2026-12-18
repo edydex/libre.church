@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { SHOW_HOME, servicePath } from './paths.js'
 import qrcode from 'qrcode-generator'
@@ -10,6 +10,11 @@ import { failureText } from '../lib/toast.js'
 import { notesForOperator } from './editing.js'
 import { sectionsOf, slideLabel, slidePart } from './parts.js'
 import { armed, clock, forward, isOver, pause, play, positionOf, seek, toStart } from './video.js'
+import { isDesktop } from '../lib/host.js'
+import { useDesktopScreens } from './desktop/useDesktopScreens.js'
+
+// In the desktop app the TVs are the desktop's own windows (see desktop/useDesktopScreens.js).
+const ScreensSheet = lazy(() => import('./desktop/ScreensSheet.jsx'))
 
 const TOOL_LABELS = { highlight: 'Highlight', underline: 'Underline', circle: 'Circle', pen: 'Pen', eraser: 'Eraser' }
 const TOOL_ICONS = {
@@ -96,6 +101,14 @@ export default function ShowControlPage() {
   }, [syncId])
 
   const deck = show?.deck
+  const screens = useDesktopScreens(isDesktop ? syncId : null, deck)
+  // The desktop's TVs run this service: they decide which slide is on, and the page follows them.
+  const onTvs = screens.phase !== 'off'
+  const shownBlank = onTvs ? screens.blank : blank
+  // Marks and the video bar act on this page's own drawing; the desktop's TVs don't show them yet.
+  const canMark = !onTvs
+  useEffect(() => { if (screens.index !== null) { setIndex(screens.index); setDraft(null) } }, [screens.index])
+  useEffect(() => { if (onTvs) setTool(null) }, [onTvs])
   const slide = deck?.slides[index]
   const keyFor = (cueId, which) => `${cueId}|${which}`
   const slideMarks = slide ? marks[keyFor(slide.id, screen)] ?? [] : []
@@ -120,8 +133,9 @@ export default function ShowControlPage() {
   const go = useCallback(step => {
     if (!deck) return
     setDraft(null)
+    if (onTvs) { if (step > 0) screens.next('right'); else screens.previous(); return }
     setIndex(current => Math.min(deck.slides.length - 1, Math.max(0, current + step)))
-  }, [deck])
+  }, [deck, onTvs, screens])
 
   const change = next => {
     if (!slide) return
@@ -139,12 +153,15 @@ export default function ShowControlPage() {
 
   // Blanking the screen pauses a playing video, as clearing does in the desktop app.
   const toggleBlank = () => {
+    if (onTvs) { if (screens.blank) screens.restore(); else screens.clear(); return }
     if (!blank && playback?.state === 'playing') setVideo(pause(playback, Date.now(), length))
     setBlank(!blank)
   }
   const playOrPause = () => playback && setVideo(playback.state === 'playing' && !isOver(playback, Date.now(), length) ? pause(playback, Date.now(), length) : play(playback, Date.now(), length))
   // Right or Space on a video slide: the first plays the video; then Space pauses or resumes it, and Right goes on.
   const ahead = input => {
+    // On the desktop's TVs, the desktop plays, pauses and moves on itself.
+    if (onTvs) { screens.next(input); return }
     const next = blank ? null : forward(playback, input, Date.now(), length)
     if (next) setVideo(next); else go(1)
   }
@@ -156,9 +173,12 @@ export default function ShowControlPage() {
       if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); ahead(event.key === ' ' ? 'space' : 'right') }
       else if (['ArrowLeft', 'PageUp'].includes(event.key)) { event.preventDefault(); go(-1) }
       else if (event.key === 'b' || event.key === 'B' || event.key === '.') toggleBlank()
+      // On the TVs, Escape blanks every screen at once (as it always has in the desktop app).
+      else if (event.key === 'Escape' && onTvs && !tool) screens.clear()
       else if (event.key === 'Escape') setTool(null)
+      else if (onTvs && (event.key === 'Home' || event.key === 'End')) { event.preventDefault(); screens.goTo(event.key === 'Home' ? 0 : deck.slides.length - 1) }
       else if ((event.ctrlKey || event.metaKey) && event.key === 'z') { event.preventDefault(); undo() }
-      else if (/^[1-5]$/.test(event.key)) setTool(current => { const next = Object.keys(TOOL_LABELS)[Number(event.key) - 1]; return current === next ? null : next })
+      else if (/^[1-5]$/.test(event.key) && canMark) setTool(current => { const next = Object.keys(TOOL_LABELS)[Number(event.key) - 1]; return current === next ? null : next })
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
@@ -245,17 +265,17 @@ export default function ShowControlPage() {
   const status = count > 0 ? `Presenting on ${count}` : 'Present'
   // Beside what is on screen: the stage-facing screen (or, when that is the one shown, the first audience screen).
   const second = deck.stage ? (screen === deck.stage ? deck.screens[0] : deck.stage) : null
-  const pick = value => { setDraft(null); setIndex(value) }
+  const pick = value => { setDraft(null); if (onTvs) screens.goTo(value); else setIndex(value) }
   // On a large screen marking opens the slide in the middle, the parts and controls still beside it;
   // on a smaller one the slide, the tools and the way back are all there is while marking.
   const marking = roomy && Boolean(tool)
   const focus = !roomy && Boolean(tool)
   const markHead = <div className="show-run__mark-head"><strong>Marking slide {index + 1}{choices.length > 1 ? ` · ${screenName(screen)}` : ''}</strong>
     <button type="button" className="button" onClick={() => setTool(null)}>Back to the slides</button></div>
-  const frame = interactive => <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
+  const frame = interactive => <div className={`show__frame${shownBlank ? ' show__frame--blank' : ''}`}>
     <SlideView show={show} deck={deck} index={index} screen={screen} marks={slideMarks} draft={draft} onView={interactive ? onView : undefined} video={playback} onVideo={onVideo} />
     {interactive && <div className="show__touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { erased(gesture.current); gesture.current = null; setDraft(null) }} />}
-    {blank && <span className="show__blank-note">The screen is blank</span>}
+    {shownBlank && <span className="show__blank-note">The screen is blank</span>}
   </div>
   const tools = <div className="show__tools" role="toolbar" aria-label="Mark the slide">
     {Object.entries(TOOL_LABELS).map(([key, label]) => <button key={key} type="button" className="show__tool" aria-pressed={tool === key}
@@ -283,9 +303,13 @@ export default function ShowControlPage() {
             title={which === deck.stage ? 'Stage-facing screen: for singers and the speaker' : undefined}>
             <span className="show__long">{which === deck.stage ? 'Stage' : screenName(which)}</span><span className="show__short" aria-hidden="true">{SHORT_NAMES[which] || screenName(which)}</span></button>)}
         </div>}
-        <button type="button" className={`show__link${count ? ' show__link--on' : ''}`} onClick={() => setPanel(panel === 'screen' ? null : 'screen')}
+        {isDesktop ? <button type="button" className={`show__link${onTvs ? ' show__link--on' : ''}`} onClick={() => setPanel(panel === 'tvs' ? null : 'tvs')}
+          aria-haspopup="dialog" aria-label={onTvs ? 'On the TVs. Screens' : 'Start the screens'}>
+          <Icon d="M3 4h18v12H3zM8 20h8M12 16v4" /><span className="show__long">{onTvs ? (screens.blank ? 'Blank on the TVs' : 'On the TVs') : 'Start the screens'}</span>
+          <span className="show__short" aria-hidden="true">{onTvs ? 'On' : 'Start'}</span></button>
+          : <button type="button" className={`show__link${count ? ' show__link--on' : ''}`} onClick={() => setPanel(panel === 'screen' ? null : 'screen')}
           aria-haspopup="dialog" aria-label={count ? `Presenting on ${count} screen${count === 1 ? '' : 's'}. Choose screens` : 'Present: choose screens'}>
-          <Icon d="M3 4h18v12H3zM8 20h8M12 16v4" /><span className="show__long">{status}</span><span className="show__short" aria-hidden="true">{count ? `On ${count}` : 'Present'}</span></button>
+          <Icon d="M3 4h18v12H3zM8 20h8M12 16v4" /><span className="show__long">{status}</span><span className="show__short" aria-hidden="true">{count ? `On ${count}` : 'Present'}</span></button>}
       </div>
     </header>
 
@@ -320,24 +344,26 @@ export default function ShowControlPage() {
 
       <section className="show-run__side" aria-label="On screen">
         <div className="show-run__live">
-          <small className="show-run__live-label"><span className="show-run__dot" aria-hidden="true" />{blank ? 'Blank on screen' : `On screen · slide ${index + 1}`}</small>
+          <small className="show-run__live-label"><span className="show-run__dot" aria-hidden="true" />{isDesktop && !onTvs ? `Not on the TVs yet · slide ${index + 1}` : shownBlank ? 'Blank on screen' : `On screen · slide ${index + 1}`}</small>
           {frame(!wide)}
-          {playback && <VideoBar playback={playback} length={length} sound={screenName(deck.project.items?.[slide.cue.itemId]?.audioChannelId || '')}
+          {playback && canMark && <VideoBar playback={playback} length={length} sound={screenName(deck.project.items?.[slide.cue.itemId]?.audioChannelId || '')}
             held={[...new Set(Object.values(held))].map(screenName)} onPlay={playOrPause} onStart={() => setVideo(toStart(playback))}
             onSeek={seconds => setVideo(seek(playback, seconds, Date.now()))} />}
         </div>
-        {!wide && <>{tools}{hint}</>}
+        {!wide && canMark && <>{tools}{hint}</>}
         <div className="show__nav">
           <button type="button" className="button" onClick={() => go(-1)} disabled={index === 0}>‹ Back</button>
-          <button type="button" className={`button${blank ? ' button--primary' : ''}`} aria-pressed={blank} onClick={toggleBlank}>{blank ? 'Show' : 'Blank'}</button>
+          <button type="button" className={`button${shownBlank ? ' button--primary' : ''}`} aria-pressed={shownBlank} onClick={toggleBlank}>{shownBlank ? 'Show' : 'Blank'}</button>
           <button type="button" className="button button--primary" onClick={() => go(1)} disabled={index >= deck.slides.length - 1}>Next ›</button>
         </div>
-        {wide && tools}
+        {wide && canMark && tools}
+        {onTvs && playback && <p className="muted show-run__tv-video">Video: Right or Space plays it; then Space pauses or resumes, and Right goes on.</p>}
+        {screens.error && panel !== 'tvs' && <p className="error" role="alert">{screens.error} <button type="button" className="button" onClick={screens.dismissError}>OK</button></p>}
         {notes && <p className="show-run__notes"><small>Notes</small>{notes}</p>}
         {second ? <div className="show-run__second">
           <small className="show-run__live-label">{second === deck.stage ? 'Stage-facing screen' : `${screenName(second)} screen`}</small>
           <div className="show__next">
-            <div className={`show__frame${blank ? ' show__frame--blank' : ''}`}>
+            <div className={`show__frame${shownBlank ? ' show__frame--blank' : ''}`}>
               <SlideView show={show} deck={deck} index={index} screen={second} marks={marks[keyFor(slide.id, second)] ?? []} animate={false} video={playback} onVideo={onVideo} />
             </div>
             <div className="show__next-text"><small className="muted">Next</small><span>{next ? slideLabel(next, deck, screen) : 'End of the service'}</span></div>
@@ -354,6 +380,7 @@ export default function ShowControlPage() {
       </section>
     </main>}
 
+    {panel === 'tvs' && <Suspense fallback={null}><ScreensSheet screens={screens} onClose={() => setPanel(null)} /></Suspense>}
     {panel === 'screen' && <PresentSheet syncId={syncId} choices={choices} stage={deck.stage} following={following} link={link} onClose={() => setPanel(null)} />}
   </div>
 }
