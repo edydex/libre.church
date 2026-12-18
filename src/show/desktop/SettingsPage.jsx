@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { hostState, onHostState } from '../../lib/host.js'
 import { SHOW_HOME } from '../paths.js'
-import ConnectForm from './ConnectForm.jsx'
+import SignInButton from './SignInButton.jsx'
 import { desktop, desktopHost } from './desktop.js'
 import { desktopMessage } from './useDesktopScreens.js'
 
@@ -61,8 +61,14 @@ function ChurchSection({ host }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const sendNow = async () => { setBusy('send'); setError(''); try { await desktopHost.sendNow() } catch (reason) { setError(desktopMessage(reason)) } setBusy('') }
+  const signOut = async () => {
+    if (!window.confirm(`Sign out of libre.show on this computer? The services kept here stay; changes not yet sent are sent when you sign in again. libre.church in your browser stays signed in.`)) return
+    setBusy('out'); setError('')
+    try { await desktopHost.signOut() } catch (reason) { setError(desktopMessage(reason)) }
+    setBusy('')
+  }
   const disconnect = async () => {
-    if (!window.confirm(`Disconnect this computer from ${host.church.name}? The services kept here stay on this computer; changes not yet sent are sent when you connect again.`)) return
+    if (!window.confirm(`Disconnect this computer’s earlier approval for ${host.church.name}? The services kept here stay on this computer.`)) return
     setBusy('disconnect'); setError('')
     try {
       const result = await desktop.disconnectCommunity()
@@ -71,21 +77,31 @@ function ChurchSection({ host }) {
     } catch (reason) { setError(desktopMessage(reason)) }
     setBusy('')
   }
+  const church = host?.mode === 'church'
   return <section className="stack show-settings__section">
     <h2>Church</h2>
-    {host?.mode === 'church' ? <>
-      <p>Connected to <strong>{host.church.name}</strong>{host.member?.displayName ? <> as {host.member.displayName}</> : null}.</p>
-      <p className="muted">{host.online === false
+    {church ? <>
+      <p>{host.signIn === 'libre-church' ? 'Signed in to' : 'Connected to'} <strong>{host.church.name}</strong>{host.member?.displayName ? <> as {host.member.displayName}</> : null}.</p>
+      {host.expired ? <>
+        <p className="error" role="alert">This computer’s sign-in has ended (it lasts a month, and ends when you sign out of libre.church). Everything kept here still works; sign in again to sync.</p>
+        <SignInButton label="Sign in again with libre.church" />
+      </> : <p className="muted">{host.online === false
         ? 'The church server can’t be reached right now. Your work is kept on this computer and sent as soon as it can be.'
-        : 'Services, songs and pictures are kept on this computer and stay in sync with the church.'}</p>
-      {host.expired && <p className="error" role="alert">This computer’s approval has run out. Disconnect, then connect again.</p>}
+        : 'Services, songs and pictures are kept on this computer and stay in sync with the church.'}</p>}
+      {host.signIn === 'approval' && !host.expired && <>
+        <p className="muted">This computer was connected with an approval email, the earlier way. Sign in with libre.church instead to use everything as on the web (the song library included).</p>
+        <SignInButton label="Sign in with libre.church instead" primary={false} />
+      </>}
       <div className="editor__actions">
-        <button type="button" className="button" onClick={sendNow} disabled={Boolean(busy)}>{busy === 'send' ? 'Sending…' : 'Send changes now'}</button>
-        <button type="button" className="button" onClick={disconnect} disabled={Boolean(busy)}>Disconnect…</button>
+        <button type="button" className="button" onClick={sendNow} disabled={Boolean(busy) || host.expired}>{busy === 'send' ? 'Sending…' : 'Send changes now'}</button>
+        {host.signIn === 'libre-church'
+          ? <button type="button" className="button" onClick={signOut} disabled={Boolean(busy)}>Sign out</button>
+          : <button type="button" className="button" onClick={disconnect} disabled={Boolean(busy)}>Disconnect…</button>}
       </div>
     </> : <>
       <p>Using libre.show on this computer only.</p>
-      <ConnectForm intro={<p className="muted">Connect to your church’s server to share services with the people who plan them. Services made here stay on this computer.</p>} />
+      <p className="muted">Sign in to share services with the people who plan them. Services made here stay on this computer.</p>
+      <SignInButton />
     </>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>

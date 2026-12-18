@@ -130,7 +130,7 @@ function LiveTranslation() {
   }
   return <details className="show-present__elsewhere">
     <summary>Live translation</summary>
-    <p className="muted">Spoken words, translated and shown on the TVs as captions. Opens its own window.</p>
+    <p className="muted">Spoken words, translated and shown on the TVs as captions. Opens its own window. For now it uses the church connection made in the classic layout (Admin Settings → Community).</p>
     <div className="editor__actions"><button type="button" className="button" onClick={open}>Open live translation</button></div>
     {error && <p className="error" role="alert">{error}</p>}
   </details>
