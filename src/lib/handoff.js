@@ -13,10 +13,25 @@ const STATE_KEY = 'libre-show:handoff'
 const STATE = /^[A-Za-z0-9_-]{22,64}$/
 
 /**
- * Only libre.show's own /handoff page may receive a sign-in. While libre.church itself runs on
- * this computer (development), libre.show may too.
+ * The libre.show desktop app on this computer: it listens for the sign-in on a port of its own
+ * (http://127.0.0.1:<port>/handoff), as apps on a computer receive a sign-in from the browser.
+ * Its request is never answered without the person confirming it.
+ */
+export function isDesktopTarget(to) {
+  try {
+    const url = new URL(to)
+    const port = Number(url.port)
+    return url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number.isInteger(port) && port >= 1024 && port <= 65535
+      && url.pathname === '/handoff' && !url.search && !url.hash && !url.username && !url.password
+  } catch { return false }
+}
+
+/**
+ * Only libre.show's own /handoff page (or the libre.show desktop app on this computer) may receive
+ * a sign-in. While libre.church itself runs on this computer (development), libre.show may too.
  */
 export function handoffTargetAllowed(to) {
+  if (isDesktopTarget(to)) return true
   try {
     const url = new URL(to)
     const local = typeof window !== 'undefined' && window.location.hostname === 'localhost' && url.hostname === 'localhost' && url.protocol === 'http:'
