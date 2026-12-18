@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SHOW_HOME } from './paths.js'
 
-const RELEASES = 'https://github.com/edydex/SyncShow/releases/latest'
-const LATEST = 'https://api.github.com/repos/edydex/SyncShow/releases/latest'
+const RELEASES = 'https://github.com/edydex/SyncShow/releases'
+// The newest version, previews included: for now the app is tried at one church first.
+const NEWEST = 'https://api.github.com/repos/edydex/SyncShow/releases?per_page=10'
 
 // The installer for each computer, found by its file name in the latest release.
 const KINDS = [
@@ -27,12 +28,17 @@ export default function DownloadPage() {
   const mine = guessKind()
   useEffect(() => {
     let alive = true
-    fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' } })
+    fetch(NEWEST, { headers: { Accept: 'application/vnd.github+json' } })
       .then(response => (response.ok ? response.json() : null))
-      .then(value => { if (alive && value?.assets) setRelease(value) }, () => {})
+      .then(list => {
+        const releases = (Array.isArray(list) ? list : []).filter(item => !item.draft && item.assets?.some(asset => KINDS.some(kind => kind.match(asset.name))))
+        if (alive && releases.length) setRelease({ newest: releases[0], stable: releases.find(item => !item.prerelease) || null })
+      }, () => {})
     return () => { alive = false }
   }, [])
-  const fileFor = kind => release?.assets?.find(asset => kind.match(asset.name))
+  const fileFor = kind => release?.newest.assets.find(asset => kind.match(asset.name))
+  const version = release?.newest.tag_name.replace(/^v/, '')
+  const stableFile = release?.stable && release.stable !== release.newest ? release.stable.assets.find(asset => (KINDS.find(kind => kind.id === mine) || KINDS[0]).match(asset.name)) : null
   const ordered = mine ? [...KINDS.filter(kind => kind.id === mine), ...KINDS.filter(kind => kind.id !== mine)] : KINDS
   return <main className="show-welcome show-download">
     <Link to={SHOW_HOME} className="show-download__back">‹ libre.show</Link>
@@ -48,7 +54,9 @@ export default function DownloadPage() {
         </li>
       })}
     </ul>
-    <p className="muted">{release?.tag_name ? `The current version is ${release.tag_name.replace(/^v/, '')}. ` : ''}A new version, with the same look and sign-in as libre.show, is being tried at church now and comes as an update. Until then the app is called SyncShow.</p>
+    {release && <p className="muted">{release.newest.prerelease
+      ? <>This is version {version}, a preview: the newest, tried at church first.{stableFile ? <> The last full release is {release.stable.tag_name.replace(/^v/, '')}: <a href={stableFile.browser_download_url}>download it</a>.</> : null}</>
+      : <>This is version {version}.</>}</p>}
     <p className="muted">Free and open source. <a href={RELEASES} target="_blank" rel="noopener noreferrer">Every file and earlier versions ↗</a></p>
   </main>
 }
