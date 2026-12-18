@@ -1,0 +1,284 @@
+:root {
+  color-scheme: light;
+  --ink: #17251f;
+  --muted: #65716b;
+  --paper: #fbfaf6;
+  --surface: #ffffff;
+  --line: #dedfd8;
+  --green: #315c49;
+  --green-dark: #234535;
+  --green-soft: #e8efe9;
+  --gold: #b88a42;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; }
+.site-header { position: sticky; z-index: 20; top: 0; border-bottom: 1px solid rgb(23 37 31 / 10%); background: rgb(251 250 246 / 94%); backdrop-filter: blur(18px); }
+.site-header__inner { display: flex; align-items: center; justify-content: space-between; width: min(1180px, calc(100% - 40px)); min-height: 76px; margin: 0 auto; gap: 32px; }
+.site-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.site-brand__mark { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; color: white; background: var(--green); font: 700 21px/1 Georgia, serif; }
+.site-brand__logo { display: block; width: auto; height: 44px; max-width: 160px; object-fit: contain; }
+.site-brand span:last-child { display: grid; gap: 2px; }
+.site-brand strong { font-family: Georgia, serif; font-size: 17px; }
+.site-brand small { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.site-header nav { display: flex; align-items: center; gap: 8px; }
+.site-header nav a { padding: 10px 13px; border-radius: 999px; font-size: 14px; font-weight: 700; text-decoration: none; }
+.site-header nav a:hover { background: var(--green-soft); }
+.site-header__live { color: white !important; background: var(--green); }
+.site-header__live:hover { background: var(--green-dark) !important; }
+.site-header__live span { margin-right: 6px; color: #ffb6a9; }
+.site-main { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 64px 0 88px; }
+.page-stack { display: grid; gap: 42px; }
+.eyebrow { margin: 0 0 10px; color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.page-heading { max-width: 720px; }
+.page-heading h1, .home-hero h1, .sermon-detail__heading h1 { margin: 0; font: 500 clamp(44px, 7vw, 76px)/.98 Georgia, serif; letter-spacing: -.035em; }
+.page-heading > p:last-child, .sermon-detail__heading > p { color: var(--muted); font-size: 18px; line-height: 1.6; }
+.home-hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); min-height: 540px; align-items: center; gap: clamp(50px, 9vw, 120px); padding: 36px 0 64px; }
+.home-hero h1 { max-width: 700px; font-size: clamp(55px, 8.5vw, 100px); }
+.home-hero__lead { max-width: 620px; margin: 28px 0; color: var(--muted); font-size: 20px; line-height: 1.65; }
+.home-hero__card { position: relative; display: grid; min-height: 330px; align-content: end; padding: 32px; overflow: hidden; border-radius: 160px 160px 24px 24px; color: white; background: linear-gradient(180deg, transparent 18%, rgb(17 47 34 / 88%) 100%), radial-gradient(circle at 25% 15%, #bdcbb8, #456653 50%, #253d31 100%); box-shadow: 0 28px 70px rgb(30 58 46 / 20%); }
+.home-hero__card::before { content: ""; position: absolute; inset: 16px; border: 1px solid rgb(255 255 255 / 28%); border-radius: inherit; }
+.home-hero__card > * { position: relative; }
+.home-hero__card span { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.home-hero__card strong { margin-top: 8px; font: 500 30px/1.1 Georgia, serif; }
+.home-hero__card p { margin-bottom: 0; line-height: 1.55; opacity: .86; }
+.button-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; padding: 0 19px; border: 1px solid var(--green); border-radius: 999px; color: var(--green); font-weight: 750; text-decoration: none; }
+.button--primary { color: white; background: var(--green); }
+.button:hover { transform: translateY(-1px); box-shadow: 0 9px 24px rgb(35 69 53 / 12%); }
+.home-links { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--line); }
+.home-links a { display: grid; min-height: 210px; align-content: start; padding: 30px; text-decoration: none; }
+.home-links a + a { border-left: 1px solid var(--line); }
+.home-links span { color: var(--gold); font: 700 12px/1 monospace; }
+.home-links strong { margin-top: 38px; font: 500 26px/1.1 Georgia, serif; }
+.home-links p { margin: 10px 0 0; color: var(--muted); line-height: 1.5; }
+.home-links a:hover { background: var(--surface); }
+.latest-sermon { display: flex; align-items: end; justify-content: space-between; gap: 30px; padding: 70px 0 10px; }
+.latest-sermon h2 { max-width: 720px; margin: 0; font: 500 clamp(34px, 5vw, 56px)/1.05 Georgia, serif; }
+.latest-sermon div > p:last-child { color: var(--muted); }
+.sermon-list { display: grid; border-top: 1px solid var(--line); }
+.sermon-list article { display: flex; align-items: center; justify-content: space-between; gap: 30px; padding: 30px 4px; border-bottom: 1px solid var(--line); }
+.sermon-list h2 { margin: 4px 0 8px; font: 500 31px/1.15 Georgia, serif; }
+.sermon-list h2 a { text-decoration: none; }
+.sermon-list h2 a:hover { color: var(--green); }
+.sermon-list p { margin: 0; color: var(--muted); }
+.sermon-list__date { color: var(--green) !important; font-size: 13px; font-weight: 750; text-transform: uppercase; }
+.text-link { color: var(--green); font-weight: 800; text-decoration: none; white-space: nowrap; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 15px; }
+.tag-row span { padding: 6px 9px; border-radius: 999px; color: var(--green-dark); background: var(--green-soft); font-size: 12px; font-weight: 750; }
+.sermon-detail { display: grid; gap: 48px; }
+.sermon-detail__heading { max-width: 880px; }
+.sermon-detail__heading h1 { font-size: clamp(46px, 7vw, 82px); }
+.media-stack { display: grid; gap: 16px; }
+.media-stack article { padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.media-stack h2 { margin: 0; font: 500 24px/1.2 Georgia, serif; }
+.media-stack p { margin: 5px 0 14px; color: var(--muted); font-size: 12px; }
+.media-stack audio, .media-stack video { display: block; width: 100%; max-height: 640px; }
+.sermon-body { display: grid; gap: 48px; max-width: 820px; }
+.sermon-body article + article { padding-top: 42px; border-top: 1px solid var(--line); }
+.prose { font: 400 19px/1.8 Georgia, serif; }
+.prose p { white-space: pre-wrap; }
+.song-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.song-grid > a { display: grid; grid-template-columns: 45px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 90px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); text-decoration: none; }
+.song-grid > a:hover { border-color: var(--green); transform: translateY(-1px); box-shadow: 0 12px 34px rgb(35 69 53 / 9%); }
+.song-grid__letter { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; color: var(--green); background: var(--green-soft); font-family: Georgia, serif; }
+.song-grid a > span:nth-child(2) { display: grid; gap: 4px; }
+.song-grid strong { font-family: Georgia, serif; font-size: 19px; }
+.song-grid small { color: var(--muted); }
+.song-detail { display: grid; gap: 44px; }
+.song-detail__translation { margin: 10px 0 0 !important; font: 400 29px/1.3 Georgia, serif; }
+.lyrics-languages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 24px; align-items: start; }
+.lyrics-languages > article { padding: clamp(22px, 4vw, 38px); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.lyrics-languages header span { color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .14em; }
+.lyrics-languages h2 { margin: 6px 0 28px; font: 500 30px/1.15 Georgia, serif; }
+.lyrics-languages h3 { margin: 26px 0 8px; color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.lyrics-languages section p { font: 400 17px/1.6 Georgia, serif; }
+.lyrics-languages footer { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; }
+.rights-notice, .empty-state { padding: 38px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.rights-notice h2, .empty-state h2 { margin-top: 0; font: 500 28px/1.2 Georgia, serif; }
+.rights-notice p, .empty-state p { max-width: 700px; margin-bottom: 0; color: var(--muted); line-height: 1.65; }
+.live-page { width: min(1240px, calc(100% - 40px)); margin: 0 auto; padding: 42px 0 72px; }
+.live-page > header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 24px; }
+.live-page h1 { margin: 0; font: 500 clamp(38px, 6vw, 62px)/1 Georgia, serif; }
+.live-page header p:last-child { max-width: 650px; color: var(--muted); line-height: 1.55; }
+.live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #d95845; box-shadow: 0 0 0 4px rgb(217 88 69 / 14%); }
+.live-frame { min-height: 630px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #eef1ed; box-shadow: 0 22px 60px rgb(30 58 46 / 11%); }
+.live-frame iframe { display: block; width: 100%; height: 720px; border: 0; }
+.live-page__help { color: var(--muted); font-size: 13px; text-align: center; }
+.site-footer { display: flex; justify-content: space-between; width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 28px 0 50px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.site-footer p { margin: 0; }
+.site-footer a { color: var(--muted); }
+@media (max-width: 760px) {
+  .site-header__inner { width: min(100% - 24px, 1180px); min-height: 68px; flex-wrap: wrap; gap: 6px; padding: 10px 0; }
+  .site-brand { flex-basis: 100%; }
+  .site-brand strong { font-size: 14px; }
+  .site-brand small { display: none; }
+  /* One row of pages that scrolls sideways on narrow phones, instead of wrapping onto two. */
+  .site-header nav { gap: 4px; flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .site-header nav::-webkit-scrollbar { display: none; }
+  .site-header nav a { padding: 9px 10px; font-size: 13px; white-space: nowrap; flex: none; }
+  .site-brand__logo { height: 36px; }
+  .site-main, .live-page, .site-footer { width: min(100% - 28px, 1120px); }
+  .home-hero { grid-template-columns: 1fr; min-height: auto; padding-top: 70px; }
+  .home-hero__card { min-height: 270px; border-radius: 130px 130px 20px 20px; }
+  .home-links { grid-template-columns: 1fr; }
+  .home-links a + a { border-top: 1px solid var(--line); border-left: 0; }
+  .home-links a { min-height: 160px; }
+  .home-links strong { margin-top: 24px; }
+  .latest-sermon, .sermon-list article, .live-page > header { align-items: start; flex-direction: column; }
+  .song-grid { grid-template-columns: 1fr; }
+  .live-frame { min-height: 680px; border-radius: 12px; }
+  .live-frame iframe { height: 760px; }
+}
+
+.live-service-client { width: 100%; }
+.live-service-fallback { padding: 24px; background: #fffdf8; border: 1px solid #e2e1d8; border-radius: 16px; }
+.live-service-fallback iframe { display: block; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; min-height: 200px; border: 0; }
+
+.songbook-page { max-width: 900px; }
+.songbook-page .page-heading { margin-bottom: 2.5rem; }
+.public-songbook__tools { padding: 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1.2rem; }
+.public-songbook__languages { display: flex; padding: .3rem; background: var(--green-soft); border-radius: .7rem; max-width: 340px; margin-bottom: 1.3rem; }
+.public-songbook__languages button { flex: 1; min-height: 46px; border: 0; border-radius: .5rem; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.public-songbook__languages button[aria-pressed='true'] { background: var(--surface); color: var(--green-dark); box-shadow: 0 1px 4px #17251f15; font-weight: 700; }
+.public-songbook__search > span { display: block; font-weight: 700; margin-bottom: .65rem; }
+.public-songbook__search > div { display: flex; align-items: center; gap: .75rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--paper); }
+.public-songbook__search svg { width: 22px; flex-shrink: 0; fill: none; stroke: var(--muted); stroke-width: 1.8; }
+.public-songbook__search input { width: 100%; min-width: 0; min-height: 48px; padding: .5rem 0; background: transparent; border: 0; color: var(--ink); font: inherit; outline: none; }
+.public-songbook__search:focus-within > div { outline: 2px solid var(--green); outline-offset: 2px; }
+.public-songbook__search button { min-width: 44px; min-height: 44px; color: var(--green); font-size: 1.5rem; border: 0; background: transparent; cursor: pointer; }
+.public-songbook__hint { margin: .75rem 0 0; color: var(--muted); font-size: .85rem; }
+.public-songbook__count { margin: 1.5rem 0; color: var(--muted); font-size: .9rem; }
+.public-songbook__group { margin: 0 0 2rem; }
+.public-songbook__group h2 { margin: 0 0 .8rem; font-family: inherit; font-size: 1.5rem; }
+.public-songbook__group ul { list-style: none; margin: 0; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); }
+.public-songbook__group li + li { border-top: 1px solid var(--line); }
+.public-songbook__group a { display: flex; align-items: center; gap: 1rem; min-height: 82px; padding: 1.15rem .3rem; text-decoration: none; color: var(--ink); }
+.public-songbook__group a:hover .public-songbook__title { color: var(--green); text-decoration: underline; }
+.public-songbook__title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.08rem; line-height: 1.5; }
+.public-songbook__badges { display: flex; gap: .4rem; }
+.public-songbook__badges > span { display: grid; place-items: center; min-width: 29px; height: 28px; background: var(--green-soft); color: var(--green-dark); border-radius: .35rem; font-size: .7rem; font-weight: 750; }
+.public-songbook__arrow { color: var(--green); }
+.public-songbook__empty { padding: 2.5rem 1.5rem; text-align: center; border: 1px dashed var(--line); border-radius: 1rem; }
+.public-songbook__empty p { color: var(--muted); }
+.public-songbook button:focus-visible, .public-songbook a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.songbook-back { display: inline-block; padding: .7rem 0; margin-bottom: 1.5rem; color: var(--green); }
+.songbook-lyrics { white-space: pre-wrap; line-height: 1.9; }
+.songbook-chords { overflow-x: auto; max-width: 100%; padding: 1rem; background: var(--green-soft); }
+@media (max-width: 600px) {
+  .songbook-page { padding-top: 2rem; }
+  .public-songbook__tools { padding: 1rem; }
+  .public-songbook__languages { max-width: none; }
+  .public-songbook__group ul { padding: 0 .9rem; }
+  .public-songbook__group a { gap: .65rem; min-height: 76px; }
+  .public-songbook__arrow { display: none; }
+}
+
+/* Volunteer serving schedule (private link) */
+.serving-page { display: grid; gap: 18px; max-width: 760px; }
+.serving-page h1 { margin: 0; font: 500 clamp(36px, 6vw, 56px)/1.02 Georgia, serif; letter-spacing: -.02em; }
+.serving-page .eyebrow { margin-bottom: -8px; }
+.serving-page__languages { display: flex; justify-self: end; gap: 4px; padding: 4px; border-radius: 999px; background: var(--green-soft); }
+.serving-page__languages button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.serving-page__languages button[aria-pressed='true'] { background: var(--surface); color: var(--green-dark); font-weight: 700; box-shadow: 0 1px 4px #17251f15; }
+.serving-page__intro { margin: 0; color: var(--muted); font-size: 18px; line-height: 1.6; }
+.serving-page__error { padding: 14px 16px; border: 1px solid #e3b4ab; border-radius: 12px; color: #8c2d1e; background: #fdf1ee; }
+.serving-page__empty { color: var(--muted); }
+.serving-page__service { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.serving-page__service header h2 { margin: 0; font: 500 27px/1.2 Georgia, serif; }
+.serving-page__service header p { margin: 4px 0 6px; color: var(--muted); }
+.serving-page__role { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 16px 0 4px; border-top: 1px solid var(--line); margin-top: 12px; }
+.serving-page__role-name { display: grid; gap: 2px; }
+.serving-page__role-name strong { font-size: 18px; }
+.serving-page__role-name span { color: var(--muted); font-size: 14px; }
+.serving-page__status { padding: 5px 11px; border-radius: 999px; background: #f6efe2; color: #7a5a22; font-size: 13px; font-weight: 750; white-space: nowrap; }
+.serving-page__role--accepted .serving-page__status { background: var(--green-soft); color: var(--green-dark); }
+.serving-page__role--declined .serving-page__status { background: #f3e9e7; color: #8c2d1e; }
+.serving-page__note { grid-column: 1 / -1; margin: 0; color: var(--muted); }
+.serving-page__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
+.serving-page__actions .button { cursor: pointer; font: inherit; font-weight: 750; background-color: transparent; }
+.serving-page__actions .button--primary { background: var(--green); }
+.serving-page__actions .button:disabled { opacity: .45; cursor: default; transform: none; box-shadow: none; }
+.serving-page__change { grid-column: 1 / -1; justify-self: start; padding: 6px 0; border: 0; background: none; color: var(--green); font-weight: 750; cursor: pointer; text-decoration: underline; }
+.serving-page__decline { grid-column: 1 / -1; display: grid; gap: 10px; }
+.serving-page label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
+.serving-page textarea, .serving-page input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 400; }
+.serving-page__away { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.serving-page__away h2 { margin: 0; font: 500 25px/1.2 Georgia, serif; }
+.serving-page__away > p { color: var(--muted); }
+.serving-page__away ul { display: grid; gap: 4px; margin: 0 0 16px; padding: 0; list-style: none; }
+.serving-page__away li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.serving-page__away li .serving-page__change { grid-column: auto; padding: 4px 0; }
+.serving-page__away-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.serving-page__away-form .button { grid-column: 1 / -1; justify-self: start; cursor: pointer; font: inherit; font-weight: 750; }
+.serving-page__privacy { color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) {
+  .serving-page__service, .serving-page__away { padding: 16px; }
+  .serving-page__away-form { grid-template-columns: 1fr; }
+  .serving-page__actions .button { flex: 1 1 140px; }
+}
+
+/* Calendar subscription box on the public calendar page */
+.calendar-subscribe { margin-top: 48px; padding: 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.calendar-subscribe h2 { margin: 0 0 8px; font: 500 28px/1.2 Georgia, serif; }
+.calendar-subscribe p { color: var(--muted); line-height: 1.6; }
+.calendar-subscribe__note { margin-bottom: 0; font-size: 14px; }
+
+/* Home groups */
+.home-groups { display: grid; gap: 24px; }
+.home-groups .serving-page__languages { justify-self: end; }
+.home-groups__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; }
+.home-groups__card { display: grid; gap: 10px; align-content: start; padding: 22px; border: 1px solid var(--line); border-left: 6px solid #b9bdb7; border-radius: 16px; background: var(--surface); }
+.home-groups__card--meeting { border-left-color: #2f8a57; }
+.home-groups__card--not-meeting { border-left-color: #c2412d; }
+.home-groups__card header .eyebrow { margin: 0 0 4px; }
+.home-groups__card h2 { margin: 0; font: 500 26px/1.2 Georgia, serif; }
+.home-groups__card p { margin: 0; line-height: 1.5; }
+.home-groups__leaders { color: var(--muted); }
+.home-groups__status { font-weight: 700; }
+.home-groups__card--meeting .home-groups__status { color: #1f6b42; }
+.home-groups__card--not-meeting .home-groups__status { color: #a3321f; text-decoration: underline; text-decoration-color: #c2412d66; }
+.home-groups__card--unknown .home-groups__status { color: var(--muted); font-weight: 600; }
+.home-groups__note { font-weight: 500; color: var(--ink); }
+.home-groups__card .button { justify-self: start; cursor: pointer; font: inherit; font-weight: 750; background: transparent; }
+.home-groups__card .button--primary { background: var(--green); }
+.home-groups__visit { display: grid; gap: 10px; }
+.home-groups__visit label { display: grid; gap: 5px; font-size: 14px; font-weight: 700; }
+.home-groups__visit input, .home-groups__visit textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-weight: 400; }
+.home-groups__visit small { color: var(--muted); }
+.home-groups__trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.home-groups__error { color: #a3321f; font-weight: 600; }
+.home-groups__sent { padding: 12px 14px; border-radius: 10px; background: var(--green-soft); color: var(--green-dark); font-weight: 600; }
+.serving-page__group ul { gap: 10px; }
+.serving-page__group-week { display: grid !important; gap: 8px; padding: 12px 0 !important; border-left: 4px solid #b9bdb7; padding-left: 12px !important; }
+.serving-page__group-week--meeting { border-left-color: #2f8a57; }
+.serving-page__group-week--not-meeting { border-left-color: #c2412d; }
+.serving-page__group-week .button { cursor: pointer; font: inherit; font-weight: 700; background: transparent; min-height: 40px; }
+.serving-page__group-week .button--primary { background: var(--green); color: #fff; }
+.serving-page__group-week .button--stop { background: #c2412d; border-color: #c2412d; color: #fff; }
+.serving-page__group-note { display: flex; gap: 10px; align-items: center; }
+.serving-page__group-note input { flex: 1; }
+.serving-page__group small { color: var(--muted); }
+
+/* Online giving (/give). The sign-up form's own styles live in packages/calendar-ui/calendar.css. */
+.church-giving { max-width: 520px; }
+.church-giving form { display: grid; gap: 14px; }
+.church-giving label { display: grid; gap: 6px; font-weight: 650; }
+.church-giving input, .church-giving select { min-height: 46px; padding: 0 12px; border: 1px solid var(--line, #d5ddd8); border-radius: 10px; background: var(--surface, white); font-weight: 400; }
+.church-giving__frequency { display: flex; gap: 6px; margin: 0; padding: 4px; border: 0; border-radius: 999px; background: var(--surface-muted, #eef2ef); }
+.church-giving__frequency button, .church-giving__presets button { flex: 1; min-height: 42px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.church-giving__frequency button[aria-pressed='true'] { background: var(--surface, white); color: var(--green-dark); box-shadow: 0 1px 4px #17251f15; font-weight: 700; }
+.church-giving__presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.church-giving__presets button { border-color: var(--line, #d5ddd8); }
+.church-giving__presets button[aria-pressed='true'] { border-color: var(--green); color: var(--green-dark); font-weight: 700; }
+.church-giving__thanks { padding: 12px 14px; border-radius: 10px; background: #e7f4ec; color: var(--green-dark); }
+.church-giving__test { padding: 10px 12px; border-radius: 10px; background: #fff6dc; color: #6b5200; }
+.church-giving .church-signup__languages { display: inline-flex; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 999px; background: var(--surface-muted, #eef2ef); }
+.church-giving .church-signup__languages button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.church-giving .church-signup__languages button[aria-pressed='true'] { background: var(--surface, white); color: var(--green-dark); box-shadow: 0 1px 4px #17251f15; font-weight: 700; }
+
+/* An event page on a theme: the footer gets the header's frosted backing so it stays readable. */
+body:has(.church-event--themed) .site-footer { padding-inline: 20px; border-radius: 14px; background: rgb(251 250 246 / 90%); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }

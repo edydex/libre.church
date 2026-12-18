@@ -1,0 +1,14 @@
+# Copy to wrangler.toml (kept out of Git), fill in your hostname and KV namespace id, then:
+#   npx wrangler deploy
+#   npx wrangler secret put MAINTENANCE_TOKEN     # the same token as the server's token file
+name = "heritage-maintenance"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Every request to the church site goes through the Worker. In the dashboard, set the route to
+# "Fail open (proceed)", so requests go straight to the server if the Worker cannot run.
+routes = [{ pattern = "church.example.org/*", zone_name = "example.org" }]
+
+[[kv_namespaces]]
+binding = "MAINTENANCE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
