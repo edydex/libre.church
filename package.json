@@ -10,17 +10,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "sync-shared": "scripts/sync-shared.sh",
-    "dev:show": "vite --config vite.show.config.js",
-    "build:show": "vite build --config vite.show.config.js",
-    "deploy:show": "npm run build:show && npx wrangler deploy --config wrangler.show.jsonc"
+    "sync-shared": "scripts/sync-shared.sh"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
-    "jszip": "^3.10.2",
-    "pptxgenjs": "^4.0.1",
     "qrcode-generator": "^1.4.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

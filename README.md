@@ -5,7 +5,8 @@ schedule** and **the church's songs**, straight from your own church's server.
 
 - **Heritage** (the Bible app) is for reading and studying the Bible, reading plans and notes.
 - **libre.church** (this app) is for the local church: what's on, when you serve, what we sing.
-- **SyncShow** runs the screens on Sunday.
+- **[libre.show](https://github.com/edydex/libre.show)** prepares services and runs the screens on Sunday, on the web
+  (libre.show) and as a desktop app. Its code, web and desktop, lives in that repository.
 
 Every church runs its own [Heritage Community](https://github.com/edydex/heritage-community)
 server. The app keeps no data of its own and talks only to the church you choose.
