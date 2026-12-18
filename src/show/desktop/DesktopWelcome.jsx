@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { desktopHost } from './desktop.js'
-import ConnectForm from './ConnectForm.jsx'
+import SignInButton from './SignInButton.jsx'
 
 /**
- * The desktop app's first page: connect it to the church's server, or use it on this computer
- * alone. Connecting sends an approval email; this computer is connected once it is approved.
+ * The desktop app's first page, as libre.show's: sign in with libre.church (the church comes with
+ * it), or use the app on this computer alone.
  */
 export default function DesktopWelcome() {
   const [busy, setBusy] = useState(false)
@@ -17,13 +17,11 @@ export default function DesktopWelcome() {
   return <main className="show-welcome">
     <h1>libre.show</h1>
     <p className="show-welcome__lead">Prepare and present your church’s services. Everything is kept on this computer, so the screens never wait on the internet.</p>
-    <ConnectForm intro={<>
-      <h2>Connect to your church</h2>
-      <p className="muted">Your church’s services, songs and pictures come to this computer and stay in sync with the church’s server.</p>
-    </>} />
+    <SignInButton />
+    <p className="muted">You sign in with your church’s libre.church account, as on libre.show. Preparing and presenting services needs the “Service slides” permission.</p>
     <section className="show-welcome__more">
       <h2>No church server?</h2>
-      <p>Use libre.show on this computer alone. You can connect to your church later in Settings.</p>
+      <p>Use libre.show on this computer alone. You can sign in to your church later in Settings.</p>
       <div><button type="button" className="button" onClick={alone} disabled={busy}>Use on this computer only</button></div>
       {error && <p className="error" role="alert">{error}</p>}
     </section>
