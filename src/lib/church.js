@@ -3,6 +3,7 @@
 
 import { clearCache } from './cache.js'
 import { hostState, isDesktop } from './host.js'
+import { browserChurch, browserSession, usesThisBrowser } from './thisBrowser.js'
 
 const CHURCH_KEY = 'libre-church:church-v1'
 const SESSION_KEY = 'libre-church:session-v1'
@@ -53,8 +54,9 @@ export async function findChurch(input) {
 }
 
 // In the desktop app the church is the one the desktop is connected to (or this computer alone),
-// and its requests go to the desktop, which answers them from its own copy.
-export const currentChurch = () => (isDesktop ? hostState()?.church || null : read(CHURCH_KEY))
+// and its requests go to the desktop, which answers them from its own copy. libre.show without
+// signing in: "This browser" is the church, answered by its service worker.
+export const currentChurch = () => (isDesktop ? hostState()?.church || null : usesThisBrowser() ? browserChurch() : read(CHURCH_KEY))
 export function chooseChurch(church) {
   const previous = currentChurch()
   if (previous && previous.origin !== church.origin) { write(SESSION_KEY, null); clearCache() }
@@ -69,6 +71,7 @@ export function currentSession() {
     // The real sign-in never leaves the desktop app; it adds it to each request itself.
     return state?.church ? { origin: state.church.origin, token: 'desktop', expiresAt: '9999-12-31T00:00:00.000Z', member: state.member || null } : null
   }
+  if (usesThisBrowser()) return browserSession()
   const session = read(SESSION_KEY)
   const church = currentChurch()
   if (!session || !church || session.origin !== church.origin) return null
