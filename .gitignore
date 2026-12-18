@@ -7,3 +7,5 @@ dist/
 android/app/build/
 *.apk
 dist-show/
+# The preview signing key lives in the repository's secrets only.
+android/app/preview-signing.p12

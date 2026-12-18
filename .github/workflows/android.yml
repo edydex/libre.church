@@ -49,8 +49,16 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      - name: Preview signing key (from the repository's secrets, never committed)
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_PREVIEW_KEYSTORE }}
+        run: |
+          test -n "$KEYSTORE" || { echo "The ANDROID_PREVIEW_KEYSTORE secret is missing." >&2; exit 1; }
+          printf '%s' "$KEYSTORE" | base64 -d > android/app/preview-signing.p12
       - name: Build
         working-directory: android
+        env:
+          ANDROID_PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_PREVIEW_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           # Each build gets a higher version number so phones accept it as an update.

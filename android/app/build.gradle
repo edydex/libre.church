@@ -17,20 +17,25 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Preview builds share one key so each new APK installs over the last. It is in the repository
-    // on purpose and is only for previews; a store release must use its own secret key.
+    // Preview builds share one key so each new APK installs over the last. The key is not in the
+    // repository: the Android workflow writes it from the ANDROID_PREVIEW_KEYSTORE secret, with its
+    // password in ANDROID_PREVIEW_KEYSTORE_PASSWORD. Without it (a build on your own computer) the
+    // usual debug key signs. A store release must use its own secret key.
+    def previewKeystore = file('preview-signing.p12')
     signingConfigs {
         preview {
-            storeFile file('preview-signing.p12')
-            storeType 'pkcs12'
-            storePassword 'libre-church-preview'
-            keyAlias 'preview'
-            keyPassword 'libre-church-preview'
+            if (previewKeystore.exists()) {
+                storeFile previewKeystore
+                storeType 'pkcs12'
+                storePassword System.getenv('ANDROID_PREVIEW_KEYSTORE_PASSWORD') ?: ''
+                keyAlias 'preview'
+                keyPassword System.getenv('ANDROID_PREVIEW_KEYSTORE_PASSWORD') ?: ''
+            }
         }
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.preview
+            if (previewKeystore.exists()) signingConfig signingConfigs.preview
         }
         release {
             minifyEnabled false
