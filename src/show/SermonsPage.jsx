@@ -1,3 +1,4 @@
+import { localDay } from '../lib/localDay.js'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
@@ -118,7 +119,7 @@ export default function SermonsPage() {
     setError('')
     try { await archiveSermon(item); await refresh(cacheKey('show/sermons'), listSermons) } catch (reason) { setError(failureText(reason)) }
   }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const items = data?.items || []
   const upcoming = items.filter(item => (item.serviceDate || '') >= today).sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
   const past = items.filter(item => (item.serviceDate || '') < today).sort((a, b) => (b.serviceDate || '').localeCompare(a.serviceDate || ''))

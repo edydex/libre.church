@@ -9,6 +9,7 @@ import { SHOW_HOME, servicePath } from './paths.js'
 import { churchApi } from '../lib/church.js'
 import { cacheKey, refresh, useCached } from '../lib/cache.js'
 import { useProfile } from '../lib/profile.js'
+import { localDay } from '../lib/localDay.js'
 import { failureText } from '../lib/toast.js'
 
 const PLANS = ['services', 'sermons', 'own-sermons']
@@ -22,7 +23,7 @@ const refreshServices = () => refresh(cacheKey(SERVICES), () => churchApi(SERVIC
 function NewService({ onCancel }) {
   const navigate = useNavigate()
   const [title, setTitle] = useState('Sunday Morning Service')
-  const [date, setDate] = useState(() => { const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); return next.toISOString().slice(0, 10) })
+  const [date, setDate] = useState(() => { const next = new Date(); next.setDate(next.getDate() + ((7 - next.getDay()) % 7 || 7)); return localDay(next) })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const create = async event => {
@@ -80,7 +81,7 @@ export default function ShowPage() {
       {shareDialog}
     </section>
   }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const items = [...(saved.data?.items ?? [])].filter(item => item.status !== 'archived' && item.status !== 'cancelled')
   const upcoming = items.filter(item => (item.serviceDate || '') >= today).sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
   const past = items.filter(item => (item.serviceDate || '') < today).sort((a, b) => (b.serviceDate || '').localeCompare(a.serviceDate || ''))
