@@ -114,7 +114,7 @@ export default function SermonsPage() {
   }
   const data = sermons.data
   const archive = async item => {
-    if (!window.confirm(`Archive “${item.title || 'this sermon'}”? It leaves the sermon list for good, also on SyncShow computers. Services that already include it keep its slides. This can’t be undone.`)) return
+    if (!window.confirm(`Archive “${item.title || 'this sermon'}”? It leaves the sermon list for good, also in the libre.show desktop app. Services that already include it keep its slides. This can’t be undone.`)) return
     setError('')
     try { await archiveSermon(item); await refresh(cacheKey('show/sermons'), listSermons) } catch (reason) { setError(failureText(reason)) }
   }

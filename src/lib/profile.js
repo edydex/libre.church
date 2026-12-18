@@ -8,7 +8,7 @@ export function useProfile() {
   const saved = useCached(session ? 'community/me' : null, () => churchApi('community/me', { method: 'POST', body: {} }), { maxAge: 10 * 60_000 })
   const fallback = session ? { name: session.member?.displayName || '', initials: initialsOf(session.member?.displayName || session.member?.email), photoUrl: null } : null
   // Older church servers have no profile to send; the name from sign-in still gives initials.
-  return { profile: session ? (saved.data?.initials ? saved.data : fallback) : null, keep: saved.keep, reload: saved.reload }
+  return { profile: session ? (saved.data?.initials || saved.data?.permissions ? saved.data : fallback) : null, keep: saved.keep, reload: saved.reload }
 }
 
 export function initialsOf(name) {
