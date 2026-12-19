@@ -402,7 +402,7 @@ TUNNEL_TOKEN=''
 TUNNEL_NAME='heritage-community'
 LOCAL_PORT='3000'
 BACKUP_RETENTION_DAYS='30'
-BACKUP_SCHEDULE='*-*-* 02:30:00'
+BACKUP_SCHEDULE='*-*-* 03:00:00'
 DISABLE_SLEEP='true'
 
 if $REUSE_CONFIG; then
@@ -435,7 +435,7 @@ if $REUSE_CONFIG; then
     TUNNEL_MODE=$(env_value TUNNEL_MODE "$STATE_FILE" || printf 'local')
     TUNNEL_NAME=$(env_value TUNNEL_NAME "$STATE_FILE" || printf 'heritage-community')
     BACKUP_DIR=$(env_value BACKUP_DIR "$STATE_FILE" || printf '%s' "$BACKUP_DIR")
-    BACKUP_SCHEDULE=$(env_value BACKUP_SCHEDULE "$STATE_FILE" || printf '*-*-* 02:30:00')
+    BACKUP_SCHEDULE=$(env_value BACKUP_SCHEDULE "$STATE_FILE" || printf '*-*-* 03:00:00')
     DISABLE_SLEEP=$(env_value DISABLE_SLEEP "$STATE_FILE" || printf 'true')
   fi
 else
@@ -657,13 +657,13 @@ EOF
   if [[ ! $BACKUP_RETENTION_DAYS =~ ^[0-9]+$ ]] || ((BACKUP_RETENTION_DAYS < 1)); then
     fail "Backup retention must be at least one day."
   fi
-  BACKUP_SCHEDULE=${HERITAGE_BACKUP_SCHEDULE:-$(env_value BACKUP_SCHEDULE "$STATE_FILE" 2>/dev/null || printf '*-*-* 02:30:00')}
+  BACKUP_SCHEDULE=${HERITAGE_BACKUP_SCHEDULE:-$(env_value BACKUP_SCHEDULE "$STATE_FILE" 2>/dev/null || printf '*-*-* 03:00:00')}
   if ! $NON_INTERACTIVE; then
     default_backup_time=$(printf '%s' "$BACKUP_SCHEDULE" | sed -nE 's/^\*-\*-\* ([0-2][0-9]:[0-5][0-9]):[0-5][0-9]$/\1/p')
-    default_backup_time=${default_backup_time:-02:30}
+    default_backup_time=${default_backup_time:-03:00}
     BACKUP_TIME=''
     ask_value BACKUP_TIME "Nightly backup time (24-hour local time)" "$default_backup_time"
-    [[ $BACKUP_TIME =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fail "Backup time must look like 02:30 or 23:15."
+    [[ $BACKUP_TIME =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fail "Backup time must look like 03:00 or 23:15."
     BACKUP_SCHEDULE="*-*-* ${BACKUP_TIME}:00"
   fi
 
@@ -1285,7 +1285,6 @@ Description=Nightly Heritage Community backup
 
 [Timer]
 OnCalendar=${BACKUP_SCHEDULE}
-RandomizedDelaySec=30m
 Persistent=true
 Unit=heritage-community-backup.service
 

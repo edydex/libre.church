@@ -21,12 +21,14 @@ Options:
   --quiesce               Briefly stop the app while capturing data (default)
   --online                Keep the app running. Refused when managed recording
                           upload is enabled or its database/store is nonempty
-  --scheduled             Mark invocation as unattended; no behavior change
+  --scheduled             The nightly run: while the app is paused, the maintenance
+                          page counts down HERITAGE_BACKUP_MAINTENANCE_MINUTES (5)
   -h, --help              Show this help
 
 Environment overrides:
   HERITAGE_INSTALL_DIR, HERITAGE_BACKUP_DIR,
-  HERITAGE_BACKUP_RETENTION_DAYS, HERITAGE_BACKUP_QUIESCE
+  HERITAGE_BACKUP_RETENTION_DAYS, HERITAGE_BACKUP_QUIESCE,
+  HERITAGE_BACKUP_MAINTENANCE_MINUTES
 
 Format 2 backups contain a tenant-scoped sermon-media archive and a canonical
 object inventory. Quiesced backup runs supported maintenance after stopping the
@@ -43,6 +45,7 @@ EOF
 retention_days="${HERITAGE_BACKUP_RETENTION_DAYS:-30}"
 quiesce="${HERITAGE_BACKUP_QUIESCE:-1}"
 label=""
+scheduled=0
 
 while (($#)); do
   case "$1" in
@@ -75,6 +78,7 @@ while (($#)); do
       shift
       ;;
     --scheduled)
+      scheduled=1
       shift
       ;;
     -h|--help)
@@ -121,6 +125,7 @@ if [[ -e "${destination}" ]]; then
 fi
 partial="${HERITAGE_BACKUP_DIR}/.partial-${name}-$$"
 app_was_stopped=0
+maintenance_notice_sent=0
 translation_was_running=0
 backup_complete=0
 leave_app_stopped=0
@@ -136,9 +141,19 @@ cleanup() {
   elif (( app_was_stopped )); then
     heritage_info "Starting the community app again."
     heritage_compose start community >/dev/null
-    if [[ $? -ne 0 && ${status} -eq 0 ]]; then
-      status=1
-      heritage_warn "The backup succeeded, but the community app could not be restarted."
+    if [[ $? -ne 0 ]]; then
+      if (( status == 0 )); then
+        status=1
+        heritage_warn "The backup succeeded, but the community app could not be restarted."
+      fi
+    elif (( maintenance_notice_sent )); then
+      # The countdown page goes away once the app answers again; if it never does, the page
+      # says it is taking longer than expected and the Worker forgets the notice an hour later.
+      if heritage_wait_for_service_healthy community 180; then
+        heritage_maintenance_notice end
+      else
+        heritage_warn "The community app was started but is not healthy yet; the maintenance notice stays."
+      fi
     fi
   fi
 
@@ -174,6 +189,13 @@ mkdir -- "${partial}"
 
 if [[ "${quiesce}" == "1" ]] && heritage_service_running community; then
   heritage_info "Pausing the community app for a consistent database/media snapshot."
+  if (( scheduled )); then
+    # Visitors see "back in about 5 minutes" instead of a plain "back soon" while the app is paused.
+    backup_minutes="${HERITAGE_BACKUP_MAINTENANCE_MINUTES:-5}"
+    [[ "${backup_minutes}" =~ ^[1-9][0-9]{0,2}$ ]] || backup_minutes=5
+    heritage_maintenance_notice start "${backup_minutes}"
+    maintenance_notice_sent=1
+  fi
   app_was_stopped=1
   heritage_compose stop --timeout 60 community >/dev/null
 fi
