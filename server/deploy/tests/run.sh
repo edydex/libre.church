@@ -818,6 +818,40 @@ fi
 )
 pass "maintenance notice is optional and never stops an update"
 if command -v node >/dev/null 2>&1; then
+  (
+    # shellcheck source=../lib/common.sh
+    source "${DEPLOY_DIR}/lib/common.sh"
+    printf 'secret\n' > "${TMP_ROOT}/maintenance-token"
+    received="${TMP_ROOT}/maintenance-received"
+    # A stand-in Worker that keeps the last body it was sent.
+    node -e '
+      const out = process.argv[1]
+      const server = require("http").createServer((req, res) => {
+        let body = ""; req.on("data", c => body += c)
+        req.on("end", () => { require("fs").writeFileSync(out, req.headers.authorization + " " + body); res.end("{}") })
+      }).listen(0, "127.0.0.1", () => console.log(server.address().port))
+      setTimeout(() => process.exit(0), 15000)' "$received" > "${TMP_ROOT}/maintenance-port" &
+    worker=$!
+    for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s "${TMP_ROOT}/maintenance-port" ]] && break; sleep 0.2; done
+    port=$(cat "${TMP_ROOT}/maintenance-port")
+    export HERITAGE_MAINTENANCE_URL="http://127.0.0.1:${port}/__heritage/maintenance" HERITAGE_MAINTENANCE_TOKEN_FILE="${TMP_ROOT}/maintenance-token"
+    HERITAGE_MAINTENANCE_MINUTES=15 heritage_maintenance_notice start 5 >/dev/null 2>&1
+    grep -Fqx 'Bearer secret {"state":"start","minutes":5}' "$received" || fail "the nightly backup's 5-minute countdown was not sent: $(cat "$received")"
+    HERITAGE_MAINTENANCE_MINUTES=15 heritage_maintenance_notice start >/dev/null 2>&1
+    grep -Fq '"minutes":15' "$received" || fail "an update no longer sends its own countdown"
+    kill "$worker" 2>/dev/null || true
+  )
+  pass "the nightly backup asks for a 5-minute countdown, updates keep theirs"
+fi
+grep -Fq 'heritage_maintenance_notice start "${backup_minutes}"' "${DEPLOY_DIR}/backup.sh" \
+  && grep -Fq 'HERITAGE_BACKUP_MAINTENANCE_MINUTES:-5' "${DEPLOY_DIR}/backup.sh" \
+  || fail "scheduled backups no longer announce their pause"
+grep -Fq 'OnCalendar=${BACKUP_SCHEDULE}' "${DEPLOY_DIR}/install.sh" \
+  && ! grep -Fq 'RandomizedDelaySec' "${DEPLOY_DIR}/install.sh" \
+  && grep -Fq "BACKUP_SCHEDULE='*-*-* 03:00:00'" "${DEPLOY_DIR}/install.sh" \
+  || fail "the nightly backup no longer starts at a fixed 3:00 AM by default"
+pass "the nightly backup starts at 3:00 AM, not at a random time"
+if command -v node >/dev/null 2>&1; then
   node "${DEPLOY_DIR}/cloudflare-maintenance/worker.test.mjs" >/dev/null
   pass "maintenance Worker answers only when the server cannot"
 fi

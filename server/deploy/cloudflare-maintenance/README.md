@@ -25,6 +25,10 @@ HERITAGE_MAINTENANCE_MINUTES=15
 The token file is readable by root only (`chmod 600`). If the notice cannot be sent, the update
 prints a warning and carries on. A notice that is never ended expires an hour after its countdown.
 
+The nightly backup (3:00 AM by default) stops the app for a few minutes too. With the same
+settings, it sends `start` with a 5-minute countdown (`HERITAGE_BACKUP_MAINTENANCE_MINUTES`) and
+`end` once the app is healthy again. Backups you run by hand don't send a notice.
+
 ## Setting it up
 
 You need a Cloudflare account that runs the church site's hostname. Wrangler must be signed in
