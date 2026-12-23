@@ -9,6 +9,7 @@ import { ChurchProvider, useChurchState } from './ChurchContext.jsx'
 import { CalendarPage, EventPage } from './pages/CalendarPage.jsx'
 import EventEditPage from './pages/EventEditPage.jsx'
 import SignupsPage from './pages/SignupsPage.jsx'
+import SignupsExportPage from './pages/SignupsExportPage.jsx'
 import CallbackPage from './pages/CallbackPage.jsx'
 import ConnectPage from './pages/ConnectPage.jsx'
 import MePage from './pages/MePage.jsx'
@@ -100,6 +101,7 @@ function Shell() {
         <Route path="/events/new" element={<EventEditPage />} />
         <Route path="/events/:id/edit" element={<EventEditPage />} />
         <Route path="/events/:id/sign-ups" element={<SignupsPage />} />
+        <Route path="/events/:id/sign-ups/export" element={<SignupsExportPage />} />
         <Route path="/events/:id" element={<EventPage />} />
         <Route path="/serving/:key" element={<ServicePage />} />
         <Route path="/me" element={<MePage />} />

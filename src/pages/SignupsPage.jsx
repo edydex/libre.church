@@ -100,9 +100,12 @@ export default function SignupsPage() {
   const count = key => data.signups.filter(row => row.status === key).length
   return <section className="stack">
     {back}
-    <div>
-      <h1 className="signups__title">{data.event.title}</h1>
-      <p className="muted signups__summary">{data.signups.length ? signupSummary(data.signups, data) : 'No one has signed up yet.'}</p>
+    <div className="signups__top">
+      <div>
+        <h1 className="signups__title">{data.event.title}</h1>
+        <p className="muted signups__summary">{data.signups.length ? signupSummary(data.signups, data) : 'No one has signed up yet.'}</p>
+      </div>
+      {data.signups.length > 0 && <Link className="button signups__export" to={`/events/${encodeURIComponent(id)}/sign-ups/export`}>Export</Link>}
     </div>
     {data.signups.length > 0 && <>
       <div className="segments signups__statuses" role="tablist" aria-label="Sign-ups">
