@@ -3,5 +3,6 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  test: { environment: 'happy-dom', setupFiles: ['./src/test-setup.js'], globals: false },
+  // The app's own tests; server/ and install/ run theirs with node --test.
+  test: { include: ['src/**/*.test.{js,jsx}'], environment: 'happy-dom', setupFiles: ['./src/test-setup.js'], globals: false },
 })
