@@ -97,6 +97,8 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       const signup = (event: number, name: string) => payload.create({ collection: 'event-registrations', overrideAccess: true, data: {
         community: church.id, event, name, email: `${name.toLowerCase()}@example.invalid`, partySize: 1, status: 'confirmed',
         answers: [{ id: 'allergy', label: 'Allergies', value: 'Peanuts' }] } })
+      await payload.update({ collection: 'events', id: youth.id, overrideAccess: true, data: { registration: { ...(stored.registration as object),
+        questions: [{ id: 'allergy', label: 'Allergies', type: 'text', required: false, options: [] }] } } })
       const youthSignup = await signup(youth.id, 'Teen')
       const campSignup = await signup(camp.id, 'Child')
 
@@ -109,9 +111,17 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       assert.equal((await call('/community/manage/registrations/:id', 'patch', 'Planner', { paid: true }, { id: String(campSignup.id) })).status, 403)
       const youthList = await (await call('/community/manage/events/:id/registrations', 'get', 'Planner', null, { id: String(youth.id) })).json()
       assert.deepEqual(youthList.signups.map((row: any) => [row.name, row.answers]), [['Teen', [{ label: 'Allergies', value: 'Peanuts' }]]])
+      assert.deepEqual(youthList.signups[0].entry, { answers: { allergy: 'Peanuts' }, people: [] }, 'and by question, to correct them')
+      assert.deepEqual(youthList.form.questions.map((question: any) => question.id), ['allergy'])
+      // The app corrects a sign-up as the workspace does, for this person's events only.
+      const corrected = { name: 'Teen Smith', email: 'teen@example.invalid', phone: '', partySize: 1, answers: { allergy: 'None' }, people: [] }
+      assert.equal((await call('/community/registrations/:id', 'patch', 'Planner', corrected, { id: String(youthSignup.id) })).status, 200)
+      assert.equal((await call('/community/registrations/:id', 'patch', 'Planner', corrected, { id: String(campSignup.id) })).status, 403)
+      const afterFix = await (await call('/community/manage/events/:id/registrations', 'get', 'Planner', null, { id: String(youth.id) })).json()
+      assert.deepEqual(afterFix.signups.map((row: any) => [row.name, row.status, row.entry.answers]), [['Teen Smith', 'confirmed', { allergy: 'None' }]])
       assert.equal((await call('/community/calendar/events/:id/registrations.csv', 'get', 'Planner', null, { id: String(youth.id) })).status, 200)
       const plannerRows = await payload.find({ collection: 'event-registrations', overrideAccess: false, user: planner.user, depth: 0 })
-      assert.deepEqual(plannerRows.docs.map((row: any) => row.name), ['Teen'], 'the workspace list follows the same rule')
+      assert.deepEqual(plannerRows.docs.map((row: any) => row.name), ['Teen Smith'], 'the workspace list follows the same rule')
 
       // Nor can the planner make themselves the camp's organizer, here or in the workspace.
       const sneak = await call('/community/manage/events/:id', 'patch', 'Planner', { organizers: [{ person: planner.person.id, role: 'organizer' }] }, { id: String(camp.id) })

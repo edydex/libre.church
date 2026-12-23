@@ -390,6 +390,20 @@ export function amountDueCents(settings: RegistrationSettings, answers: AnswersI
   return priced.priceCents ? registrationAmountCents(priced, partySize) || null : null
 }
 
+/**
+ * Whether someone with this sign-up is asked to pay. With a price, when it comes to something. Without
+ * one, organizers may just say the price in their own words: then it is whoever is shown the Payment
+ * section and what is in it, so a section only for regular attenders leaves out guests.
+ */
+export function asksForPayment(settings: RegistrationSettings | null, row: { answers?: AnswersIn; amountDueCents?: number | null }) {
+  if (Number(row.amountDueCents) > 0) return true
+  if (!settings || hasPrice(settings)) return false
+  const payment = settings.sections.find(section => section.kind === 'payment')
+  if (!payment || !sectionShown(payment, settings, answerMap(row.answers))) return false
+  return settings.paymentMethods.length > 0 || Boolean(settings.paymentInstructions)
+    || settings.questions.some(question => questionSection(question, settings.sections) === payment.id)
+}
+
 /** Normalize what organizers save on an event. Returns null when registration is off. */
 export function normalizeRegistrationSettings(raw: unknown): RegistrationSettings | null {
   if (raw === undefined || raw === null) return null
@@ -556,6 +570,34 @@ export function normalizeSubmission(settings: RegistrationSettings, raw: unknown
   }) : []
   const language = typeof body.language === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(body.language) ? body.language : 'en'
   return { name, email, phone, partySize, answers, people, language }
+}
+
+/**
+ * The form as an organizer corrects one sign-up: a choice picked before it was reworded or taken off
+ * the list still counts for that sign-up, so an old answer never stops someone fixing a name.
+ */
+export function withEarlierChoices(settings: RegistrationSettings,
+  before: { answers?: RegistrationAnswer[] | null; people?: RegistrationPerson[] | null }): RegistrationSettings {
+  const given = [...(Array.isArray(before.answers) ? before.answers : []), ...(Array.isArray(before.people) ? before.people : []).flatMap(person => person?.answers ?? [])]
+  return { ...settings, questions: settings.questions.map(question => {
+    if (question.type !== 'choice' && question.type !== 'choices') return question
+    const earlier = given.filter(answer => answer.id === question.id).flatMap(answer => answer.value).filter((value): value is string => typeof value === 'string' && value !== '' && !question.options.includes(value))
+    return earlier.length ? { ...question, options: [...question.options, ...new Set(earlier)] } : question
+  }) }
+}
+
+/**
+ * A sign-up an organizer corrected, with the answers to questions since taken off the form put back:
+ * the editor cannot show those, so saving a new name must not lose them. With fewer people than
+ * before there is no telling who left, so people's own removed answers go rather than change hands.
+ */
+export function keepRemovedAnswers(settings: RegistrationSettings, submission: RegistrationSubmission,
+  before: { answers?: RegistrationAnswer[] | null; people?: RegistrationPerson[] | null }): RegistrationSubmission {
+  const removed = (list: RegistrationAnswer[] | null | undefined) => (Array.isArray(list) ? list : []).filter(answer => !settings.questions.some(question => question.id === answer.id))
+  const earlier = Array.isArray(before.people) && before.people.length <= submission.partySize ? before.people : []
+  const people = Array.from({ length: submission.partySize }, (_, index) => ({ answers: [...(submission.people[index]?.answers ?? []), ...removed(earlier[index]?.answers)] }))
+  return { ...submission, answers: [...submission.answers, ...removed(before.answers)],
+    people: submission.people.length || people.some(person => person.answers.length) ? people : [] }
 }
 
 /** "Anna · 8 · Girl": one person's answers in a line (a ticked checkbox shows its question). */

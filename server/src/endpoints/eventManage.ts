@@ -7,7 +7,7 @@ import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { isCoverPreset } from '@/lib/coverPresets'
 import { eventAbilities, normalizeOrganizers, organizedEvents, type EventAbilities } from '@/lib/eventOrganizers'
-import { answerText, emptyRegistrationSettings, REGISTRATION_STATUSES, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
+import { answerText, asksForPayment, emptyRegistrationSettings, publicForm, REGISTRATION_STATUSES, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
 import { relationId } from '@/lib/peopleProfiles'
 import { initials, photoUrl } from '@/lib/peoplePhotos'
 import { publicUrl } from '@/lib/publicConfig'
@@ -293,13 +293,17 @@ export const eventManageEndpoints: Endpoint[] = [
         sort: ['createdAt', 'id'], where: { event: { equals: event.id } } })
       const answers = (list: unknown) => (Array.isArray(list) ? list : []).map((answer: any) => ({ label: String(answer?.label || ''), value: answerText(answer?.value) }))
         .filter(answer => answer.label && answer.value)
+      // The same answers by question, as the app's editor needs them (saved through /community/registrations/:id).
+      const byQuestion = (list: unknown) => Object.fromEntries((Array.isArray(list) ? list : []).filter((answer: any) => typeof answer?.id === 'string').map((answer: any) => [answer.id, answer.value]))
       return json(req, {
         event: { id: event.id, title: event.title }, currency: settings?.currency || 'USD', capacity: settings?.capacity ?? null,
+        form: settings ? publicForm(settings) : null,
         signups: (rows.docs as Array<Record<string, any>>).map(row => ({
           id: row.id, status: row.status, name: row.name, email: row.email || null, phone: row.phone || null, partySize: Number(row.partySize) || 1,
-          amountDueCents: row.amountDueCents ?? null, paid: Boolean(row.paid), paidNote: row.paidNote || '', createdAt: row.createdAt,
+          amountDueCents: row.amountDueCents ?? null, toPay: asksForPayment(settings, row), paid: Boolean(row.paid), paidNote: row.paidNote || '', createdAt: row.createdAt,
           fromZeffy: Boolean(row.zeffyPaymentId), paidOnline: Boolean(row.stripePaymentIntentId),
           answers: answers(row.answers), people: (Array.isArray(row.people) ? row.people : []).map((person: any) => answers(person?.answers)),
+          entry: { answers: byQuestion(row.answers), people: (Array.isArray(row.people) ? row.people : []).map((person: any) => byQuestion(person?.answers)) },
         })),
       })
     } catch (error) { return failure(req, error, 'Listing sign-ups failed') }

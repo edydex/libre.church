@@ -1,15 +1,15 @@
 /* libre.church: calm, readable, works in light and dark. */
 :root {
   --bg: #faf8f4; --surface: #ffffff; --text: #1f2a26; --muted: #5d6670; --line: #e3ded4;
-  --accent: #2f5d50; --accent-text: #ffffff; --danger: #b42318; --radius: 14px;
+  --accent: #2f5d50; --accent-text: #ffffff; --danger: #b42318; --danger-text: #b42318; --radius: 14px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --bg: #141816; --surface: #1c211f; --text: #e9ece9; --muted: #a6afba; --line: #2e3532;
-    --accent: #7fc0ab; --accent-text: #0f1513; color-scheme: dark; }
+    --accent: #7fc0ab; --accent-text: #0f1513; --danger-text: #ff9d92; color-scheme: dark; }
 }
 :root[data-theme="dark"] { --bg: #141816; --surface: #1c211f; --text: #e9ece9; --muted: #a6afba; --line: #2e3532;
-  --accent: #7fc0ab; --accent-text: #0f1513; color-scheme: dark; }
+  --accent: #7fc0ab; --accent-text: #0f1513; --danger-text: #ff9d92; color-scheme: dark; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--accent); }
@@ -34,7 +34,7 @@ button { font: inherit; }
 .field { display: grid; gap: .3rem; }
 .field input, .field select, .field textarea { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
 .muted { color: var(--muted); }
-.error { color: var(--danger); }
+.error { color: var(--danger-text); }
 h1 { font-size: 1.6rem; margin: .2rem 0 .8rem; }
 h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 .app--welcome { grid-template-rows: 1fr; }
@@ -289,7 +289,7 @@ body:has(.church-event--themed) { background: transparent; }
   border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .signup__name { font-weight: 600; }
 .signup__name small { font-weight: 400; color: var(--muted); }
-.signup__paid { flex: none; font-size: .85rem; color: var(--danger); }
+.signup__paid { flex: none; font-size: .85rem; color: var(--danger-text); }
 .signup__paid--yes { color: var(--accent); }
 .signup__body { display: grid; gap: .7rem; padding: 0 0 1rem; }
 .signup__contact { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: 0; }
@@ -303,7 +303,23 @@ body:has(.church-event--themed) { background: transparent; }
 .signup__note input { width: 100%; min-height: 2.5rem; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
 .signup__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .signup__actions .button { min-height: 2.5rem; padding: .3rem .9rem; }
-.signup__cancel { color: var(--danger); }
+.signup__actions .show-menu__button { width: auto; height: auto; gap: .4rem; }
+.signup__actions .show-menu__button svg { width: 1rem; height: 1rem; margin-right: -.2rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.signup__actions .show-menu__list { right: auto; left: 0; min-width: 12rem; }
+.signup__actions .show-menu--up > .show-menu__list { top: auto; bottom: calc(100% + .3rem); }
+@media (max-width: 22rem) { .signup__actions .show-menu__list { right: 0; left: auto; } .signups__statuses .segments__item { white-space: normal; } }
+.signup__source { margin: 0; }
+/* The circle or box sits on the middle of the answer's first line: measured in the answer's text size, not its own. */
+.church-signup__check input { font: inherit; }
+.signup-edit { display: grid; gap: .9rem; }
+.signup-edit__questions { display: grid; gap: 1rem; margin: 0; padding: 0; border: 0; }
+.signup-edit__questions label, .signup-edit__questions legend, .signup-edit__questions .church-signup__count { font-weight: 400; }
+.signup-edit__questions input:not([type=checkbox]):not([type=radio]), .signup-edit__questions textarea { border-color: var(--line); border-radius: 10px; background: var(--surface); }
+.signup-edit__questions .church-signup__field-error { color: var(--danger-text); font-weight: 400; }
+.church-signup .signup-edit__person { gap: .8rem; padding: .8rem 0 0; border-top: 1px solid var(--line); }
+.signup-edit__person > legend { float: left; width: 100%; font-weight: 600; }
+.signup-edit__due { margin: 0; font-weight: 600; }
+.signup-edit__due .muted { font-weight: 400; }
 /* Show: present a service and mark its slides. The slide is always 16:9 on black, as on the projector. */
 .show-slide { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; border-radius: 8px; }
 .show-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -966,7 +982,7 @@ td.show-songs__songbook, td.show-songs__updatedAt { white-space: nowrap; color: 
 .show-menu__button svg { width: 1.3rem; height: 1.3rem; fill: currentColor; }
 .show-menu__list { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 30; display: grid; min-width: 15rem; max-width: min(20rem, calc(100vw - 2rem)); padding: .35rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / 22%); }
 .show-menu__list--at { position: fixed; right: auto; }
-.show-menu__list [role="menuitem"].show-menu__danger { color: var(--danger); }
+.show-menu__list [role="menuitem"].show-menu__danger { color: var(--danger-text); }
 .show-menu__list [role="menuitem"] { display: block; width: 100%; padding: .7rem .85rem; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .show-menu__list [role="menuitem"]:hover:not([disabled]), .show-menu__list [role="menuitem"]:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
 .show-menu__list [role="menuitem"][disabled] { color: var(--muted); cursor: default; }

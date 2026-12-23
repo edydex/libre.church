@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  normalizeRegistrationSettings, normalizeSubmission, paymentDetails, publicForm, registrationAvailability, registrationsCsv,
+  asksForPayment, withEarlierChoices, keepRemovedAnswers, normalizeRegistrationSettings, normalizeSubmission, paymentDetails, publicForm, registrationAvailability, registrationsCsv,
   RegistrationError, settingsInLanguage, validateRegistrationField, type RegistrationSettings,
 } from '../src/lib/eventRegistration'
 import { localizedForm } from '../packages/calendar-ui/registrationLogic.js'
@@ -475,4 +475,39 @@ test('the form in another language: the organizer’s translations where written
   assert.equal(settingsInLanguage(written, 'ru').confirmationMessage, 'See you there!')
   assert.equal(settingsInLanguage(written, 'en').confirmationMessage, 'See you!')
   assert.equal(normalizeRegistrationSettings({ ...settings, language: 'fr' })!.language, 'en')
+})
+
+test('correcting a sign-up keeps answers to questions since taken off the form', () => {
+  const form = normalizeRegistrationSettings({ enabled: true, maxPartySize: 4, questions: [
+    { id: 'church', label: 'Our church?', type: 'choice', options: ['Yes', 'No'] }, { id: 'name', label: 'Name', type: 'text', perPerson: true }] })!
+  const before = { answers: [{ id: 'church', label: 'Our church?', type: 'choice' as const, value: 'No' }, { id: 'bus', label: 'Bus?', type: 'text' as const, value: 'Seat 4' }],
+    people: [{ answers: [{ id: 'name', label: 'Name', type: 'text' as const, value: 'Ann' }, { id: 'size', label: 'Shirt', type: 'text' as const, value: 'M' }] },
+      { answers: [{ id: 'name', label: 'Name', type: 'text' as const, value: 'Bo' }, { id: 'size', label: 'Shirt', type: 'text' as const, value: 'L' }] }] }
+  const fixed = (partySize: number, people: object[]) => keepRemovedAnswers(form, normalizeSubmission(form, { name: 'Ann Lee', partySize, answers: { church: 'Yes' }, people }, { organizer: true }), before)
+  const same = fixed(2, [{ name: 'Ann Lee' }, { name: 'Bo' }])
+  assert.deepEqual(same.answers.map(answer => [answer.id, answer.value]), [['church', 'Yes'], ['bus', 'Seat 4']])
+  assert.deepEqual(same.people.map(person => person.answers.map(answer => answer.value)), [['Ann Lee', 'M'], ['Bo', 'L']])
+  // "No" was later reworded to "No, a guest": the old answer still saves, a made-up one does not.
+  const reworded = { ...form, questions: form.questions.map(question => question.id === 'church' ? { ...question, options: ['Yes', 'No, a guest'] } : question) }
+  const answer = (value: string) => normalizeSubmission(withEarlierChoices(reworded, before), { name: 'Ann Lee', answers: { church: value } }, { organizer: true }).answers[0].value
+  assert.equal(answer('No'), 'No')
+  assert.equal(answer('No, a guest'), 'No, a guest')
+  assert.throws(() => answer('Maybe'), /Choose an answer/)
+  assert.deepEqual(fixed(1, [{ name: 'Bo' }]).people.map(person => person.answers.map(answer => answer.value)), [['Bo']], 'never someone else’s shirt')
+})
+
+test('who is asked to pay: by price, or by who sees the Payment section when the price is only in words', () => {
+  const church = { id: 'church', label: 'Our church?', type: 'choice', options: ['Yes', 'No'], section: 'about' }
+  const how = { id: 'how', label: 'It is $25. How will you pay?', type: 'choice', options: ['Cash', 'App'], section: 'pay' }
+  const sections = [{ id: 'about', kind: 'about' }, { id: 'pay', kind: 'payment', showIf: { question: 'church', answers: ['Yes'] } }]
+  const from = (value: string) => [{ id: 'church', label: 'Our church?', type: 'choice' as const, value }]
+  const inWords = normalizeRegistrationSettings({ enabled: true, sections, questions: [church, how] })!
+  assert.equal(asksForPayment(inWords, { answers: from('Yes') }), true)
+  assert.equal(asksForPayment(inWords, { answers: from('No') }), false, 'a guest never saw it')
+  assert.equal(asksForPayment(normalizeRegistrationSettings({ enabled: true, sections, questions: [church] })!, { answers: from('Yes') }), false, 'an empty section asks nothing')
+  const priced = normalizeRegistrationSettings({ enabled: true, sections, questions: [church, how], priceCents: 2500 })!
+  assert.equal(asksForPayment(priced, { answers: from('Yes'), amountDueCents: 2500 }), true)
+  assert.equal(asksForPayment(priced, { answers: from('Yes'), amountDueCents: null }), false, 'nothing due')
+  assert.equal(asksForPayment(null, { answers: [], amountDueCents: 500 }), true, 'sign-up since turned off')
+  assert.equal(asksForPayment(null, { answers: [] }), false)
 })
