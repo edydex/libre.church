@@ -27,6 +27,7 @@ export default function SongListGuide() {
         <div className="heritage-song-library-views" aria-label={t('Library view')}>
           {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={archived===value}
             onClick={()=>void refineListData({where:songLibraryViewWhere(query?.where,value),page:1})}>{t(value?'Archived songs':'Active songs')}</button>)}
+          <a href="/admin/song-report">{t('Song report for CCLI')}</a>
         </div>
         <div className="heritage-song-search" role="search">
           <label htmlFor="song-library-search">{t('Search songs')}

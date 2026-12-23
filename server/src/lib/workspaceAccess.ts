@@ -50,6 +50,7 @@ export const WORKSPACE_PAGES: Record<string, Permission[]> = {
   '/admin/prepare-sermon': ['sermons', 'own-sermons'],
   '/admin/sermon-publications': ['sermons'],
   '/admin/collections/songs': ['songs'],
+  '/admin/song-report': ['songs'],
   '/admin/collections/sermons': ['sermons'],
   '/admin/collections/media': ['media'],
   '/admin/collections/events': ['events'],
