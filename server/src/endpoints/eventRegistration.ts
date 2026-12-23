@@ -8,8 +8,8 @@ import { consumePersistentRateLimit } from '@/lib/authRateLimit'
 import { publicUrl } from '@/lib/publicConfig'
 import { transactionDatabase, withSyncTransaction } from '@/lib/syncDatabase'
 import {
-  normalizeSubmission, paymentDetails, personSummary, publicForm, amountDueCents, settingsFor, settingsInLanguage, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
-  RegistrationError, storedRegistrationSettings, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
+  keepRemovedAnswers, normalizeSubmission, paymentDetails, personSummary, publicForm, amountDueCents, settingsFor, settingsInLanguage, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
+  RegistrationError, storedRegistrationSettings, withEarlierChoices, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
 } from '@/lib/eventRegistration'
 import { registrationEmailEnabled, sendRegistrationEmail, type RegistrationEmail } from '@/lib/eventRegistrationEmail'
 import { openCheckoutUrl, registrationCheckout, stripeKeyFor, stripeUnavailable } from '@/endpoints/stripe'
@@ -319,7 +319,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       const { settings } = managed
       if (row.zeffyPaymentId) throw new RegistrationError('This sign-up came from a Zeffy order. Change it in Zeffy; it updates here by itself.', 409)
       if (!settings) throw new RegistrationError('Turn on sign-up for this event first.', 409)
-      const submission = normalizeSubmission(settings, await readBody(req), { organizer: true })
+      const submission = keepRemovedAnswers(settings, normalizeSubmission(withEarlierChoices(settings, row), await readBody(req), { organizer: true }), row)
       const updated = await req.payload.update({ collection: 'event-registrations', id: row.id, overrideAccess: true, req, data: {
         name: submission.name, email: submission.email || null, phone: submission.phone || null, partySize: submission.partySize,
         answers: submission.answers, people: submission.people.length ? submission.people : null,

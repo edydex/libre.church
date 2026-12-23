@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /**
  * A "⋯" button at the end of a row, with the row's less common actions under it. `trigger`, when
  * given, is shown on the button instead of the dots (the account menu shows the person's avatar).
+ * `below`: room to leave under the list (a bar at the bottom of the screen); without it, it opens upward.
  */
-export default function RowMenu({ label, children, trigger = null, buttonClassName = '' }) {
+export default function RowMenu({ label, children, trigger = null, buttonClassName = '', below = null }) {
   const [open, setOpen] = useState(false)
+  const [up, setUp] = useState(false)
   const box = useRef(null)
+  useLayoutEffect(() => {
+    if (!open || below === null) { setUp(false); return }
+    const button = box.current.getBoundingClientRect(), list = box.current.querySelector('.show-menu__list').offsetHeight + 8
+    setUp(button.bottom + list > window.innerHeight - below && button.top - list > 0)
+  }, [open, below])
   useEffect(() => {
     if (!open) return undefined
     const items = () => [...box.current.querySelectorAll('[role="menuitem"]:not([disabled])')]
@@ -23,7 +30,7 @@ export default function RowMenu({ label, children, trigger = null, buttonClassNa
     items()[0]?.focus()
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', keys) }
   }, [open])
-  return <div className="show-menu" ref={box}>
+  return <div className={`show-menu${up ? ' show-menu--up' : ''}`} ref={box}>
     <button type="button" className={trigger ? `show-menu__button ${buttonClassName}` : 'button show-menu__button'} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
       {trigger || <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg>}</button>
     {open && <div className="show-menu__list" role="menu" aria-label={label}

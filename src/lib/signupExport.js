@@ -5,6 +5,9 @@ export const STATUS_NAMES = { confirmed: 'Signed up', waitlisted: 'Waitlist', ca
 export const NO_ANSWER = '\u0000none'
 const CHOICES_AT_MOST = 12
 
+/** Whether this sign-up is asked to pay. The server says, also when the price is only in the form's words. */
+export const pays = row => row.toPay ?? row.amountDueCents > 0
+
 const valueOf = (answers, label) => (answers ?? []).filter(answer => answer.label === label).map(answer => answer.value).join('; ')
 /** A question where several answers can be ticked arrives as "Friday; Saturday". */
 const options = value => String(value).split('; ').map(item => item.trim()).filter(Boolean)
@@ -45,8 +48,8 @@ export function exportFields(signups, { by = 'signup', currency = 'USD' } = {}) 
     { id: 'status', label: 'Status', read: row => STATUS_NAMES[row.status] ?? row.status },
     { id: 'date', label: 'Signed up on', read: row => day(row.createdAt) },
   ]
-  const paying = signups.some(row => row.amountDueCents > 0) ? [
-    { id: 'paid', label: 'Paid', read: row => row.amountDueCents > 0 ? (row.paid ? 'Paid' : 'Not paid') : 'Nothing due' },
+  const paying = signups.some(pays) ? [
+    { id: 'paid', label: 'Paid', read: row => row.paid ? 'Paid' : pays(row) ? 'Not paid' : 'Nothing due' },
     { id: 'due', label: `Amount due (${currency})`, read: row => row.amountDueCents > 0 ? (row.amountDueCents / 100).toFixed(2) : '' },
     { id: 'note', label: 'Payment note', read: row => row.paidNote },
   ] : []

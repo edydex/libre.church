@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { money } from '../lib/format.js'
+import { pays } from '../lib/signupExport.js'
 import { failureText, showToast } from '../lib/toast.js'
+import RowMenu from '../show/RowMenu.jsx'
+import SignupEdit from './SignupEdit.jsx'
 
 // Who signed up for one event, for its organizers: find someone, see their answers, mark paid,
-// and move a sign-up to the waitlist or cancel it. Kept off the device's saved copies, since it
+// correct a sign-up, and move it to the waitlist or cancel it. Kept off the device's saved copies, since it
 // holds other people's details.
 
 const STATUSES = [['confirmed', 'Signed up'], ['waitlisted', 'Waitlist'], ['cancelled', 'Canceled']]
 
-export const money = (cents, currency = 'USD') => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format((Number(cents) || 0) / 100)
 const people = count => `${count} ${count === 1 ? 'person' : 'people'}`
 
 /** The line under the title: how many are coming, the waitlist, and what is still unpaid. */
@@ -17,16 +20,24 @@ export function signupSummary(signups, { capacity = null, currency = 'USD' } = {
   const coming = signups.filter(row => row.status === 'confirmed')
   const waiting = signups.filter(row => row.status === 'waitlisted')
   const count = coming.reduce((sum, row) => sum + row.partySize, 0)
-  const due = coming.filter(row => !row.paid).reduce((sum, row) => sum + (Number(row.amountDueCents) || 0), 0)
+  const unpaid = coming.filter(row => pays(row) && !row.paid)
+  const due = unpaid.reduce((sum, row) => sum + (Number(row.amountDueCents) || 0), 0)
   return [
     capacity ? `${count} of ${capacity} places taken` : `${people(count)} coming`,
     waiting.length ? `${people(waiting.reduce((sum, row) => sum + row.partySize, 0))} on the waitlist` : null,
-    due ? `${money(due, currency)} not marked paid` : null,
+    unpaid.length ? `${due ? money(due, currency) : `${unpaid.length} ${unpaid.length === 1 ? 'sign-up' : 'sign-ups'}`} not marked paid` : null,
   ].filter(Boolean).join(' · ')
 }
 
-function Signup({ row, currency, onChange }) {
+function Payment({ row, currency }) {
+  if (row.paid) return <span className="signup__paid signup__paid--yes">Paid</span>
+  if (!pays(row) || row.status === 'cancelled') return null
+  return <span className="signup__paid">{row.amountDueCents > 0 ? `${money(row.amountDueCents, currency)} due` : 'Not paid'}</span>
+}
+
+function Signup({ row, form, currency, onChange, onReload }) {
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [note, setNote] = useState(row.paidNote)
   const [busy, setBusy] = useState(false)
   useEffect(() => setNote(row.paidNote), [row.paidNote])
@@ -38,13 +49,19 @@ function Signup({ row, currency, onChange }) {
       onChange({ ...row, ...result.signup })
     } catch (reason) { showToast(failureText(reason)) } finally { setBusy(false) }
   }
-  const owes = row.amountDueCents > 0
+  const settled = row.paidOnline || row.fromZeffy
+  // An older church server does not send what the editor needs.
+  const canEdit = Boolean(form && row.entry && !row.fromZeffy)
+  const canUnmark = row.paid && !settled
   return <li className={`signup${row.status === 'cancelled' ? ' signup--cancelled' : ''}`}>
-    <button type="button" className="signup__head" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button type="button" className="signup__head" aria-expanded={open} onClick={() => { if (!editing) setOpen(!open) }}>
       <span className="signup__name">{row.name}{row.partySize > 1 && <small> · {people(row.partySize)}</small>}</span>
-      {owes && <span className={`signup__paid${row.paid ? ' signup__paid--yes' : ''}`}>{row.paid ? 'Paid' : `${money(row.amountDueCents, currency)} due`}</span>}
+      <Payment row={row} currency={currency} />
     </button>
-    {open && <div className="signup__body">
+    {open && editing && <div className="signup__body">
+      <SignupEdit row={row} form={form} currency={currency} onCancel={() => setEditing(false)} onSaved={async () => { await onReload(); setEditing(false) }} />
+    </div>}
+    {open && !editing && <div className="signup__body">
       <p className="signup__contact">
         {row.email && <a href={`mailto:${row.email}`}>{row.email}</a>}
         {row.phone && <a href={`tel:${row.phone}`}>{row.phone}</a>}
@@ -58,20 +75,23 @@ function Signup({ row, currency, onChange }) {
           {person.map((answer, item) => <div key={item}><dt>{answer.label}</dt><dd>{answer.value}</dd></div>)}
         </dl></li>)}
       </ol>}
-      {owes && <div className="signup__payment">
-        <label className="editor__check"><input type="checkbox" checked={row.paid} disabled={busy || row.paidOnline || row.fromZeffy}
-          onChange={event => change({ paid: event.target.checked })} /> Paid</label>
-        {row.paidOnline && <span className="muted">Paid online</span>}
-        {row.fromZeffy && <span className="muted">From Zeffy</span>}
+      {(pays(row) || row.paid) && <div className="signup__payment">
         <label className="field signup__note"><span>Payment note</span>
           <input value={note} maxLength={200} placeholder="Cash on Sunday" onChange={event => setNote(event.target.value)}
             onBlur={() => { if (note !== row.paidNote) void change({ paidNote: note }) }} /></label>
       </div>}
+      {settled && <p className="muted signup__source">{row.fromZeffy ? 'From Zeffy. Change its details there.' : 'Paid online.'}</p>}
       <div className="signup__actions">
+        {row.status === 'confirmed' && pays(row) && !row.paid && <button type="button" className="button button--primary" disabled={busy} onClick={() => change({ paid: true })}>Mark as paid</button>}
         {row.status !== 'confirmed' && <button type="button" className="button" disabled={busy} onClick={() => change({ status: 'confirmed' })}>Sign up</button>}
-        {row.status === 'confirmed' && <button type="button" className="button" disabled={busy} onClick={() => change({ status: 'waitlisted' })}>Move to waitlist</button>}
-        {row.status !== 'cancelled' && <button type="button" className="button signup__cancel" disabled={busy}
-          onClick={() => window.confirm(`Cancel ${row.name}’s sign-up? No email is sent.`) && change({ status: 'cancelled' })}>Cancel sign-up</button>}
+        {(canEdit || canUnmark || row.status !== 'cancelled') && <RowMenu label="Sign-up actions" below={70} buttonClassName="button signup__menu" trigger={<>Sign-up actions
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></>}>
+          {canEdit && <button type="button" role="menuitem" disabled={busy} onClick={() => setEditing(true)}>Edit sign-up</button>}
+          {canUnmark && <button type="button" role="menuitem" disabled={busy} onClick={() => change({ paid: false })}>Mark as not paid</button>}
+          {row.status === 'confirmed' && <button type="button" role="menuitem" disabled={busy} onClick={() => change({ status: 'waitlisted' })}>Move to waitlist</button>}
+          {row.status !== 'cancelled' && <button type="button" role="menuitem" className="show-menu__danger" disabled={busy}
+            onClick={() => window.confirm(`Cancel ${row.name}’s sign-up? No email is sent.`) && change({ status: 'cancelled' })}>Cancel sign-up</button>}
+        </RowMenu>}
       </div>
     </div>}
   </li>
@@ -83,9 +103,10 @@ export default function SignupsPage() {
   const [error, setError] = useState('')
   const [status, setStatus] = useState('confirmed')
   const [search, setSearch] = useState('')
+  const list = () => churchApi(`community/manage/events/${encodeURIComponent(id)}/registrations`)
   useEffect(() => {
     let live = true
-    churchApi(`community/manage/events/${encodeURIComponent(id)}/registrations`).then(result => live && setData(result), reason => live && setError(failureText(reason)))
+    list().then(result => live && setData(result), reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [id])
   const shown = useMemo(() => {
@@ -97,6 +118,8 @@ export default function SignupsPage() {
   if (error) return <section className="stack">{back}<p className="error" role="alert">{error}</p></section>
   if (!data) return <section className="stack">{back}<p className="muted">Loading…</p></section>
   const replace = row => setData({ ...data, signups: data.signups.map(item => item.id === row.id ? row : item) })
+  // The change is saved by now; if only the fresh list fails to load, say so instead of asking to save again.
+  const reload = async () => { try { setData(await list()) } catch { showToast('Saved. Open this page again to see the change.') } }
   const count = key => data.signups.filter(row => row.status === key).length
   return <section className="stack">
     {back}
@@ -114,7 +137,7 @@ export default function SignupsPage() {
       </div>
       {data.signups.length > 8 && <label className="field"><span className="sr-only">Find someone</span>
         <input type="search" placeholder="Find by name, email or phone" value={search} onChange={event => setSearch(event.target.value)} /></label>}
-      {shown.length ? <ul className="signups">{shown.map(row => <Signup key={row.id} row={row} currency={data.currency} onChange={replace} />)}</ul>
+      {shown.length ? <ul className="signups">{shown.map(row => <Signup key={row.id} row={row} form={data.form} currency={data.currency} onChange={replace} onReload={reload} />)}</ul>
         : <p className="muted">{search ? 'No one matches.' : 'No one here.'}</p>}
     </>}
   </section>
