@@ -2677,3 +2677,48 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .signup-builder__presets { display: grid; gap: 6px; justify-items: start; }
 .signup-builder__presets .signup-builder__tool { text-align: left; padding: 6px 10px; }
 .signup-builder__presets .signup-builder__tool span { color: #4a5a52; }
+
+/* Song report: counts for CCLI, on screen and on paper. */
+.heritage-song-library-views a { min-height:44px; display:inline-flex; align-items:center; padding:.5rem .35rem; color:var(--theme-text); }
+.heritage-song-report h2 { font-size: 1.15rem; margin: 2.25rem 0 .5rem; }
+.heritage-song-report p { max-width: 80ch; line-height: 1.5; }
+.heritage-song-report h2 + p { margin: 0 0 1rem; color: var(--theme-elevation-700); }
+.heritage-song-report .heritage-people__heading { margin-bottom: 1.5rem; }
+.heritage-song-report .heritage-people__filters label { min-width: 11rem; }
+.heritage-song-report input[type='date'] { min-height: 44px; padding-block: .5rem; }
+.heritage-song-report__button { min-height: 44px; padding: .7rem 1.1rem; border-radius: .3rem; border: 1px solid var(--theme-elevation-300); background: transparent; color: var(--theme-text); font: inherit; cursor: pointer; }
+.heritage-song-report__button:disabled { opacity: .5; cursor: default; }
+.heritage-song-report__services p { margin: 0 0 .6rem; }
+.heritage-song-report__services p.heritage-song-report__check { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.heritage-song-report__services summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.heritage-song-report__services ul, .heritage-song-report__plain { list-style: none; margin: 0; padding: 0; }
+.heritage-song-report__services li { display: grid; grid-template-columns: 13rem minmax(8rem, 22rem) 1fr; gap: .25rem 1rem; align-items: center; border-bottom: 1px solid var(--theme-elevation-100); }
+.heritage-song-report__services li label { display: flex; gap: .6rem; align-items: center; min-height: 40px; cursor: pointer; }
+.heritage-song-report__services li small { color: var(--theme-elevation-600); }
+.heritage-song-report__plain li { padding: .4rem 0; }
+.heritage-song-report td { padding: .7rem 1rem; }
+.heritage-song-report td > a, .heritage-song-report__plain a { display: block; }
+.heritage-song-report small.heritage-song-report__dates { display: block; margin-top: .25rem; color: var(--theme-elevation-600); }
+.heritage-song-report th.heritage-song-report__count, .heritage-song-report td.heritage-song-report__count { text-align: right; width: 6rem; font-variant-numeric: tabular-nums; }
+.heritage-song-report td.heritage-song-report__number { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.heritage-song-report__paper { display: none; }
+@media (max-width: 700px) { .heritage-song-report__services li { grid-template-columns: 1fr; padding-bottom: .6rem; } }
+@media print {
+  body:has(.heritage-song-report) :is(.nav, .app-header, .template-default__nav-toggler-wrapper, .payload__modal-container) { display: none !important; }
+  body:has(.heritage-song-report) :is(.template-default, .template-default__wrap) { display: block; width: auto; margin: 0; }
+  .heritage-song-report__screen { display: none !important; }
+  .heritage-song-report p.heritage-song-report__paper { display: block; color: #000; }
+  .heritage-people.heritage-song-report { padding: 0; max-width: none; color: #000; }
+  .heritage-song-report h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .heritage-song-report h2 { font-size: 12pt; margin: 14pt 0 4pt; break-after: avoid; }
+  .heritage-song-report .heritage-people__table { border: 0; overflow: visible; }
+  .heritage-song-report table { font-size: 9pt; line-height: 1.25; }
+  .heritage-song-report td > a { display: inline; }
+  .heritage-song-report th.heritage-song-report__count, .heritage-song-report td.heritage-song-report__count { width: 4rem; }
+  .heritage-song-report thead { display: table-header-group; }
+  .heritage-song-report tr { break-inside: avoid; }
+  .heritage-song-report th, .heritage-song-report td { padding: 3pt 6pt; border: 1px solid #999; background: none; color: #000; }
+  .heritage-song-report tbody tr:last-child td { border-bottom: 1px solid #999; }
+  .heritage-song-report a { color: #000; text-decoration: none; }
+  .heritage-song-report__dates { display: none !important; }
+}

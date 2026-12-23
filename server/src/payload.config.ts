@@ -183,6 +183,7 @@ export default buildConfig({
         unauthorized: { Component: '@/components/WorkspaceUnauthorized' },
         serving: { Component: '@/components/Serving', exact: true, meta: { title: 'Serving' }, path: '/serving' },
         signups: { Component: '@/components/Signups', exact: true, meta: { title: 'Sign-ups' }, path: '/sign-ups' },
+        songReport: { Component: '@/components/SongReport', exact: true, meta: { title: 'Song report' }, path: '/song-report' },
         churchSettings: { Component: '@/components/ChurchSettings', exact: true, meta: { title: 'Church settings' }, path: '/church-settings' },
         dashboard: {
           Component: '@/components/AdminDashboard',
