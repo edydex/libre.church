@@ -10,6 +10,10 @@ import { CalendarPage, EventPage } from './pages/CalendarPage.jsx'
 import EventEditPage from './pages/EventEditPage.jsx'
 import SignupsPage from './pages/SignupsPage.jsx'
 import SignupsExportPage from './pages/SignupsExportPage.jsx'
+import TeamsPage from './pages/TeamsPage.jsx'
+import MyTeamPage from './pages/MyTeamPage.jsx'
+import CheckInPage from './pages/CheckInPage.jsx'
+import MessagesPage from './pages/MessagesPage.jsx'
 import CallbackPage from './pages/CallbackPage.jsx'
 import ConnectPage from './pages/ConnectPage.jsx'
 import MePage from './pages/MePage.jsx'
@@ -102,6 +106,10 @@ function Shell() {
         <Route path="/events/:id/edit" element={<EventEditPage />} />
         <Route path="/events/:id/sign-ups" element={<SignupsPage />} />
         <Route path="/events/:id/sign-ups/export" element={<SignupsExportPage />} />
+        <Route path="/events/:id/teams" element={<TeamsPage />} />
+        <Route path="/events/:id/my-team" element={<MyTeamPage />} />
+        <Route path="/events/:id/check-in" element={<CheckInPage />} />
+        <Route path="/events/:id/messages" element={<MessagesPage />} />
         <Route path="/events/:id" element={<EventPage />} />
         <Route path="/serving/:key" element={<ServicePage />} />
         <Route path="/me" element={<MePage />} />

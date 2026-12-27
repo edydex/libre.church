@@ -289,6 +289,25 @@ async function registrationPayment(req: PayloadRequest, communityId: number, ses
   } as any })
 }
 
+/**
+ * Asks Stripe about payment pages opened lately that it has not reported on: someone may have paid while
+ * its message could not reach this server. Only sign-ups with no payment recorded yet, so a refund stays
+ * a refund. True when a sign-up was marked paid. Never holds the caller up for long, and never throws.
+ */
+export async function confirmCheckouts(req: PayloadRequest, stripe: { communityId: number; key: string }, rows: Doc[], options: Options = {}) {
+  const now = options.now?.() ?? Date.now()
+  const waiting = rows.filter(row => row.status === 'confirmed' && !row.paid && !row.stripePaymentIntentId && String(row.stripeCheckoutId || '').startsWith('cs_')
+    && now - Date.parse(row.updatedAt) < 3 * 24 * HOUR).slice(-8)
+  if (!waiting.length) return false
+  const ask = Promise.all(waiting.map(async row => {
+    const session = await stripeApi<Doc>(stripe.key, 'GET', `/checkout/sessions/${encodeURIComponent(row.stripeCheckoutId)}`, undefined, options)
+    return session.payment_status === 'paid' && Number(session.metadata?.registrationId) === Number(row.id) ? session : null
+  }).map(answer => answer.catch(() => null)))
+  const paid = (await Promise.race([ask, new Promise<Array<Doc | null>>(resolve => setTimeout(() => resolve([]), 4000).unref?.())])).filter((session): session is Doc => Boolean(session))
+  for (const session of paid) await registrationPayment(req, stripe.communityId, session, 'paid').catch(error => req.payload.logger.error({ err: error }, 'Recording a payment failed'))
+  return paid.length > 0
+}
+
 /** A one-time gift from Checkout: one row per Checkout session. */
 async function oneTimeGift(req: PayloadRequest, communityId: number, mode: string, session: Doc, state: 'paid' | 'pending' | 'failed') {
   const existing = await findOne(req, 'gifts', { stripeCheckoutId: { equals: session.id } })

@@ -121,9 +121,10 @@ export function EventPage() {
   const [load, can] = useNoting(useCalendarLoad(), data => data?.can ?? null)
   // Organizers change the event and see who signed up; "Events" changes any event.
   // Drawn like the card's own Get directions, so they read on every page theme, light or dark.
-  const manage = event => (can?.edit || can?.signups) && <div className="event-manage">
+  const manage = event => (can?.edit || can?.signups || can?.team) && <div className="event-manage">
     {can.edit && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/edit`}>Edit event</Link>}
     {can.signups && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/sign-ups`}>Sign-ups</Link>}
+    {can.team && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/my-team`}>My team</Link>}
   </div>
   // Zeffy forms open on zeffy.com from the app; the website shows them inside the page.
   // Events with the church's own sign-up show the same form as the website.

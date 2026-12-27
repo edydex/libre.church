@@ -117,6 +117,7 @@
   border: 0; border-radius: .7rem; background: var(--a1, var(--green, #315c49)); color: #fff; cursor: pointer; }
 .church-signup button:disabled { opacity: .6; cursor: progress; }
 .church-signup__notice { padding: .8rem 1rem; border-radius: .6rem; background: #b88a4222; }
+.church-signup__privacy { margin: 0; font-size: .92rem; color: var(--cal-muted, inherit); }
 .church-signup__price, .church-signup__amount { font-weight: 700; }
 .church-signup__payment { margin: 1.2rem 0; padding: 1rem 1.2rem; border: 1px solid #8884; border-radius: .8rem; }
 .church-signup__payment ul { padding-left: 1.1rem; display: grid; gap: .4rem; }

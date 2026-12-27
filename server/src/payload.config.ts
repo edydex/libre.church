@@ -10,6 +10,7 @@ import { sermonPresentationEndpoints } from './endpoints/sermonPresentations'
 import { calendarEndpoints } from './endpoints/calendar'
 import { eventRegistrationEndpoints } from './endpoints/eventRegistration'
 import { eventManageEndpoints } from './endpoints/eventManage'
+import { eventTeamEndpoints } from './endpoints/eventTeams'
 import { showLiveEndpoints } from './endpoints/showLive'
 import { serviceEditingEndpoints } from './endpoints/serviceEditing'
 import { postgresAdapter, type PostgresAdapterArgs } from '@payloadcms/db-postgres'
@@ -309,6 +310,7 @@ export default buildConfig({
     ...calendarEndpoints,
     ...eventRegistrationEndpoints,
     ...eventManageEndpoints,
+    ...eventTeamEndpoints,
     ...showLiveEndpoints,
     ...serviceEditingEndpoints,
     ...servingEndpoints,

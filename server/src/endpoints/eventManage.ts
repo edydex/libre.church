@@ -8,6 +8,7 @@ import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { isCoverPreset } from '@/lib/coverPresets'
 import { eventAbilities, normalizeOrganizers, organizedEvents, type EventAbilities } from '@/lib/eventOrganizers'
 import { answerText, asksForPayment, emptyRegistrationSettings, publicForm, REGISTRATION_STATUSES, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
+import { confirmCheckouts, stripeKeyFor } from '@/endpoints/stripe'
 import { relationId } from '@/lib/peopleProfiles'
 import { initials, photoUrl } from '@/lib/peoplePhotos'
 import { publicUrl } from '@/lib/publicConfig'
@@ -146,8 +147,8 @@ function changes(body: Record<string, unknown>, event: Record<string, any> | nul
   return data
 }
 
-/** Directory people who can be organizers: those with an account in this church. */
-async function churchPeople(req: PayloadRequest, communityId: number | string) {
+/** Directory people who can be organizers or lead a team: those with an account in this church. */
+export async function churchPeople(req: PayloadRequest, communityId: number | string) {
   const people = await req.payload.find({ collection: 'people', depth: 0, limit: 1000, pagination: false, overrideAccess: true, req, sort: 'fullName',
     where: { and: [{ community: { equals: communityId } }, { user: { exists: true } }] } })
   return people.docs.map(person => card(person as Record<string, any>))
@@ -289,8 +290,11 @@ export const eventManageEndpoints: Endpoint[] = [
       const event = await eventOf(req, signed.communityId, req.routeParams?.id)
       if (!(await eventAbilities(req.payload, signed.access, event.id, req)).signups) throw new ManageError(403, 'Only this event’s organizers can see its sign-ups.')
       const settings = storedRegistrationSettings(event.registration)
-      const rows = await req.payload.find({ collection: 'event-registrations', depth: 0, limit: 5000, pagination: false, overrideAccess: true, req,
+      const stripe = settings?.paymentMethods.some(method => method.kind === 'stripe') ? await stripeKeyFor(req) : null
+      const list = () => req.payload.find({ collection: 'event-registrations', depth: 0, limit: 5000, pagination: false, overrideAccess: true, req,
         sort: ['createdAt', 'id'], where: { event: { equals: event.id } } })
+      let rows = await list()
+      if (stripe && await confirmCheckouts(req, stripe, rows.docs as unknown as Array<Record<string, any>>)) rows = await list()
       const answers = (list: unknown) => (Array.isArray(list) ? list : []).map((answer: any) => ({ label: String(answer?.label || ''), value: answerText(answer?.value) }))
         .filter(answer => answer.label && answer.value)
       // The same answers by question, as the app's editor needs them (saved through /community/registrations/:id).
@@ -298,6 +302,8 @@ export const eventManageEndpoints: Endpoint[] = [
       return json(req, {
         event: { id: event.id, title: event.title }, currency: settings?.currency || 'USD', capacity: settings?.capacity ?? null,
         form: settings ? publicForm(settings) : null,
+        // What this server offers for the event besides the list; an older one says nothing.
+        offers: ['teams', 'check-in', 'messages'], onlinePayments: stripe?.mode ?? null,
         signups: (rows.docs as Array<Record<string, any>>).map(row => ({
           id: row.id, status: row.status, name: row.name, email: row.email || null, phone: row.phone || null, partySize: Number(row.partySize) || 1,
           amountDueCents: row.amountDueCents ?? null, toPay: asksForPayment(settings, row), paid: Boolean(row.paid), paidNote: row.paidNote || '', createdAt: row.createdAt,

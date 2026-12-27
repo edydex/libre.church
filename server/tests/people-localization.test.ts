@@ -32,7 +32,7 @@ test('Custom access shows its checkboxes; an older leader without a list has eve
   const { access } = peopleAccess(people, [{ id: 1 }, { id: 2 }], [{ user: 1, role: 'leader', permissions: ['songs', 'invite', 'bogus'] }, { user: 2, role: 'leader' }],
     [{ id: 7, email: 'c@example.test', role: 'leader', active: true, permissions: ['events'] }], null)
   assert.deepEqual((access['1'] as any).permissions, ['invite', 'songs'])
-  assert.equal((access['2'] as any).permissions.length, 9)
+  assert.equal((access['2'] as any).permissions.length, 10)
   assert.deepEqual((access['3'] as any).permissions, ['events'])
 })
 

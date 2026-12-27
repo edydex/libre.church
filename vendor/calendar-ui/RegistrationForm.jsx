@@ -56,6 +56,7 @@ function PayOnline({ payment, token, text, api, openUrl }) {
   return <div className="church-signup__online">
     <button type="button" className="church-signup__pay" disabled={busy} onClick={() => void start()}>{text.payOnline(payment.amount)}</button>
     <small>{text.payOnlineHint}</small>
+    {payment.testMode && <p className="church-signup__notice">{text.testPayment}</p>}
     {failed && <p role="alert" className="church-signup__field-error">{text.payOnlineFailed}</p>}
   </div>
 }
@@ -213,6 +214,11 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
     .filter(({ section }) => sectionShown(section, form, answers))
     .filter(({ section, questions }) => section.kind === 'about' || questions.length > 0
       || (section.kind === 'people' && form.maxPartySize > 1) || (section.kind === 'payment' && due))
+  // With teams at the event: what their leaders will see, said before anything is sent.
+  const seen = loaded.leadersSee ? [
+    ...(loaded.leadersSee.phone && form.phone !== 'off' ? [text.phone] : []), ...(loaded.leadersSee.email ? [text.email] : []),
+    ...form.questions.filter(question => loaded.leadersSee.questions.includes(question.id)).map(question => question.label.replace(/[\s:?*.]+$/, '')),
+  ].join('; ') : ''
   // The price up front only when everyone pays the same way; otherwise the Payment section shows it once it applies.
   const payment = sections.find(section => section.kind === 'payment')
   const upFront = form.price && !form.price.byAnswer && !payment?.showIf ? form.price : null
@@ -266,6 +272,7 @@ export default function RegistrationForm({ eventId, api = websiteApi, openUrl = 
       {error && !error.field && <p role="alert" className="church-signup__field-error">{error.message}</p>}
       {error?.field && !knownFields.includes(error.field) &&
         <p role="alert" className="church-signup__field-error">{error.message}</p>}
+      {seen && <p className="church-signup__privacy">{text.leadersSee(seen)}</p>}
       <button type="submit" className="church-signup__submit" disabled={busy}>{busy ? text.sending : availability.state === 'waitlist' ? text.joinWaitlist : text.submit}</button>
       {form.price && form.hasPaymentOptions && !sections.some(section => section.kind === 'payment') && <p><small>{text.payLater}</small></p>}
     </form>}

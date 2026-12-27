@@ -52,6 +52,8 @@ export default function ServingPage() {
   const [busy, setBusy] = useState(false)
   const [away, setAway] = useState({ startDate: '', endDate: '', reason: '' })
   const { reload } = saved
+  // Teams this person leads at an event (a camp). An older church server does not know them.
+  const led = useCached(session ? 'community/my-teams' : null, () => churchApi('community/my-teams')).data?.teams ?? []
   useOnReturn(() => { if (session) void reload() })
   // People who schedule a team switch between their own serving, the schedule they run, and their team members.
   const lead = useLead(Boolean(session && summary?.schedules))
@@ -116,6 +118,13 @@ export default function ServingPage() {
           </div>}
         </article> })}
     </div>)}
+
+    {led.length > 0 && <div className="stack slots">
+      <h2 className="slots__title">Teams you lead at events</h2>
+      {led.map(({ event, teams }) => <article key={event.id} className="card slot"><Link to={`/events/${encodeURIComponent(event.id)}/my-team`} className="slot__open">
+        <span className="slot__when">{formatShortDay(event.date)}</span><strong>{event.title}</strong><span className="slot__role">{teams.join(', ')}</span>
+        <span className="slot__chevron" aria-hidden="true">›</span></Link></article>)}
+    </div>}
 
     {summary.groups?.length > 0 && <div className="stack">
       <h2>Your home groups</h2>

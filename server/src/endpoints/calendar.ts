@@ -1,4 +1,5 @@
 import { eventAbilities } from '@/lib/eventOrganizers'
+import { ledEventTeams } from '@/lib/eventTeamAccess'
 import { eventFileLinks } from '@/endpoints/eventFiles'
 import { headersWithCors, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { sql } from 'drizzle-orm'
@@ -21,7 +22,8 @@ function json(req: PayloadRequest, body: unknown, status = 200) {
 }
 function calendarFile(req: PayloadRequest, body: string, filename: string, shared: boolean) {
   const headers = headersWithCors({ req, headers: new Headers({ 'Content-Type': 'text/calendar; charset=utf-8',
-    'Content-Disposition': `inline; filename="${filename}"`, 'Cache-Control': shared ? 'public, max-age=900' : 'private, max-age=900',
+    // Header text is Latin only; the real name (a Russian title, say) goes in its encoded form.
+    'Content-Disposition': `inline; filename="${/^[\x20-\x7e]+$/.test(filename) ? filename : 'event.ics'}"; filename*=UTF-8''${encodeURIComponent(filename)}`, 'Cache-Control': shared ? 'public, max-age=900' : 'private, max-age=900',
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }) })
   return new Response(body, { status: 200, headers })
 }
@@ -143,9 +145,10 @@ export const calendarEndpoints: Endpoint[] = [
       // Files the viewer may download on this date, each with its own expiring link.
       const files = await eventFileLinks(req, doc.id, access, doc.recurrence && doc.recurrence !== 'none' ? occurrenceDate : null)
       const can = access.authenticated ? await eventAbilities(req.payload, access, doc.id, req) : null
+      const team = access.authenticated && access.user ? (await ledEventTeams(req.payload, access.user.id, doc.id)).length > 0 : false
       return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.can('events'),
-        // What the app offers on this event: Edit and Sign-ups.
-        can: can ? { edit: can.edit, signups: can.signups } : null })
+        // What the app offers on this event: Edit, Sign-ups, and the team they lead.
+        can: can ? { edit: can.edit, signups: can.signups, team } : null })
     } catch (error) { req.payload.logger.error({ err: error }, 'Event details failed'); return json(req, { error: 'Could not load this event. Please try again.' }, 500) }
   } })),
   // Calendar subscriptions: public events for everyone, every event behind the members' private link.

@@ -148,14 +148,14 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       assert.deepEqual((await paid.json()).signup, { id: youthSignup.id, status: 'confirmed', paid: true, paidNote: 'Cash' })
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Helper', null, { id: String(camp.id) })).status, 403)
       const helperPage = await (await call('/community/calendar/events/:id', 'get', 'Helper', null, { id: String(youth.id) })).json()
-      assert.deepEqual(helperPage.can, { edit: false, signups: true })
+      assert.deepEqual(helperPage.can, { edit: false, signups: true, team: false })
       await assert.rejects(payload.update({ collection: 'events', id: youth.id, overrideAccess: false, user: helper.user, data: { title: 'x' } }))
 
       // Someone else in the church sees neither.
       assert.equal((await call('/community/manage/events/:id', 'get', 'Outsider', null, { id: String(youth.id) })).status, 403)
       assert.equal((await call('/community/manage/people', 'get', 'Outsider')).status, 403)
       const outsiderPage = await (await call('/community/calendar/events/:id', 'get', 'Outsider', null, { id: String(youth.id) })).json()
-      assert.deepEqual(outsiderPage.can, { edit: false, signups: false })
+      assert.deepEqual(outsiderPage.can, { edit: false, signups: false, team: false })
 
       // "All sign-ups" without "Events": every list, and chooses organizers, but changes no event.
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Registrar', null, { id: String(camp.id) })).status, 200)
