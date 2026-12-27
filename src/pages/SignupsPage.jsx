@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { useOnPull } from '../lib/cache.js'
 import { money } from '../lib/format.js'
 import { pays } from '../lib/signupExport.js'
 import { paymentTotals } from '../lib/teams.js'
@@ -126,6 +127,7 @@ export default function SignupsPage() {
     list().then(result => live && setData(result), reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [id])
+  useOnPull(list, { setData, setError })
   const shown = useMemo(() => {
     const words = search.trim().toLowerCase()
     return (data?.signups ?? []).filter(row => row.status === status && (!words || [row.name, row.email, row.phone].some(value => value?.toLowerCase().includes(words))))

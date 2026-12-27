@@ -1,0 +1,59 @@
+// Runs the real church server (server/, as built for production) for the practice church.
+import { spawn } from 'node:child_process'
+import { createWriteStream } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { CHURCH, HOUSE } from './places.mjs'
+
+/**
+ * The server's settings. Only these and what a program needs to run at all: nothing from the
+ * developer's own environment (a real database, real keys) can reach the practice church.
+ */
+export function churchEnvironment({ ports, databaseUrl, secret, files, emails = true }) {
+  const kept = Object.fromEntries(['PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'TMPDIR', 'TEMP', 'TMP', 'LANG'].flatMap(key => process.env[key] ? [[key, process.env[key]]] : []))
+  return {
+    ...kept, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PORT: String(ports.church), HOSTNAME: '127.0.0.1',
+    DATABASE_URL: databaseUrl, PAYLOAD_SECRET: secret,
+    COMMUNITY_ID: CHURCH.id, COMMUNITY_NAME: CHURCH.name, COMMUNITY_DESCRIPTION: 'A made-up church for trying things out.', COMMUNITY_TIME_ZONE: CHURCH.timeZone,
+    COMMUNITY_PUBLIC_URL: `http://${HOUSE}:${ports.site}`, COMMUNITY_AUTH_ENABLED: 'true',
+    // The server puts only https links in sign-in emails; the gateway turns them into this computer's.
+    LIBRE_CHURCH_APP_URL: `https://${HOUSE}:${ports.app}`, HERITAGE_APP_URL: `https://${HOUSE}:${ports.app}`, LIBRE_SHOW_URL: `http://${HOUSE}:${ports.show}`, LIBRE_SHOW_APP_URL: `http://${HOUSE}:${ports.show}`,
+    HERITAGE_APP_ORIGINS: `http://${HOUSE}:${ports.app}`, HERITAGE_SERMON_MEDIA_PATH: join(files, 'sermon-media'),
+    TRANSLATION_PROCESSOR_URL: 'http://127.0.0.1:9',
+    ...(emails ? { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(ports.mail) } : {}), SMTP_FROM: 'church@practice.test', SMTP_FROM_NAME: CHURCH.name,
+    SANDBOX_STRIPE: `http://127.0.0.1:${ports.stripe}`,
+    NODE_OPTIONS: `--no-deprecation --import=${pathToFileURL(join(import.meta.dirname, 'outbound.mjs')).href}`,
+  }
+}
+
+export function createChurch({ folder, logFile, environment, port }) {
+  let child = null
+  const address = `http://127.0.0.1:${port}`
+  return {
+    address,
+    get running() { return Boolean(child) },
+    async start() {
+      const log = createWriteStream(logFile, { flags: 'a' })
+      const started = spawn(process.execPath, ['server.js'], { cwd: folder, env: environment(), stdio: ['ignore', 'pipe', 'pipe'] })
+      child = started
+      started.stdout.pipe(log, { end: false }); started.stderr.pipe(log, { end: false })
+      let ended = false
+      started.once('exit', () => { ended = true; if (child === started) child = null; log.end() })
+      for (const until = Date.now() + 90_000; Date.now() < until; await new Promise(resolve => setTimeout(resolve, 200))) {
+        if (ended) throw new Error(`The church server stopped while starting. See ${logFile}.`)
+        const answer = await fetch(`${address}/.well-known/heritage-community.json`, { signal: AbortSignal.timeout(20_000) }).catch(() => null)
+        if (answer?.ok) return
+      }
+      throw new Error(`The church server did not start. See ${logFile}.`)
+    },
+    async stop() {
+      const stopping = child
+      if (!stopping) return
+      await new Promise(resolve => {
+        const force = setTimeout(() => stopping.kill('SIGKILL'), 2000)
+        stopping.once('exit', () => { clearTimeout(force); resolve() })
+        stopping.kill()
+      })
+    },
+  }
+}

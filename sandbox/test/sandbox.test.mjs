@@ -1,0 +1,155 @@
+// Plays through the practice church in a real browser: the check that the sandbox still fits the app
+// and the church server. Uses its own data and ports, so it can run beside a sandbox in use.
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import http from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright-core'
+import { startSandbox } from '../sandbox.mjs'
+
+const PORT = 5460
+let sandbox, browser, desk, data
+const problems = []
+const at = (who, path = '/', site = 0) => `http://${who}.sandbox.localhost:${PORT + site}${path}`
+/** One more window of this person's. Everyone keeps their own sign-in, as on the desk. */
+async function visit(who, path, site) {
+  const page = await desk.context().newPage()
+  page.setDefaultTimeout(15_000)
+  page.on('pageerror', error => problems.push(`${who}: ${error.message}`)); page.on('dialog', dialog => dialog.accept())
+  await page.goto(at(who, path, site))
+  return page
+}
+const activity = () => desk.locator('.feed li')
+
+before(async () => {
+  data = await mkdtemp(join(tmpdir(), 'libre-sandbox-'))
+  sandbox = await startSandbox({ port: PORT, data, builds: process.env.SANDBOX_BUILDS || undefined, tell: text => console.log(`# ${text}`) })
+  browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME_PATH || undefined })
+  desk = await (await browser.newContext({ viewport: { width: 1500, height: 900 } })).newPage()
+  desk.on('pageerror', error => problems.push(`desk: ${error.message}`))
+  await desk.goto(sandbox.address)
+}, { timeout: 420_000 })
+after(async () => { await browser?.close(); await sandbox?.stop(); if (data) await rm(data, { recursive: true, force: true }) })
+
+let camp
+test('the desk opens everyone’s tab, signed in as themselves', { timeout: 60_000 }, async () => {
+  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['lead1', 'ST'], ['lead2', 'GF']]) {
+    await desk.waitForFunction(host => [...document.querySelectorAll('iframe')].some(frame => frame.src.includes(host)), `//${who}.`)
+    const frame = desk.frameLocator(`iframe[src^="http://${who}."]`)
+    await frame.getByText(letters, { exact: true }).first().waitFor({ state: 'attached' })
+  }
+  camp = (await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))).forms.find(form => /camp/i.test(form.title)).id
+  assert.ok(camp)
+})
+
+test('a guest signs up and pays while the others watch', { timeout: 90_000 }, async () => {
+  const [admin, leader, guest] = await Promise.all([visit('admin', `/events/${camp}/sign-ups`), visit('lead1', `/events/${camp}/my-team`), visit('guest', `/events/${camp}`)])
+  await guest.getByLabel('Your name').fill('Vera Test')
+  // Someone else signs up meanwhile: the list moves, and what the guest typed stays.
+  const online = () => admin.locator('.signup').count()
+  await admin.locator('.signup').first().waitFor()
+  const count = await online()
+  await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), camp)
+  await admin.waitForFunction(before => document.querySelectorAll('.signup').length > before, count)
+  assert.equal(await guest.getByLabel('Your name').inputValue(), 'Vera Test')
+
+  await guest.getByLabel('Email', { exact: true }).fill('vera@example.com'); await guest.getByLabel('Phone', { exact: true }).fill('206-555-0199')
+  await guest.getByLabel('Child’s full name').fill('Timur Test'); await guest.getByLabel('Age on the first day').fill('9'); await guest.locator('input[name="person-0-gender"]').first().check()
+  await guest.getByLabel('Allergies').fill('Peanuts'); await guest.getByLabel(/Emergency contact/).fill('Grandma, 206-555-0198'); await guest.getByLabel(/Who may pick up/).fill('Grandma'); await guest.getByLabel(/I give permission/).check()
+  await guest.getByRole('button', { name: 'Sign up', exact: true }).click()
+  await leader.getByText('Timur Test').waitFor()
+  await admin.getByText('Vera Test').waitFor()
+
+  const [card] = await Promise.all([guest.context().waitForEvent('page'), guest.getByRole('link', { name: /^Pay \$/ }).or(guest.getByRole('button', { name: /^Pay \$/ })).click()])
+  await card.click('#fill'); await card.fill('[name=number]', '4000 0000 0000 0002'); await card.click('#pay')
+  await card.getByText('Your card was declined.').waitFor()
+  await card.click('#fill'); await card.click('#pay')
+  await card.waitForURL(/payment=done/)
+  await admin.locator('.signup', { hasText: 'Vera Test' }).getByText('Paid', { exact: true }).waitFor()
+  await activity().filter({ hasText: /Guest paid \$150\.00 by card/ }).waitFor()
+
+  const mail = await visit('guest', '/__sandbox/mail')
+  await mail.locator('#list button').first().click()
+  await mail.frameLocator('iframe').getByText('Vera Test').first().waitFor()
+  await Promise.all([admin, leader, guest, card, mail].map(page => page.close()))
+})
+
+test('a leader checks a child in and out, and writes to the families', { timeout: 60_000 }, async () => {
+  const [admin, leader] = await Promise.all([visit('admin', `/events/${camp}/check-in`), visit('lead1', `/events/${camp}/check-in`)])
+  await leader.getByRole('button', { name: 'Check in Timur Test' }).click()
+  await admin.getByRole('button', { name: 'Pick up Timur Test' }).waitFor()
+  await leader.getByRole('button', { name: 'Pick up Timur Test' }).click()
+  await leader.getByLabel(/Who is picking/).fill('Grandma'); await leader.getByRole('button', { name: 'Picked up' }).click()
+  await admin.getByText(/Picked up by Grandma/).waitFor()
+  await leader.goto(at('lead1', `/events/${camp}/messages`))
+  await leader.getByLabel('Subject').fill('Water bottles'); await leader.getByLabel('Message').fill('Please send one.'); await leader.getByRole('button', { name: /^Send to/ }).click()
+  await leader.getByText(/Sent to \d+ famil/).waitFor()
+  await Promise.all([admin.close(), leader.close()])
+})
+
+test('the administrator adds an event, gives access and refunds', { timeout: 90_000 }, async () => {
+  const [admin, guest, leader] = await Promise.all([visit('admin', '/events/new'), visit('guest', '/calendar'), visit('lead2', `/events/${camp}`)])
+  await admin.getByLabel('Title').fill('Picnic'); await admin.getByLabel('Who can see it').selectOption('public'); await admin.getByLabel('People sign up on the event page').check()
+  await admin.getByRole('button', { name: 'Add event' }).click()
+  await guest.getByText('Picnic').first().waitFor()
+
+  const work = await visit('admin', '/admin/people', 1)
+  await work.getByLabel('Access for Galina Frost').selectOption('leader')
+  await work.getByRole('dialog').getByLabel(/All sign-ups/).first().check(); await work.getByRole('button', { name: 'Save access' }).click()
+  await leader.getByRole('link', { name: 'Sign-ups' }).waitFor()
+
+  const stripe = await visit('admin', '/__sandbox/stripe', 1)
+  await stripe.locator('tbody tr').first().getByRole('button', { name: 'Refund' }).click(); await stripe.locator('td form button.main').click()
+  await stripe.getByText('Refunded', { exact: true }).nth(1).waitFor()
+  await admin.goto(at('admin', `/events/${camp}/sign-ups`))
+  await admin.locator('.signup', { hasText: 'Vera Test' }).getByText(/due|not paid|owed/i).first().waitFor()
+  await Promise.all([admin, guest, leader, work, stripe].map(page => page.close()))
+})
+
+test('an invited person joins from the email', { timeout: 60_000 }, async () => {
+  const admin = await visit('admin', '/me')
+  await admin.getByRole('button', { name: 'Invite someone' }).click()
+  await admin.getByLabel('Name').fill('New Helper'); await admin.getByLabel('Email', { exact: true }).fill('helper@example.com'); await admin.getByRole('button', { name: /send|invite/i }).last().click()
+  await activity().filter({ hasText: 'invited helper@example.com' }).waitFor()
+  const mail = await visit('gst02', '/__sandbox/mail')
+  await mail.locator('#everyone input').check(); await mail.locator('#list button', { hasText: 'helper@example.com' }).click()
+  await mail.frameLocator('iframe').getByRole('link', { name: /join/i }).click()
+  await mail.getByText('NH', { exact: true }).first().waitFor()
+  await Promise.all([admin.close(), mail.close()])
+})
+
+const ask = (host, port, path, headers = {}) => new Promise((resolve, reject) => { http.get({ host, port, path, headers }, answer => { answer.resume(); resolve(answer.statusCode) }).on('error', reject) })
+test('the network gets in only when it is let in, and only as a guest', { timeout: 30_000 }, async t => {
+  const post = (path, body) => desk.evaluate(([path, body]) => fetch(`/__sandbox/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json()), [path, body])
+  const { network, invitations } = await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
+  const [address] = network.addresses
+  if (!address) return t.skip('This computer is not on a network.')
+  await assert.rejects(ask(address, PORT, '/'))
+  await post('network', { open: true })
+  const html = { Accept: 'text/html' }
+  assert.equal(await ask(address, PORT, '/calendar', html), 302)
+  assert.equal(await ask(address, PORT, invitations.lead1), 200)
+  assert.equal(await ask(address, PORT, '/__sandbox/enter?as=admin&k=guess'), 403)
+  assert.equal(await ask(address, PORT + 1, '/__sandbox/stripe'), 403)
+  assert.equal(await ask(address, PORT, '/__sandbox/state'), 404)
+  assert.equal(await ask(address, PORT, '/', { Host: `admin.sandbox.localhost:${PORT}` }), 421, 'a name of this computer’s own does not help')
+  await assert.rejects(ask(address, PORT + 3, '/'), 'the church server itself stays closed')
+  await post('network', { open: false })
+  await assert.rejects(ask(address, PORT, '/'))
+})
+
+test('keeping a point, a new church, and coming back', { timeout: 60_000 }, async () => {
+  const over = async name => { await desk.click('#over'); await desk.getByRole('button', { name: `Start over from ${name}` }).click(); await desk.locator('.toast', { hasText: `Started over: ${name}` }).waitFor({ timeout: 30_000 }) }
+  await desk.click('#over'); await desk.fill('#keep input', 'Checked'); await desk.click('#keep button'); await desk.locator('.points b', { hasText: 'Checked' }).waitFor(); await desk.keyboard.press('Escape')
+  await over('New church')
+  await desk.getByText('What people do shows here').waitFor()
+  const guest = await visit('guest', '/songs')
+  await guest.getByText('Amazing Grace').first().waitFor()
+  await over('Checked')
+  await activity().filter({ hasText: 'invited helper@example.com' }).waitFor()
+  await guest.close()
+})
+
+test('nothing went wrong on any page', () => assert.deepEqual(problems, []))

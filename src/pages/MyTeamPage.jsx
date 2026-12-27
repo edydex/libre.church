@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { useOnPull } from '../lib/cache.js'
 import { teamTakes } from '../lib/teams.js'
 import { failureText } from '../lib/toast.js'
 import EventPeopleNav from './EventPeopleNav.jsx'
@@ -24,13 +25,14 @@ export default function MyTeamPage() {
   const team = params.get('team')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const load = () => churchApi(`community/events/${encodeURIComponent(id)}/my-teams${team ? `?team=${encodeURIComponent(team)}` : ''}`)
   useEffect(() => {
     let live = true
     setData(null); setError('')
-    churchApi(`community/events/${encodeURIComponent(id)}/my-teams${team ? `?team=${encodeURIComponent(team)}` : ''}`)
-      .then(result => live && setData(result), reason => live && setError(failureText(reason)))
+    load().then(result => live && setData(result), reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [id, team])
+  useOnPull(load, { setData, setError })
   const back = team ? <Link to={`/events/${id}/teams`}>← Back to teams</Link> : <Link to={`/events/${id}`}>← Back to the event</Link>
   if (error) return <section className="stack">{back}<p className="error" role="alert">{error}</p></section>
   if (!data) return <section className="stack">{back}<p className="muted">Loading…</p></section>
