@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { CHILD_QUESTIONS, SAFETY_QUESTIONS } from '../src/lib/childrenForm.ts'
 import { normalizeRegistrationSettings } from '../src/lib/eventRegistration.ts'
 import { deliverEventMessage, eventMessageContent } from '../src/lib/eventMessageEmail.ts'
 import {
@@ -29,6 +30,14 @@ const family = (name: string, children: Array<[string, number | null, string | n
 const team = (id: number, gender: string | null, ageFrom: number | null, ageTo: number | null, size: number | null = null): EventTeam => ({ id, name: `Team ${id}`, gender, ageFrom, ageTo, size })
 const settings = guessTeamSettings(form)
 const teamsOf = (placements: Placement[]) => placements.map(item => item.team)
+
+test('the ready-made children’s form asks what teams and pickup need, and nothing about friends', () => {
+  const ready = normalizeRegistrationSettings({ enabled: true, maxPartySize: 10, questions: [
+    ...CHILD_QUESTIONS.map((question, at) => ({ id: `child${at}`, perPerson: true, ...question })), ...SAFETY_QUESTIONS.map((question, at) => ({ id: `safety${at}`, ...question }))] })!
+  const found = guessTeamSettings(ready), label = (id: string | null) => ready.questions.find(question => question.id === id)?.label ?? null
+  assert.deepEqual([found.nameQuestion, found.ageQuestion, found.genderQuestion, found.pickupQuestion, found.friendQuestion].map(label),
+    ['Child’s full name', 'Age on the first day', 'Gender', 'Who may pick up your children?', null])
+})
 
 test('the form’s questions about name, age, gender and pickup are found, in English or Russian', () => {
   assert.deepEqual(settings, { nameQuestion: 'child', genderQuestion: 'gender', ageQuestion: 'age', pickupQuestion: 'pickup', friendQuestion: null, siblingsTogether: true, leadersSee: [CONTACT_PHONE] })
