@@ -34,7 +34,7 @@ export function createChurch({ folder, logFile, environment, port }) {
     get running() { return Boolean(child) },
     async start() {
       const log = createWriteStream(logFile, { flags: 'a' })
-      const started = spawn(process.execPath, ['server.js'], { cwd: folder, env: environment(), stdio: ['ignore', 'pipe', 'pipe'] })
+      const started = spawn(process.execPath, ['server.js'], { cwd: folder, env: { ...environment(), SANDBOX_HELD: '1' }, stdio: ['pipe', 'pipe', 'pipe'] })
       child = started
       started.stdout.pipe(log, { end: false }); started.stderr.pipe(log, { end: false })
       let ended = false

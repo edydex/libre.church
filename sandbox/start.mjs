@@ -1,6 +1,7 @@
 // npm run sandbox: a practice church in your browser.
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { get } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 
 const HELP = `A practice church in your browser: the real app and church server with made-up people.
@@ -18,9 +19,25 @@ if (unknown.length) { console.error(`Not known: --${unknown[0]}\n\n${HELP}`); pr
 const [major, minor] = process.versions.node.split('.').map(Number)
 if (major < 22 || (major === 22 && minor < 13)) { console.error(`The sandbox needs Node.js 22.13 or newer (this is ${process.versions.node}).`); process.exit(1) }
 
-const root = resolve(import.meta.dirname, '..')
+const root = resolve(import.meta.dirname, '..'), port = Number(options.port ?? 4400)
 const say = text => console.log(`  ${text}`)
 console.log('\nlibre.church sandbox')
+
+function openBrowser(address) {
+  if (options['no-open']) return
+  const [program, args] = process.platform === 'darwin' ? ['open', [address]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', address]] : ['xdg-open', [address]]
+  spawn(program, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
+}
+/** Is one already open on these ports? Then this start only shows it. */
+const running = () => new Promise(done => {
+  get({ host: '127.0.0.1', port, path: '/__sandbox/state', headers: { Host: `sandbox.localhost:${port}` }, timeout: 3000 }, answer => { answer.resume(); done(answer.statusCode === 200) }).on('error', () => done(false)).on('timeout', () => done(false))
+})
+if (await running()) {
+  say(`It is already running: http://sandbox.localhost:${port}/`)
+  if (options.fresh) say('To start over, use “Start over” on the page.')
+  openBrowser(`http://sandbox.localhost:${port}/`)
+  process.exit(0)
+}
 
 /** The packages of the app, the church server and the sandbox, installed once. */
 function install(folder, extra = []) {
@@ -36,16 +53,13 @@ try {
   await install(join(root, 'server'), ['--legacy-peer-deps'])
   await install(import.meta.dirname)
   const { startSandbox } = await import('./sandbox.mjs')
-  const sandbox = await startSandbox({ port: Number(options.port ?? 4400), from: options.fresh === true ? 'camp' : options.fresh || null, show: !options['no-show'], tell: say })
+  const sandbox = await startSandbox({ port, from: options.fresh === true ? 'camp' : options.fresh || null, show: !options['no-show'], tell: say })
   console.log(`\n  Open ${sandbox.address}\n  Press Ctrl+C to stop. Everything is kept for next time.\n`)
-  if (!options['no-open']) {
-    const [program, args] = process.platform === 'darwin' ? ['open', [sandbox.address]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', sandbox.address]] : ['xdg-open', [sandbox.address]]
-    spawn(program, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
-  }
+  openBrowser(sandbox.address)
   let stopping = false
   const stop = async () => { if (stopping) return; stopping = true; console.log('  Closing…'); await sandbox.stop().catch(() => {}); process.exit(0) }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop)
 } catch (error) {
-  console.error(`\n  ${error.code === 'EADDRINUSE' ? `Port ${error.port} is in use. Is the sandbox already running? Otherwise add -- --port=5400.` : error.message}\n`)
+  console.error(`\n  ${error.code === 'EADDRINUSE' ? `Port ${error.port} is in use. Add -- --port=5400 to use other ports.` : error.message}\n`)
   process.exit(1)
 }

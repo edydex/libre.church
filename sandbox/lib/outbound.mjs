@@ -2,6 +2,7 @@
 // It keeps the practice church on this computer: calls to Stripe go to the sandbox's stand-in, and
 // any other connection leaving the computer is refused. The server's own code stays as it is.
 import net from 'node:net'
+import { isMainThread } from 'node:worker_threads'
 
 const standIn = process.env.SANDBOX_STRIPE
 if (!standIn) throw new Error('The sandbox did not say where its stand-in for Stripe is.')
@@ -25,3 +26,6 @@ globalThis.fetch = (input, init) => {
   const address = String(input?.url ?? input)
   return address.startsWith('https://api.stripe.com/') ? realFetch(standIn + address.slice('https://api.stripe.com'.length), init) : realFetch(input, init)
 }
+
+// The sandbox holds the other end of this program's input. When it is gone, however it ended, so is this.
+if (process.env.SANDBOX_HELD && isMainThread) process.stdin.on('end', () => process.exit()).on('error', () => process.exit()).resume()
