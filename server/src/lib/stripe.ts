@@ -23,7 +23,7 @@ export class StripeApiError extends Error {
 
 /** Restricted keys (rk_) only: Stripe recommends them, and they can do only what the church allows. */
 export function stripeKeyProblem(key: string) {
-  if (/^sk_(test|live)_/.test(key)) return 'That is a full secret key. Create a restricted key instead (it starts with rk_), so this server can only do what it needs.'
+  if (/^sk_(test|live)_/.test(key)) return 'That is a full secret key. Create one with custom permissions instead (it starts with rk_), so this server can only do what it needs.'
   if (/^pk_(test|live)_/.test(key)) return 'That is the publishable key. Paste a restricted key instead (it starts with rk_).'
   if (!/^rk_(test|live)_[A-Za-z0-9]{10,250}$/.test(key)) return 'That does not look like a Stripe restricted key (it starts with rk_test_ or rk_live_).'
   return null

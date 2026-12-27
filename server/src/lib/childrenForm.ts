@@ -11,7 +11,6 @@ export const CHILD_QUESTIONS: ReadyQuestion[] = [
   { label: 'Gender', type: 'choice', options: ['Boy', 'Girl'], required: true },
   { label: 'Allergies', type: 'text', required: true, help: 'Food, medicine, insects. Write “None” if there are none.' },
   { label: 'Medications', type: 'paragraph', help: 'Name, dose and when to take it. Leave blank if there are none.' },
-  { label: 'Friend to be on the same team with', type: 'text' },
 ]
 export const SAFETY_SECTION = 'Safety and permission'
 export const SAFETY_QUESTIONS: ReadyQuestion[] = [

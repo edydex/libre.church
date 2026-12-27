@@ -71,7 +71,7 @@ export default function StripeConnectionField() {
 
   const steps = state && <ol className="heritage-zeffy__steps">
     <li>
-      <p>{t('In Stripe, open Developers → API keys → Create restricted key. Name it after this server, set Checkout Sessions to Write, and leave everything else as None. Paste the key (it starts with rk_test_ or rk_live_) here.')}</p>
+      <p>{t('In Stripe, open API keys → Create secret key. Choose custom permissions, set Checkout Sessions to Write, leave everything else as None, and name the key after this server. Paste the key (it starts with rk_test_ or rk_live_) here.')}</p>
       <p className="heritage-registration-settings__hint">{t('Saving opens a $1 test checkout and closes it at once to check the key. Nothing is charged. If Stripe needs another permission, the message below names it.')}</p>
       <label>{t('Restricted key')} {state.key && <small>({t('saved, ends with {hint}', { hint: state.key.replace('…', '') })})</small>}
         {state.needsKeyAgain && <small className="heritage-registration-settings__error"> {t('Paste it again: the server’s secret changed.')}</small>}
@@ -80,7 +80,7 @@ export default function StripeConnectionField() {
       </label>
     </li>
     <li>
-      <p>{t('In Stripe, open Developers → Webhooks → Add destination. Choose “Your account”, add these events, and use this address as the endpoint:')}</p>
+      <p>{t('In Stripe, open Webhooks → Create an event destination. Choose “Your account” and the Snapshot payload, not Thin (with Thin, payments are not marked as paid). Add these events, choose Webhook endpoint, and use this address:')}</p>
       <p className="heritage-registration-settings__row"><code>{state.webhookUrl}</code>
         <button type="button" onClick={() => void copy(state.webhookUrl)}>{t('Copy link')}</button></p>
       <p className="heritage-registration-settings__row"><code>{state.events.join(', ')}</code>
