@@ -27,7 +27,7 @@ function install(folder, extra = []) {
   if (existsSync(join(folder, 'node_modules'))) return
   say(`Installing packages in ${folder === root ? 'the app' : folder.slice(root.length + 1)}…`)
   const npm = process.env.npm_execpath ?? join(dirname(process.execPath), process.platform === 'win32' ? 'node_modules/npm/bin/npm-cli.js' : '../lib/node_modules/npm/bin/npm-cli.js')
-  return new Promise((done, failed) => spawn(process.execPath, [npm, 'ci', '--no-audit', '--no-fund', ...extra], { cwd: folder, stdio: ['ignore', 'ignore', 'inherit'] })
+  return new Promise((done, failed) => spawn(process.execPath, [npm, 'ci', '--no-audit', '--no-fund', '--loglevel=error', ...extra], { cwd: folder, stdio: ['ignore', 'ignore', 'inherit'] })
     .once('exit', code => code === 0 ? done() : failed(new Error(`npm ci did not finish in ${folder}.`))))
 }
 

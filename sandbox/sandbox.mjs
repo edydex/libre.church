@@ -77,9 +77,9 @@ export async function startSandbox({ port = 4400, data = join(import.meta.dirnam
   } })
   const post = await startMailServer({ port: ports.mail, onMessage: message => gateway.receiveMail(message) })
   await gateway.start()
-  tell('Opening the practice church…')
   const first = from ?? (!state.run || !names.includes(WORKING) ? 'camp' : null)
   if (first) await refresh()
+  tell('Opening the practice church…')
   await change(async () => { if (first) await fresh(first) })
 
   return { address: `http://${DESK}:${ports.app}/`, ports, gateway, database, startOver,
