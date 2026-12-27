@@ -18,7 +18,7 @@
   article { padding: 1rem; display: none; gap: .75rem } article.shown { display: grid }
   iframe { width: 100%; border: 0; min-height: 260px }
   @media (max-width: 819px) { .reading ul { display: none } }
-  #back { display: none } @media (max-width: 819px) { .reading #back { display: inline } }
+  #back { display: none; justify-self: start } @media (max-width: 819px) { .reading #back { display: inline } }
 </style></head>
 <body>
 <p class="note">Practice inbox. The church’s emails arrive here; nothing is sent to anyone.</p>
@@ -59,7 +59,7 @@ async function show(id) {
   message.querySelector('p').textContent = item.sender + ' → ' + item.to + ' · ' + when(item.at)
   const frame = message.querySelector('iframe')
   const text = document.createElement('div'); text.textContent = item.text; text.style.whiteSpace = 'pre-wrap'
-  frame.srcdoc = '<base target="_parent"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#1d2320;overflow-wrap:anywhere}</style>' + (item.html || text.outerHTML)
+  frame.srcdoc = '<base target="_parent"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#1d2320;overflow-wrap:break-word}</style>' + (item.html || text.outerHTML)
   frame.onload = () => { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 24 + 'px' }
   message.classList.add('shown'); document.querySelector('.both').classList.add('reading')
   load()
