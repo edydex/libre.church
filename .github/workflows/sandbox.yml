@@ -1,0 +1,59 @@
+name: Sandbox
+
+# Plays through the practice church (npm run sandbox) whenever the app or the church server changes,
+# so the sandbox keeps up with both.
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'show/**'
+      - 'server/**'
+      - 'vendor/**'
+      - 'sandbox/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite*.config.js'
+      - '.github/workflows/sandbox.yml'
+  push:
+    branches: ['main']
+    paths:
+      - 'src/**'
+      - 'show/**'
+      - 'server/**'
+      - 'vendor/**'
+      - 'sandbox/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite*.config.js'
+      - '.github/workflows/sandbox.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  play-through:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            sandbox/package-lock.json
+
+      - name: Install the app, the church server and the sandbox
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix server ci --legacy-peer-deps --no-audit --no-fund
+          npm --prefix sandbox ci --no-audit --no-fund
+
+      - name: Play through the practice church
+        run: npm --prefix sandbox test

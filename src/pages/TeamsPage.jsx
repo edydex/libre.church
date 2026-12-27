@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { useOnPull } from '../lib/cache.js'
 import { suggestTeams, teamTakes } from '../lib/teams.js'
 import { failureText, showToast } from '../lib/toast.js'
 import RowMenu from '../show/RowMenu.jsx'
@@ -173,11 +174,14 @@ export default function TeamsPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
+  const load = () => churchApi(`community/manage/events/${encodeURIComponent(id)}/teams`)
   useEffect(() => {
     let live = true
-    churchApi(`community/manage/events/${encodeURIComponent(id)}/teams`).then(result => live && setData(result), reason => live && setError(failureText(reason)))
+    load().then(result => live && setData(result), reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [id])
+  // Not while the teams are being set up: that would change the form under someone's hands.
+  useOnPull(() => editing ? Promise.resolve(data) : load(), { setData, setError })
   const back = <Link to={`/events/${id}`}>← Back to the event</Link>
   if (error) return <section className="stack">{back}<p className="error" role="alert">{error}</p></section>
   if (!data) return <section className="stack">{back}<p className="muted">Loading…</p></section>

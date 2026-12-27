@@ -10,6 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "sandbox": "node sandbox/start.mjs",
     "sync-shared": "scripts/sync-shared.sh",
     "dev:show": "vite --config vite.show.config.js",
     "build:show": "vite build --config vite.show.config.js",

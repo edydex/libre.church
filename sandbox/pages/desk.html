@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>libre.church sandbox</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232f5d50'/%3E%3Cpath d='M5 9h14M5 9v9h14V9M8 6h8' stroke='white' stroke-width='1.8' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/__sandbox/desk.css">
+</head>
+<body>
+  <header class="top">
+    <div class="tabs" role="tablist" aria-label="Open tabs"></div>
+    <button type="button" class="plus" id="new" aria-label="New tab" title="New tab" aria-haspopup="dialog">+</button>
+    <div class="tools">
+      <div class="views" role="group" aria-label="Tabs side by side">
+        <button type="button" data-view="1">One</button><button type="button" data-view="2">Two</button><button type="button" data-view="4">Four</button>
+      </div>
+      <button type="button" id="phones" aria-haspopup="dialog">Phones</button>
+      <button type="button" id="families" aria-haspopup="dialog">Add families</button>
+      <button type="button" id="over" aria-haspopup="dialog">Start over</button>
+      <button type="button" id="feed" aria-pressed="true">Activity</button>
+      <button type="button" id="help" aria-haspopup="dialog">Help</button>
+    </div>
+  </header>
+  <div class="floor">
+    <main class="stage"></main>
+    <aside class="feed" aria-label="Activity"><h2>Activity</h2><ol></ol></aside>
+  </div>
+  <div class="toast" role="status" hidden></div>
+
+  <dialog id="d-new" aria-labelledby="t-new"><h2 id="t-new">New tab</h2>
+    <table><tbody></tbody></table>
+    <p class="soft">Each person has their own sign-in here, as if on their own computer.</p></dialog>
+
+  <dialog id="d-phones" aria-labelledby="t-phones"><h2 id="t-phones">Phones on your network</h2>
+    <label class="switch"><input type="checkbox" id="share"> Let phones on this network join</label>
+    <p class="soft" id="share-off">While this is on, anyone on the same Wi-Fi can open the practice church. Everything in it is made up.</p>
+    <div id="share-on" hidden>
+      <label>They join as<select id="join-as"></select></label>
+      <div class="qr"></div>
+      <p class="address"><span></span> <button type="button" id="copy">Copy</button></p>
+      <label id="which" hidden>This computer’s address<select id="which-address"></select></label>
+      <p class="soft">Scan with a phone’s camera. The phone must be on the same Wi-Fi as this computer. If it can’t open the page, the Wi-Fi may keep devices apart: turn on a phone’s hotspot and connect both to that.</p>
+    </div></dialog>
+
+  <dialog id="d-families" aria-labelledby="t-families"><h2 id="t-families">Add families</h2>
+    <form method="dialog"><label>Sign up for<select name="event"></select></label>
+      <label>How many<select name="count"><option value="1">One family</option><option value="5" selected>Five, one after another</option><option value="15">Fifteen, one after another</option></select></label>
+      <p class="soft">Made-up families fill in the event’s real form. Most of them pay by card.</p>
+      <button class="main">Add</button></form></dialog>
+
+  <dialog id="d-over" aria-labelledby="t-over"><h2 id="t-over">Start over</h2>
+    <p class="soft">Everything goes back to how it was at the point you choose, for every tab and phone. It takes a few seconds.</p>
+    <ul class="points"></ul>
+    <form id="keep"><label>Keep how it is now, to come back to<input name="title" maxlength="60" placeholder="Ready for the demo" required></label><button>Keep</button></form></dialog>
+
+  <dialog id="d-help" aria-labelledby="t-help"><h2 id="t-help">How it works</h2>
+    <ul>
+      <li>This is the real church app and church server with a made-up church. Whatever you change in one tab reaches the others within a second.</li>
+      <li>Click a tab to show it. With two or four side by side, it opens in the last one you clicked.</li>
+      <li>Emails go to each person’s Mail, not to anyone real. A guest’s mail appears once they sign up with any address. For someone you invited, tick “Everyone’s mail”.</li>
+      <li>To pay, press “Fill in the practice card”. Card 4000 0000 0000 0002 is declined.</li>
+      <li>Payments also show in “Stripe (practice)”: open it from +. You can refund them there.</li>
+      <li>The administrator sets up events, forms and permissions in the Church workspace: open it from +.</li>
+      <li>↗ opens a tab in a window of its own, for recording.</li>
+      <li>Nothing here reaches the real church, real Stripe or anyone’s inbox.</li>
+    </ul></dialog>
+  <script src="/__sandbox/qrcode.js"></script>
+  <script type="module" src="/__sandbox/desk.js"></script>
+</body>
+</html>

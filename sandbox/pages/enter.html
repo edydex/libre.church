@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Opening…</title></head>
+<body>
+<script>
+/*VALUES*/
+// A clean start for this tab: whatever belonged to the church before "Start over" goes.
+for (const key of Object.keys(localStorage)) if (/^(libre-|heritage|sandbox:)/.test(key) && !/theme/.test(key)) localStorage.removeItem(key)
+sessionStorage.clear()
+localStorage.setItem('libre-church:church-v1', JSON.stringify(VALUES.church))
+if (VALUES.session) localStorage.setItem('libre-church:session-v1', JSON.stringify(VALUES.session))
+localStorage.setItem('sandbox:run', VALUES.run)
+location.replace(VALUES.to)
+</script>
+</body>
+</html>

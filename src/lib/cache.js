@@ -95,6 +95,15 @@ export async function pullRefresh() {
   await Promise.allSettled([...refreshers].map(callback => Promise.resolve().then(callback)))
 }
 
+/** For a page that keeps its own data: pulling down loads it again. What is on screen stays if the church can't be reached. */
+export function useOnPull(load, { setData, setError }) {
+  const latest = useRef(null)
+  latest.current = () => load().then(data => { setData(data); setError('') }, reason => {
+    if ([403, 404].includes(reason?.status)) setError(reason.message || 'This page is no longer available.')
+  })
+  useEffect(() => onPullRefresh(() => latest.current()), [])
+}
+
 export function clearCache() {
   memory.clear(); pending.clear()
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }

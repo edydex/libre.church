@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { useOnPull } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
 import EventPeopleNav from './EventPeopleNav.jsx'
 
@@ -28,6 +29,7 @@ export default function MessagesPage() {
     churchApi(path).then(result => live && setData(result), reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [path])
+  useOnPull(() => churchApi(path), { setData, setError })
   // The copies go out one by one; follow along until the last.
   const going = data?.messages.some(message => !message.finished && Date.now() - Date.parse(message.createdAt) < 60 * 60 * 1000)
   useEffect(() => {

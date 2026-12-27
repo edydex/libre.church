@@ -16,6 +16,8 @@ talks only to the church you choose.
 - `server/`: the church's own server (Heritage Community: Payload CMS, Postgres, the APIs the
   church app, libre.show and the Bible app use). Moved here from heritage_study_bible's
   `community-server/`, with its history. See `server/docs/SELF_HOSTING.md`.
+- `sandbox/`: a practice church in your browser, with everyone's tab open at once. `npm run sandbox`;
+  see `sandbox/README.md`.
 - `install/`: the unified installer and operations tool (moved here from edydex/heritage-community).
 - `tests/fixtures/`: contract fixtures the server's tests share with the Bible app.
 
@@ -40,6 +42,9 @@ npm run dev      # http://localhost:5173
 npm test
 npm run build    # static site in dist/
 ```
+
+To try the app together with the church server, as a guest, an administrator and leaders at the same
+time, run `npm run sandbox`: nothing to set up. GitHub plays through it on every change.
 
 For a local church server, set `LIBRE_CHURCH_APP_URL=http://localhost:5173` on it so its
 sign-in emails open your dev app.

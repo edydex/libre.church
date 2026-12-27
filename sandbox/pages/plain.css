@@ -1,0 +1,18 @@
+/* The sandbox's own pages: the inbox, the card page and the practice Stripe. */
+:root { color-scheme: light; --ink: #1d2320; --soft: #5d6661; --line: #d9deda; --back: #f5f6f4; --deep: #2f5d50; --bad: #a3341f }
+* { box-sizing: border-box }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--back) }
+h1, h2, h3 { line-height: 1.25; margin: 0 }
+h1 { font-size: 1.35rem } h2 { font-size: 1.05rem }
+p { margin: 0 } .soft { color: var(--soft) } .bad { color: var(--bad) } small { font-size: .85rem }
+button, input, select { font: inherit; color: inherit }
+input, select { width: 100%; padding: .6rem .7rem; border: 1px solid #b9c1bc; border-radius: 6px; background: #fff }
+label { display: grid; gap: .25rem; font-size: .9rem }
+button { padding: .55rem .9rem; border: 1px solid #b9c1bc; border-radius: 6px; background: #fff; cursor: pointer }
+button.main { background: var(--deep); border-color: var(--deep); color: #fff }
+button.link { border: 0; background: none; padding: .2rem; color: var(--deep); text-decoration: underline }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 2px solid var(--deep); outline-offset: 2px }
+.note { padding: .55rem 1rem; background: #ecefe9; border-bottom: 1px solid var(--line); font-size: .88rem; color: var(--soft) }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 8px }
+[hidden] { display: none !important }

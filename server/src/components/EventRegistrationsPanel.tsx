@@ -4,6 +4,7 @@ import { useDocumentInfo, useFormFields } from '@payloadcms/ui'
 import { useCallback, useEffect, useState } from 'react'
 import { formatMoney } from '../lib/eventRegistration'
 import type { SignupRow } from './SignupEditor'
+import { useRefreshed } from './useRefreshed'
 import { useWorkspaceText } from './useWorkspaceText'
 
 type Row = SignupRow
@@ -38,6 +39,7 @@ export default function EventRegistrationsPanel() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not load sign-ups.') }
   }, [id])
   useEffect(() => { void load() }, [load])
+  useRefreshed(load)
 
   // Orders placed before Zeffy was connected (or a notification that never came) are fetched from Zeffy.
   const importZeffy = async () => {

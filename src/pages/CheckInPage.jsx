@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { useOnPull } from '../lib/cache.js'
 import { formatShortDay, formatTime } from '../lib/format.js'
 import { failureText, showToast } from '../lib/toast.js'
 import EventPeopleNav from './EventPeopleNav.jsx'
@@ -61,6 +62,7 @@ export default function CheckInPage() {
     const timer = setInterval(() => { if (!document.hidden) load().then(result => live && setData(result), () => {}) }, REFRESH)
     return () => { live = false; clearInterval(timer) }
   }, [load])
+  useOnPull(load, { setData, setError })
   const shown = useMemo(() => {
     const words = search.trim().toLowerCase()
     return (data?.people ?? []).filter(person => !words || [person.name, person.parent.name, person.team].some(value => value?.toLowerCase().includes(words)))

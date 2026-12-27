@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Stripe (practice)</title>
+<link rel="stylesheet" href="/__sandbox/plain.css">
+<style>
+  main { max-width: 1080px; margin: auto; padding: 1.25rem 1rem 3rem; display: grid; gap: 1.25rem }
+  nav { display: flex; gap: .25rem; border-bottom: 1px solid var(--line) } nav button { border: 0; background: none; border-radius: 0; border-bottom: 2px solid transparent } nav button[aria-selected=true] { border-color: var(--deep); font-weight: 600 }
+  .sums { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem } .sums dt { color: var(--soft); font-size: .88rem } .sums dd { margin: 0; font-size: 1.3rem; font-weight: 600 } dl { margin: 0 }
+  .wide { overflow-x: auto } table { width: 100%; border-collapse: collapse; font-size: .94rem } th, td { text-align: left; padding: .6rem .8rem; border-top: 1px solid var(--line); white-space: nowrap } thead th { border-top: 0; color: var(--soft); font-weight: 500; font-size: .85rem } td.words { white-space: normal; min-width: 220px } td.num, th.num { text-align: right }
+  section { display: none; gap: 1rem } section.shown { display: grid } .box { padding: 1rem; display: grid; gap: .75rem } .row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end } .row label { flex: 1; min-width: 200px }
+  code { font: .88rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere } .item { display: grid; gap: .3rem; padding: .8rem 0; border-top: 1px solid var(--line) } .item .row { align-items: center }
+</style></head>
+<body>
+<p class="note">Practice Stripe, standing in for the church’s real Stripe account. No real money, nothing leaves this computer.</p>
+<main>
+  <h1>Practice Church</h1>
+  <nav role="tablist"><button role="tab" data-to="payments">Payments</button><button role="tab" data-to="keys">API keys</button><button role="tab" data-to="hooks">Webhooks</button></nav>
+  <p class="bad" role="alert" id="problem" hidden></p>
+  <section id="payments"><dl class="sums"></dl><div class="card wide"><table><thead><tr><th>Date</th><th>For</th><th>Paid by</th><th>With</th><th class="num">Amount</th><th class="num">Stripe’s fee</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div></section>
+  <section id="keys"><div class="card box"><h2>Create a restricted key</h2><p class="soft">The church server needs a key that may write Checkout Sessions, and nothing else. Copy it into Church settings → Stripe.</p>
+    <form class="row" id="newkey"><label>Name<input name="name" value="Church server"></label><label>Checkout Sessions<select name="checkout"><option value="none">None</option><option value="read">Read</option><option value="write">Write</option></select></label><button class="main">Create key</button></form><div id="keylist"></div></div></section>
+  <section id="hooks"><div class="card box"><h2>Create an event destination</h2><p class="soft">Paste the webhook address that Church settings → Stripe shows. Then copy the signing secret back there.</p>
+    <form class="row" id="newhook"><label>Endpoint URL<input name="url" placeholder="http://…/api/community/stripe/webhook"></label><button class="main">Create destination</button></form><div id="hooklist"></div></div>
+    <div class="card box"><h2>Lately sent to the church</h2><div id="sent"></div></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id), money = (cents, currency = 'usd') => new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100)
+const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text ?? '', ...props }), when = at => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const problem = text => { $('problem').hidden = !text; $('problem').textContent = text || '' }
+async function act(body) {
+  problem('')
+  const answer = await fetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), result = await answer.json().catch(() => ({ error: 'That did not work.' }))
+  if (answer.ok) draw(result); else problem(result.error)
+}
+const button = (text, click, main) => make('button', text, { type: 'button', onclick: click, className: main ? 'main' : '' })
+const copy = value => button('Copy', async event => { const it = event.currentTarget; try { await navigator.clipboard.writeText(value) } catch { const area = make('textarea', value); document.body.append(area); area.select(); document.execCommand('copy'); area.remove() } it.textContent = 'Copied'; setTimeout(() => { it.textContent = 'Copy' }, 1500) })
+function status(payment) { return payment.status === 'pending' ? 'On its way from the bank' : payment.status === 'failed' ? 'Failed' : payment.refunded >= payment.amount ? 'Refunded' : payment.refunded ? 'Partly refunded' : 'Succeeded' }
+function draw({ payments, keys, endpoints, deliveries }) {
+  const good = payments.filter(payment => payment.status === 'succeeded'), sum = (list, what) => list.reduce((total, item) => total + what(item), 0)
+  const total = sum(good, item => item.amount), back = sum(good, item => item.refunded), fees = sum(good, item => item.fee)
+  document.querySelector('.sums').replaceChildren(...[['Paid in', total], ['Refunded', back], ['Stripe’s fees', fees], ['Goes to the church’s bank', total - back - fees]].map(([name, cents]) => { const box = make('div'); box.append(make('dt', name), make('dd', money(cents))); return box }))
+  document.querySelector('tbody').replaceChildren(...payments.map(payment => {
+    const row = make('tr'), last = make('td')
+    if (payment.status === 'pending') last.append(button('It arrived', () => act({ action: 'settle', id: payment.id, works: true })), ' ', button('It failed', () => act({ action: 'settle', id: payment.id, works: false })))
+    else if (payment.status === 'succeeded' && payment.refunded < payment.amount) last.append(button('Refund', () => refund(payment, last)))
+    row.append(make('td', when(payment.at)), make('td', payment.description + (payment.monthly ? ' (monthly)' : ''), { className: 'words' }), make('td', payment.name), make('td', (payment.method === 'bank' ? 'Bank ' : 'Card ') + '•••• ' + payment.last4), make('td', money(payment.amount, payment.currency), { className: 'num' }), make('td', payment.fee ? money(payment.fee) : '', { className: 'num' }), make('td', status(payment)), last)
+    return row
+  }))
+  if (!payments.length) { const row = make('tr'); row.append(make('td', 'No payments yet.', { colSpan: 8 })); document.querySelector('tbody').append(row) }
+  $('keylist').replaceChildren(...keys.map(key => { const item = make('div', '', { className: 'item' }), line = make('div', '', { className: 'row' }); line.append(copy(key.id), button('Delete', () => act({ action: 'remove', id: key.id }))); item.append(make('strong', key.name), make('small', 'Checkout Sessions: ' + { none: 'None', read: 'Read', write: 'Write' }[key.checkout], { className: 'soft' }), make('code', key.id), line); return item }))
+  $('hooklist').replaceChildren(...endpoints.map(hook => { const item = make('div', '', { className: 'item' }), line = make('div', '', { className: 'row' }); line.append(copy(hook.secret), button('Delete', () => act({ action: 'remove', id: hook.id }))); item.append(make('code', hook.url), make('small', 'Signing secret', { className: 'soft' }), make('code', hook.secret), line); return item }))
+  $('sent').replaceChildren(...(deliveries.length ? deliveries.map(item => make('p', when(item.at) + ' · ' + item.type + ' · ' + (item.status === 200 ? 'received' : item.status ? 'refused (' + item.status + ')' : 'not delivered'), { className: item.status === 200 ? '' : 'bad' })) : [make('p', 'Nothing yet.', { className: 'soft' })]))
+}
+function refund(payment, cell) {
+  const left = payment.amount - payment.refunded, form = make('form'), input = make('input', '', { value: (left / 100).toFixed(2), inputMode: 'decimal' })
+  input.style.width = '6.5rem'; input.setAttribute('aria-label', 'Amount to refund in dollars')
+  form.append('$ ', input, ' ', make('button', 'Refund', { className: 'main' }), ' ', button('Keep', load)); form.onsubmit = event => { event.preventDefault(); act({ action: 'refund', id: payment.id, amount: Math.round(Number(input.value) * 100) }) }
+  cell.replaceChildren(form); input.select()
+}
+const load = async () => draw(await (await fetch(location.pathname + '?data')).json())
+$('newkey').onsubmit = event => { event.preventDefault(); act({ action: 'key', name: event.target.name.value, checkout: event.target.elements.checkout.value }) }
+$('newhook').onsubmit = event => { event.preventDefault(); act({ action: 'endpoint', url: event.target.url.value }) }
+const show = name => { for (const tab of document.querySelectorAll('nav button')) tab.setAttribute('aria-selected', tab.dataset.to === name); for (const part of document.querySelectorAll('section')) part.classList.toggle('shown', part.id === name) }
+for (const tab of document.querySelectorAll('nav button')) tab.onclick = () => { history.replaceState(null, '', '#' + tab.dataset.to); show(tab.dataset.to) }
+show(['payments', 'keys', 'hooks'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'payments')
+window.addEventListener('sandbox:news', event => { if (event.detail.type === 'stripe' || event.detail.type === 'activity') load() })
+window.addEventListener('heritage:refresh', load)
+load()
+</script>
+</body>
+</html>

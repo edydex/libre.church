@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mail</title>
+<link rel="stylesheet" href="/__sandbox/plain.css">
+<style>
+  main { max-width: 1100px; margin: auto; padding: 1rem; display: grid; gap: 1rem }
+  .head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; justify-content: space-between }
+  .head label { display: flex; gap: .4rem; align-items: center } .head input { width: auto }
+  .both { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) }
+  @media (min-width: 820px) { .both { grid-template-columns: 340px minmax(0, 1fr) } }
+  ul { list-style: none; margin: 0; padding: 0; overflow: hidden }
+  li + li { border-top: 1px solid var(--line) }
+  li button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: .7rem .9rem }
+  li button[aria-current] { background: #ecefe9 }
+  li .top { display: flex; justify-content: space-between; gap: .5rem }
+  li .cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .new { font-weight: 650 }
+  article { padding: 1rem; display: none; gap: .75rem } article.shown { display: grid }
+  iframe { width: 100%; border: 0; min-height: 260px }
+  @media (max-width: 819px) { .reading ul { display: none } }
+  #back { display: none; justify-self: start } @media (max-width: 819px) { .reading #back { display: inline } }
+</style></head>
+<body>
+<p class="note">Practice inbox. The church’s emails arrive here; nothing is sent to anyone.</p>
+<main>
+  <div class="head"><div><h1 id="whose"></h1><p class="soft" id="address"></p></div><label id="everyone" hidden><input type="checkbox"> Everyone’s mail</label></div>
+  <div class="both"><ul class="card" id="list"></ul>
+    <article class="card" id="message"><button class="link" id="back" type="button">← All messages</button><h2></h2><p class="soft"></p><iframe title="Message" sandbox="allow-same-origin allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox"></iframe></article></div>
+</main>
+<script>
+/*VALUES*/
+const $ = id => document.getElementById(id), all = $('everyone').querySelector('input'), list = $('list'), message = $('message')
+let open = null
+$('whose').textContent = VALUES.address ? VALUES.who + '’s mail' : 'Your mail'
+const when = at => new Date(at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+async function load() {
+  const { addresses, mayAll, messages } = await (await fetch('/__sandbox/mail.json?all=' + (all.checked ? 1 : 0))).json()
+  $('everyone').hidden = !mayAll
+  $('address').textContent = all.checked ? 'Everything the church sent' : addresses.length ? addresses.join(', ') : 'Sign up for something: the email you type there gets its mail here.'
+  list.replaceChildren(...messages.map(item => {
+    const row = document.createElement('li'), button = document.createElement('button')
+    button.type = 'button'
+    button.innerHTML = '<span class="top"><span class="from cut"></span><small class="soft"></small></span><span class="cut subject"></span><small class="soft cut start"></small>'
+    button.querySelector('.from').textContent = all.checked ? 'To ' + item.to : item.sender.replace(/\s*<.*/, '').replace(/"/g, '')
+    button.querySelector('.top small').textContent = when(item.at)
+    button.querySelector('.subject').textContent = item.subject
+    button.querySelector('.start').textContent = item.start
+    if (!item.read) button.querySelector('.subject').classList.add('new')
+    if (item.id === open) button.setAttribute('aria-current', 'true')
+    button.onclick = () => show(item.id)
+    row.append(button); return row
+  }))
+  if (!messages.length) list.innerHTML = '<li style="padding:1rem" class="soft">No messages yet.</li>'
+}
+async function show(id) {
+  open = id
+  const item = await (await fetch('/__sandbox/mail.json?id=' + id + '&all=' + (all.checked ? 1 : 0))).json()
+  message.querySelector('h2').textContent = item.subject
+  message.querySelector('p').textContent = item.sender + ' → ' + item.to + ' · ' + when(item.at)
+  const frame = message.querySelector('iframe')
+  const text = document.createElement('div'); text.textContent = item.text; text.style.whiteSpace = 'pre-wrap'
+  frame.srcdoc = '<base target="_parent"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#1d2320;overflow-wrap:break-word}</style>' + (item.html || text.outerHTML)
+  frame.onload = () => { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 24 + 'px' }
+  message.classList.add('shown'); document.querySelector('.both').classList.add('reading')
+  load()
+}
+$('back').onclick = () => { open = null; message.classList.remove('shown'); document.querySelector('.both').classList.remove('reading'); load() }
+all.onchange = () => { $('back').onclick() }
+window.addEventListener('sandbox:news', event => { if (event.detail.type === 'mail') load() })
+load()
+</script>
+</body>
+</html>

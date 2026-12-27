@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment</title>
+<link rel="stylesheet" href="/__sandbox/plain.css">
+<style>
+  main { max-width: 920px; margin: auto; padding: 1.25rem 1rem 3rem; display: grid; gap: 1.25rem; align-items: start }
+  @media (min-width: 760px) { main { grid-template-columns: 1fr 1fr; gap: 2.5rem; padding-top: 2.5rem } }
+  .total { font-size: 2rem; font-weight: 650; line-height: 1.2; margin: .3rem 0 1rem }
+  .line { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line) }
+  form { padding: 1.1rem; display: grid; gap: .85rem }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .5rem } legend { padding: 0; font-size: .9rem; margin-bottom: .25rem }
+  fieldset label { flex: 1; display: flex; align-items: center; gap: .5rem; border: 1px solid #b9c1bc; border-radius: 6px; padding: .55rem .7rem } fieldset input { width: auto }
+  button.main { padding: .8rem; font-weight: 600 }
+</style></head>
+<body>
+<p class="note">Practice card page, standing in for Stripe. Never type a real card here: use the practice card.</p>
+<main>
+  <section><a id="back" href="#">← Back</a><p class="soft" style="margin-top:1rem" id="to"></p><p class="total" id="total"></p><div id="lines"></div></section>
+  <form class="card" novalidate>
+    <label>Email<input name="email" type="email" autocomplete="off"></label>
+    <fieldset><legend>Pay with</legend><label><input type="radio" name="method" value="card" checked> Card</label><label><input type="radio" name="method" value="bank"> Bank account</label></fieldset>
+    <div id="card" style="display:grid;gap:.85rem">
+      <label>Card number<input name="number" inputmode="numeric" autocomplete="off" placeholder="4242 4242 4242 4242"></label>
+      <div class="two"><label>Expires<input name="expires" autocomplete="off" placeholder="12 / 34"></label><label>CVC<input name="cvc" inputmode="numeric" autocomplete="off" placeholder="123"></label></div>
+      <button type="button" id="fill">Fill in the practice card</button>
+      <p class="soft"><small>Another number to try: 4000 0000 0000 0002 is declined.</small></p>
+    </div>
+    <p class="soft" id="bank" hidden><small>Bank payments take a few days. In the practice Stripe you decide when it arrives, or that it fails.</small></p>
+    <label>Name<input name="name" autocomplete="off"></label>
+    <p class="bad" role="alert" id="problem" hidden></p>
+    <button class="main" id="pay"></button>
+  </form>
+</main>
+<script>
+/*VALUES*/
+const V = VALUES, form = document.forms[0], $ = id => document.getElementById(id), problem = text => { $('problem').hidden = !text; $('problem').textContent = text || '' }
+const money = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: V.currency.toUpperCase() }).format(cents / 100)
+$('back').href = V.back; $('to').textContent = V.gift ? 'Give to ' + V.church : 'Pay ' + V.church
+$('total').textContent = money(V.total) + (V.monthly ? ' every month' : '')
+$('lines').append(...V.lines.map(line => {
+  const row = document.createElement('div'); row.className = 'line'
+  const words = document.createElement('div'), price = document.createElement('div')
+  words.append(line.name); if (line.description) { const small = document.createElement('small'); small.className = 'soft'; small.style.display = 'block'; small.textContent = line.description; words.append(small) }
+  price.textContent = money(line.unit * line.quantity); if (line.quantity > 1) { const small = document.createElement('small'); small.className = 'soft'; small.style.display = 'block'; small.textContent = line.quantity + ' × ' + money(line.unit); price.append(small) }
+  row.append(words, price); return row
+}))
+form.email.value = V.email || ''
+$('pay').textContent = (V.gift ? 'Give ' : 'Pay ') + money(V.total)
+form.method.forEach(choice => { choice.onchange = () => { const bank = form.method.value === 'bank'; $('card').style.display = bank ? 'none' : 'grid'; $('bank').hidden = !bank } })
+form.number.oninput = () => { form.number.value = form.number.value.replace(/\D/g, '').slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ') }
+$('fill').onclick = () => { form.number.value = '4242 4242 4242 4242'; form.expires.value = '12 / 34'; form.cvc.value = '123'; form.name.value ||= 'Practice Payer'; problem('') }
+if (V.status !== 'open') { form.replaceChildren(Object.assign(document.createElement('p'), { textContent: V.status === 'complete' ? 'This was already paid.' : 'This payment page has expired.' })) }
+form.onsubmit = async event => {
+  event.preventDefault(); problem('')
+  if (form.method.value === 'card' && (!form.number.value || !form.expires.value || !form.cvc.value)) return problem('Fill in the card’s number, date and CVC. The button above does it for you.')
+  $('pay').disabled = true
+  const answer = await fetch(location.pathname + '/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: form.method.value, number: form.number.value, name: form.name.value, email: form.email.value }) }).then(async result => ({ ok: result.ok, ...await result.json() })).catch(() => ({ error: 'The sandbox did not answer. Try again.' }))
+  if (answer.ok) location.replace(answer.to); else { problem(answer.error); $('pay').disabled = false }
+}
+</script>
+</body>
+</html>

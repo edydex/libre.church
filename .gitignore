@@ -9,3 +9,5 @@ android/app/build/
 dist-show/
 # The preview signing key lives in the repository's secrets only.
 android/app/preview-signing.p12
+# The practice church's own data (npm run sandbox).
+sandbox/.data/

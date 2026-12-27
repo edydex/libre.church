@@ -7,6 +7,8 @@ const LONGEST = 96
 /**
  * Pull down from the top of any screen to load it again, as in most phone apps. The browser's
  * own pull-to-reload is turned off in the styles so the two do not fight.
+ * The sandbox says "heritage:refresh" when someone else changed something, which does the same
+ * without being pulled.
  */
 export default function PullToRefresh() {
   const [distance, setDistance] = useState(0)
@@ -46,7 +48,10 @@ export default function PullToRefresh() {
     window.addEventListener('touchmove', follow, { passive: true })
     window.addEventListener('touchend', release)
     window.addEventListener('touchcancel', release)
+    const changed = () => { void pullRefresh() }
+    window.addEventListener('heritage:refresh', changed)
     return () => {
+      window.removeEventListener('heritage:refresh', changed)
       window.removeEventListener('touchstart', begin)
       window.removeEventListener('touchmove', follow)
       window.removeEventListener('touchend', release)

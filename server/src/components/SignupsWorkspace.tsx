@@ -7,6 +7,7 @@ import {
   type RegistrationSettings, type RegistrationStatus,
 } from '../lib/eventRegistration'
 import SignupEditor, { type SignupRow } from './SignupEditor'
+import { useRefreshed } from './useRefreshed'
 import { useWorkspaceText } from './useWorkspaceText'
 
 export type SignupEvent = {
@@ -59,6 +60,7 @@ export default function SignupsWorkspace({ events, initialEvent }: { events: Sig
     // Keep the chosen event in the address, so a refresh or a shared link opens it again.
     if (eventId) window.history.replaceState(null, '', `?event=${eventId}`)
   }, [eventId, load])
+  useRefreshed(load)
 
   const change = async (row: SignupRow, data: Partial<SignupRow>) => {
     setRows(current => current?.map(item => item.id === row.id ? { ...item, ...data } : item) ?? null)
@@ -195,7 +197,7 @@ export default function SignupsWorkspace({ events, initialEvent }: { events: Sig
             <td>{statusSelect(row)}</td>
             <td>{row.amountDueCents ? formatMoney(row.amountDueCents, currency) : '—'}</td>
             <td>{paidBox(row)}</td>
-            <td><input aria-label={t('Payment note')} defaultValue={row.paidNote || ''} maxLength={200}
+            <td><input key={row.paidNote || ''} aria-label={t('Payment note')} defaultValue={row.paidNote || ''} maxLength={200}
               onBlur={blurEvent => { if (blurEvent.target.value !== (row.paidNote || '')) void change(row, { paidNote: blurEvent.target.value }) }} /></td>
             <td className="heritage-signups__actions">
               {settings && !row.zeffyPaymentId && <button type="button" onClick={() => { setOpen(row.id); setEditing(row.id) }}>{t('Edit')}</button>}
