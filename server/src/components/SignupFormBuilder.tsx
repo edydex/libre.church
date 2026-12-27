@@ -14,6 +14,7 @@ import { formatEventShort } from '../../packages/calendar-core/index.js'
 import RegistrationForm from '../../packages/calendar-ui/RegistrationForm.jsx'
 import { formSections, questionSection } from '../../packages/calendar-ui/registrationLogic.js'
 import { publicText } from '../../packages/calendar-ui/registrationText.js'
+import { CHILD_QUESTIONS, CHILDREN_SECTION, SAFETY_QUESTIONS, SAFETY_SECTION, type ReadyQuestion } from '../lib/childrenForm'
 import { COVER_PRESET_LABELS, COVER_PRESETS, coverPresetPath, isCoverPreset } from '../lib/coverPresets'
 import { editLiveField, followLiveField, startLiveField } from '../lib/liveField'
 import {
@@ -291,6 +292,28 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
     change({ ...settings, ...patch, sections, questions: [...settings.questions, ...extra].slice(0, LIMITS.questions) })
     setSelected(kind === 'payment' ? 'payment' : null)
   }
+  // A children's event: what is asked about each child, then who to call, who may pick up, and permission.
+  const addChildren = () => {
+    setMenu(false)
+    const title = (english: string) => ({ title: say(english), translations: Object.fromEntries(FORM_LANGUAGES.filter(language => language !== settings.language)
+      .map(language => [language, { title: say(english, language) }])) })
+    const questions = (list: ReadyQuestion[], section: string, perPerson: boolean) => list.map(({ label, help, options, type, required = false }) =>
+      blank({ section, ...readyMade({ label, help, options }), type, required, perPerson }))
+    const existing = settings.sections.find(section => section.kind === 'people')
+    const children: RegistrationSection = { ...(existing ?? { id: newId('s'), kind: 'people' as const }), ...title(CHILDREN_SECTION) }
+    const safety: RegistrationSection = { id: newId('s'), kind: 'custom', ...title(SAFETY_SECTION) }
+    const sections = settings.sections.map(section => section.id === children.id ? children : section)
+    if (!existing) sections.splice(1, 0, children)
+    sections.splice(sections.findIndex(section => section.id === children.id) + 1, 0, safety)
+    // The plain Name and Age a new form starts with are asked again here, in the children's words.
+    const plain = new Set(existing ? [say('Name'), say('Age')] : [])
+    const kept = settings.questions.filter(question => question.section !== existing?.id || !plain.has(question.label.trim()))
+    change({ ...settings, sections: sections.slice(0, LIMITS.sections), maxPartySize: settings.maxPartySize > 1 ? settings.maxPartySize : DEFAULT_PARTY_SIZE, phone: 'required',
+      questions: [...kept, ...questions(CHILD_QUESTIONS, children.id, true), ...questions(SAFETY_QUESTIONS, safety.id, false)].slice(0, LIMITS.questions) })
+    setSelected(null)
+  }
+  const offersChildren = settings.sections.length < LIMITS.sections - 1 && settings.questions.length + CHILD_QUESTIONS.length + SAFETY_QUESTIONS.length <= LIMITS.questions
+    && !settings.questions.some(question => question.label.trim() === say(CHILD_QUESTIONS[0].label))
   const removeSection = (section: RegistrationSection) => {
     const patch: Partial<RegistrationSettings> = {}
     if (section.kind === 'people') patch.maxPartySize = 1
@@ -512,7 +535,8 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
         })}
         {settings.sections.length < LIMITS.sections && <div className="signup-builder__add-section">
           <button type="button" className="signup-builder__add is-big" aria-expanded={menu} onClick={() => setMenu(open => !open)}>{t('+ Add section')}</button>
-          {menu && <div className="signup-builder__menu">{templates.map(([kind, name, note]) =>
+          {menu && <div className="signup-builder__menu">{offersChildren && <button type="button" onClick={addChildren}><strong>{t('Children')}</strong>
+            <span>{t('For a camp or club: each child’s name, age, gender, allergies and medications, who may pick up, and permission.')}</span></button>}{templates.map(([kind, name, note]) =>
             <button key={kind} type="button" onClick={() => addSection(kind)}><strong>{name}</strong><span>{note}</span></button>)}</div>}
         </div>}
         <div className="signup-builder__submit-row">

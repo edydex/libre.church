@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 import { communityAuthEnabled } from './publicConfig'
+import { madeUpAddress } from './eventTeams'
 import { escapeEmailHTML } from './workspaceLanguage'
 import type { PaymentDetails, RegistrationStatus } from './eventRegistration'
 
@@ -112,7 +113,7 @@ ${email.manageUrl && email.kind !== 'cancelled' ? `<p>${e(text.manage)} <a href=
 
 /** Never throws: a failed email must not undo a saved registration. */
 export async function sendRegistrationEmail(payload: Payload, to: string, email: RegistrationEmail) {
-  if (!registrationEmailEnabled()) return false
+  if (!registrationEmailEnabled() || madeUpAddress(to)) return false
   try {
     const content = registrationEmailContent(email)
     await payload.sendEmail({ to, ...content })

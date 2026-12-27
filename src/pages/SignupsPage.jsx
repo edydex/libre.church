@@ -3,8 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { money } from '../lib/format.js'
 import { pays } from '../lib/signupExport.js'
+import { paymentTotals } from '../lib/teams.js'
 import { failureText, showToast } from '../lib/toast.js'
 import RowMenu from '../show/RowMenu.jsx'
+import EventPeopleNav from './EventPeopleNav.jsx'
 import SignupEdit from './SignupEdit.jsx'
 
 // Who signed up for one event, for its organizers: find someone, see their answers, mark paid,
@@ -16,7 +18,7 @@ const STATUSES = [['confirmed', 'Signed up'], ['waitlisted', 'Waitlist'], ['canc
 const people = count => `${count} ${count === 1 ? 'person' : 'people'}`
 
 /** The line under the title: how many are coming, the waitlist, and what is still unpaid. */
-export function signupSummary(signups, { capacity = null, currency = 'USD' } = {}) {
+export function signupSummary(signups, { capacity = null, currency = 'USD', owed = true } = {}) {
   const coming = signups.filter(row => row.status === 'confirmed')
   const waiting = signups.filter(row => row.status === 'waitlisted')
   const count = coming.reduce((sum, row) => sum + row.partySize, 0)
@@ -25,7 +27,7 @@ export function signupSummary(signups, { capacity = null, currency = 'USD' } = {
   return [
     capacity ? `${count} of ${capacity} places taken` : `${people(count)} coming`,
     waiting.length ? `${people(waiting.reduce((sum, row) => sum + row.partySize, 0))} on the waitlist` : null,
-    unpaid.length ? `${due ? money(due, currency) : `${unpaid.length} ${unpaid.length === 1 ? 'sign-up' : 'sign-ups'}`} not marked paid` : null,
+    owed && unpaid.length ? `${due ? money(due, currency) : `${unpaid.length} ${unpaid.length === 1 ? 'sign-up' : 'sign-ups'}`} not marked paid` : null,
   ].filter(Boolean).join(' · ')
 }
 
@@ -97,6 +99,21 @@ function Signup({ row, form, currency, onChange, onReload }) {
   </li>
 }
 
+/** What has come in and what has not, and whether card payments are real yet. */
+function Payments({ data }) {
+  const totals = paymentTotals(data.signups)
+  if (!totals && data.onlinePayments !== 'test') return null
+  const amount = cents => money(cents, data.currency)
+  return <div className="payments">
+    {totals && <dl>
+      <div><dt>Paid online</dt><dd>{amount(totals.online)}</dd></div>
+      <div><dt>Paid other ways</dt><dd>{amount(totals.other)}</dd></div>
+      <div><dt>Still owed</dt><dd>{amount(totals.owed)}</dd></div>
+    </dl>}
+    {data.onlinePayments === 'test' && <p className="muted">Card payments are in test mode: no real money moves.</p>}
+  </div>
+}
+
 export default function SignupsPage() {
   const { id } = useParams()
   const [data, setData] = useState(null)
@@ -126,10 +143,12 @@ export default function SignupsPage() {
     <div className="signups__top">
       <div>
         <h1 className="signups__title">{data.event.title}</h1>
-        <p className="muted signups__summary">{data.signups.length ? signupSummary(data.signups, data) : 'No one has signed up yet.'}</p>
+        <p className="muted signups__summary">{data.signups.length ? signupSummary(data.signups, { ...data, owed: !paymentTotals(data.signups) }) : 'No one has signed up yet.'}</p>
       </div>
       {data.signups.length > 0 && <Link className="button signups__export" to={`/events/${encodeURIComponent(id)}/sign-ups/export`}>Export</Link>}
     </div>
+    {data.offers?.includes('teams') && <EventPeopleNav id={id} organizer />}
+    {data.signups.length > 0 && <Payments data={data} />}
     {data.signups.length > 0 && <>
       <div className="segments signups__statuses" role="tablist" aria-label="Sign-ups">
         {STATUSES.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={status === key}

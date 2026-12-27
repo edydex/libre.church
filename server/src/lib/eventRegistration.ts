@@ -655,16 +655,18 @@ export type PaymentDetails = {
   /** Paying online through Stripe: the Checkout page, when one was just opened for this sign-up. */
   online?: boolean
   checkoutUrl?: string | null
+  /** Stripe is connected in test mode: the payment page works, but no real money moves. */
+  testMode?: boolean
 }
 
 const KIND_LABELS: Record<PaymentKind, string> = { stripe: 'Pay online (card or bank account)', zelle: 'Zelle', cashapp: 'Cash App', venmo: 'Venmo', paypal: 'PayPal', other: 'Other' }
 
 /** Pay-by-link details. Nothing is charged here: people pay outside the app. */
 /** "Pay online" is offered only while Stripe is connected in Church settings; otherwise that option is left out. */
-export function withOnlinePayment(details: PaymentDetails | null, stripeReady: boolean, checkoutUrl?: string | null): PaymentDetails | null {
+export function withOnlinePayment(details: PaymentDetails | null, stripe: { mode?: string } | boolean | null, checkoutUrl?: string | null): PaymentDetails | null {
   if (!details) return null
-  const online = Boolean(details.online && stripeReady)
-  return { ...details, online, checkoutUrl: online ? checkoutUrl || null : null,
+  const online = Boolean(details.online && stripe)
+  return { ...details, online, checkoutUrl: online ? checkoutUrl || null : null, ...(online && typeof stripe === 'object' && stripe?.mode === 'test' ? { testMode: true } : {}),
     options: online ? details.options : details.options.filter(option => option.kind !== 'stripe') }
 }
 

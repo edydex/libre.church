@@ -11,6 +11,7 @@ import {
   keepRemovedAnswers, normalizeSubmission, paymentDetails, personSummary, publicForm, amountDueCents, settingsFor, settingsInLanguage, withOnlinePayment, registrationAvailability, registrationReference, registrationsCsv,
   RegistrationError, storedRegistrationSettings, withEarlierChoices, type RegistrationRow, type RegistrationSettings, type RegistrationStatus,
 } from '@/lib/eventRegistration'
+import { leadersSeeForParents, normalizeTeamSettings } from '@/lib/eventTeams'
 import { registrationEmailEnabled, sendRegistrationEmail, type RegistrationEmail } from '@/lib/eventRegistrationEmail'
 import { openCheckoutUrl, registrationCheckout, stripeKeyFor, stripeUnavailable } from '@/endpoints/stripe'
 import { canonicalTimeZone, eventIsPublic } from '../../packages/calendar-core/index.js'
@@ -49,6 +50,14 @@ function when(event: any, language: string) {
   return event.endsAt ? `${format(event.startsAt)} – ${format(event.endsAt)}` : format(event.startsAt)
 }
 
+/** With teams at the event: which answers their leaders will see, so parents know before they answer. */
+async function leadersSee(req: PayloadRequest, eventId: number | string, settings: RegistrationSettings) {
+  const found = await transactionDatabase(req).execute(sql`SELECT s."settings" FROM "event_team_settings" s
+    WHERE s."event_id" = ${Number(eventId)} AND EXISTS (SELECT 1 FROM "event_teams" t WHERE t."event_id" = s."event_id")`)
+  const stored = found.rows?.[0]
+  return stored ? leadersSeeForParents(settings, normalizeTeamSettings(stored.settings, settings)) : null
+}
+
 /** The configured church, the requester's access, and the event if they may see it. */
 async function openEvent(req: PayloadRequest) {
   const communityId = await getConfiguredCommunityId(req.payload)
@@ -81,14 +90,14 @@ async function confirmedPeople(req: PayloadRequest, eventId: number | string) {
 }
 
 function emailFor(kind: RegistrationEmail['kind'], church: any, event: any, settings: RegistrationSettings,
-  registration: { id: number | string; name: string; partySize: number; language?: string | null; people?: unknown; answers?: unknown }, manageUrl: string | null, stripeReady = false): RegistrationEmail {
+  registration: { id: number | string; name: string; partySize: number; language?: string | null; people?: unknown; answers?: unknown }, manageUrl: string | null, stripe: { mode?: string } | null = null): RegistrationEmail {
   const reference = registrationReference(registration.id)
   const language = registration.language || 'en'
   // The organizer's message and payment instructions in the language the person signed up in, where written.
   settings = settingsInLanguage(settings, language)
   return { kind, language, churchName: church.name || 'Church', eventTitle: event.title, when: when(event, language),
     location: event.location, name: registration.name, partySize: registration.partySize, reference,
-    payment: withOnlinePayment(paymentDetails(settingsFor(settings, registration.answers as any), registration.partySize, reference), stripeReady), confirmationMessage: settings.confirmationMessage, manageUrl,
+    payment: withOnlinePayment(paymentDetails(settingsFor(settings, registration.answers as any), registration.partySize, reference), stripe), confirmationMessage: settings.confirmationMessage, manageUrl,
     people: Array.isArray(registration.people) ? registration.people.map(person => personSummary(person)) : [] }
 }
 
@@ -152,7 +161,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       const stripeReady = settings.paymentMethods.some(method => method.kind === 'stripe') && Boolean(await stripeKeyFor(req))
       const form = publicForm(settings)
       form.hasPaymentOptions = settings.paymentMethods.some(method => method.kind !== 'stripe' || stripeReady) || Boolean(settings.paymentInstructions)
-      return json(req, { form, availability, emailEnabled: registrationEmailEnabled(),
+      return json(req, { form, availability, emailEnabled: registrationEmailEnabled(), leadersSee: await leadersSee(req, event.id, settings),
         prefill: user ? { name: user.displayName && user.displayName !== 'Reader' ? user.displayName : '', email: user.email || '' } : null })
     } catch (error) { return failure(req, error, 'Registration form failed') }
   } },
@@ -205,11 +214,11 @@ export const eventRegistrationEndpoints: Endpoint[] = [
         ? await registrationCheckout(req, stripe, created, event, priced, reference).catch(error => stripeUnavailable(req, stripe.communityId, error).then(() => null))
         : null
       const emailSent = await sendRegistrationEmail(req.payload, submission.email,
-        emailFor(status === 'waitlisted' ? 'waitlisted' : 'confirmed', church, event, settings, { ...created, language: submission.language } as any, manageUrl, Boolean(stripe)))
+        emailFor(status === 'waitlisted' ? 'waitlisted' : 'confirmed', church, event, settings, { ...created, language: submission.language } as any, manageUrl, stripe))
       if (emailSent) await req.payload.update({ collection: 'event-registrations', id: created.id, overrideAccess: true, req,
         data: { confirmationSentAt: new Date().toISOString() } })
       return json(req, { status, reference, name: submission.name, partySize: submission.partySize, emailSent,
-        payment: status === 'confirmed' ? withOnlinePayment(paymentDetails(settingsInLanguage(priced, submission.language), submission.partySize, reference), Boolean(stripe), checkoutUrl) : null,
+        payment: status === 'confirmed' ? withOnlinePayment(paymentDetails(settingsInLanguage(priced, submission.language), submission.partySize, reference), stripe, checkoutUrl) : null,
         confirmationMessage: settingsInLanguage(settings, submission.language).confirmationMessage, manageUrl }, 201)
     } catch (error) { return failure(req, error, 'Registration failed') }
   } },
@@ -229,17 +238,16 @@ export const eventRegistrationEndpoints: Endpoint[] = [
         const row = await req.payload.findByID({ collection: 'event-registrations', id: Number(matchId), overrideAccess: true, req, depth: 0 }) as any
         const event = await req.payload.findByID({ collection: 'events', id: relationId(row.event), depth: 0, overrideAccess: true, req }) as any
         const settings = storedRegistrationSettings(event.registration)
-        const stripeReady = Boolean(settings?.paymentMethods.some(method => method.kind === 'stripe') && await stripeKeyFor(req))
+        const stripe = settings?.paymentMethods.some(method => method.kind === 'stripe') ? await stripeKeyFor(req) : null
         const summary = (status: string) => ({ status, reference: registrationReference(row.id), name: row.name, partySize: row.partySize,
           event: { title: event.title, when: when(event, row.language || 'en'), location: event.location || null },
           canCancel: status !== 'cancelled' && Date.now() < Date.parse(event.endsAt || event.startsAt),
           people: Array.isArray(row.people) ? row.people.map((person: any) => personSummary(person)) : [],
-          payment: status === 'confirmed' && settings ? withOnlinePayment(paymentDetails(settingsInLanguage(settingsFor(settings, row.answers), row.language), row.partySize, registrationReference(row.id)), stripeReady) : null,
+          payment: status === 'confirmed' && settings ? withOnlinePayment(paymentDetails(settingsInLanguage(settingsFor(settings, row.answers), row.language), row.partySize, registrationReference(row.id)), stripe) : null,
           paid: Boolean(row.paid) })
         if (action === 'lookup') return json(req, summary(row.status))
         if (action === 'pay') {
           // A Stripe Checkout page for this sign-up, from the private link: reuses one still open, so nobody pays twice by accident.
-          const stripe = stripeReady ? await stripeKeyFor(req) : null
           const priced = settings ? settingsFor(settings, row.answers) : null
           if (!stripe || !priced?.priceCents) throw new RegistrationError('Online payment is not available for this event.', 409)
           if (row.status !== 'confirmed') throw new RegistrationError('Only confirmed sign-ups can be paid.', 409)
@@ -267,7 +275,7 @@ export const eventRegistrationEndpoints: Endpoint[] = [
           await sendRegistrationEmail(req.payload, row.email, emailFor('cancelled', church, event, settings, row, null))
           // Promoted people keep their original private link from their first email.
           for (const person of promoted as any[]) {
-            await sendRegistrationEmail(req.payload, person.email, emailFor('promoted', church, event, settings, person, null, stripeReady))
+            await sendRegistrationEmail(req.payload, person.email, emailFor('promoted', church, event, settings, person, null, stripe))
           }
         }
         return json(req, summary('cancelled'))
@@ -300,9 +308,9 @@ export const eventRegistrationEndpoints: Endpoint[] = [
       let emailSent = false
       if (body?.sendEmail === true && submission.email) {
         const church = await req.payload.findByID({ collection: 'communities', id: communityId, depth: 0, overrideAccess: true, req })
-        const stripeReady = settings.paymentMethods.some(method => method.kind === 'stripe') && Boolean(await stripeKeyFor(req))
+        const stripe = settings.paymentMethods.some(method => method.kind === 'stripe') ? await stripeKeyFor(req) : null
         emailSent = await sendRegistrationEmail(req.payload, submission.email, emailFor(status === 'waitlisted' ? 'waitlisted' : 'confirmed', church, event, settings,
-          created as any, `${publicUrl}/registrations/manage#${token}`, stripeReady))
+          created as any, `${publicUrl}/registrations/manage#${token}`, stripe))
         if (emailSent) await req.payload.update({ collection: 'event-registrations', id: created.id, overrideAccess: true, req, data: { confirmationSentAt: new Date().toISOString() } })
       }
       return json(req, { registration: created, emailSent }, 201)
