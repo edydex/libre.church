@@ -10,7 +10,6 @@ import ThemePicker from './ThemePicker.jsx'
 
 const VISIBILITY = [['inherit', 'Church default'], ['public', 'Everyone'], ['members', 'Members only'], ['leaders', 'Leaders only']]
 const REPEATS = [['none', 'Does not repeat'], ['weekly', 'Every week'], ['monthly', 'Every month']]
-export const ROLES = [['organizer', 'Organizer'], ['signups', 'Sign-ups only']]
 
 const today = () => {
   const now = new Date()
@@ -32,7 +31,7 @@ export function formFromEvent(event) {
 }
 
 /** What the server is sent: only fields this person may change. The sign-up form, where it is built in the app, saves itself. */
-export function eventBody(form, { organizers = null, signup = true } = {}) {
+export function eventBody(form, { signup = true } = {}) {
   const starts = form.allDay ? form.startDate : `${form.startDate}T${form.startTime || '00:00'}`
   let ends = null
   if (form.allDay) ends = form.endDate && form.endDate > form.startDate ? form.endDate : null
@@ -42,38 +41,7 @@ export function eventBody(form, { organizers = null, signup = true } = {}) {
     visibility: form.visibility, cancelled: form.cancelled, recurrence: form.recurrence, repeatUntil: form.recurrence === 'none' ? null : form.repeatUntil || null,
     coverPreset: form.coverPreset || null,
     ...(signup ? { signup: { enabled: form.signup, capacity: form.capacity === '' ? null : Number(form.capacity), waitlist: form.waitlist, closes: form.closes || null } } : {}),
-    ...(organizers ? { organizers: organizers.map(row => ({ person: row.id, role: row.role })) } : {}),
   }
-}
-
-function Organizers({ rows, setRows, people }) {
-  const chosen = new Set(rows.map(row => row.id))
-  const others = (people ?? []).filter(person => !chosen.has(person.id))
-  return <fieldset className="editor__group">
-    <legend>Organizers</legend>
-    <p className="muted editor__hint">Organizers change this event and see its sign-ups. “Sign-ups only” see and manage the sign-ups. Administrators and people with “All sign-ups” see them too.</p>
-    {rows.length === 0 && <p className="muted">No organizers yet.</p>}
-    <ul className="editor__people">
-      {rows.map(row => <li key={row.id}>
-        <span>{row.name}</span>
-        <select aria-label={`What ${row.name} can do`} value={row.role}
-          onChange={event => setRows(rows.map(item => item.id === row.id ? { ...item, role: event.target.value } : item))}>
-          {ROLES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <button type="button" className="button editor__remove" onClick={() => setRows(rows.filter(item => item.id !== row.id))} aria-label={`Remove ${row.name}`}>Remove</button>
-      </li>)}
-    </ul>
-    {people === null ? <p className="muted">Loading people…</p> : others.length > 0 && <label className="field">
-      <span>Add an organizer</span>
-      <select value="" onChange={event => {
-        const person = others.find(item => String(item.id) === event.target.value)
-        if (person) setRows([...rows, { ...person, role: 'organizer' }])
-      }}>
-        <option value="">Choose a person…</option>
-        {others.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-      </select>
-    </label>}
-  </fieldset>
 }
 
 /** The event's sign-up form in a line, and the way to it. What is changed on this page is saved first. */
@@ -101,8 +69,6 @@ export default function EventEditPage() {
   const [form, setForm] = useState(adding ? { title: '', allDay: false, startDate: params.get('date') || today(), startTime: '18:00', endDate: '', endTime: '',
     location: '', address: '', description: '', visibility: 'inherit', recurrence: 'none', repeatUntil: '', coverPreset: '', cancelled: false,
     signup: false, capacity: '', waitlist: false, closes: '' } : null)
-  const [organizers, setOrganizers] = useState(null)
-  const [people, setPeople] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   // Forms are built in the app with a church server that keeps them whole; an older one has only on, off and places.
@@ -116,18 +82,10 @@ export default function EventEditPage() {
     }
     churchApi(`community/manage/events/${encodeURIComponent(id)}`).then(result => {
       if (!live) return
-      setView(result); setForm(formFromEvent(result.event)); setOrganizers(result.organizers); setBuilds(result.builds === true)
+      setView(result); setForm(formFromEvent(result.event)); setBuilds(result.builds === true)
     }, reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [adding, id])
-
-  const chooses = adding ? false : Boolean(view?.can?.organizers)
-  useEffect(() => {
-    if (!chooses) return
-    let live = true
-    churchApi('community/manage/people').then(result => live && setPeople(result.people), () => live && setPeople([]))
-    return () => { live = false }
-  }, [chooses])
 
   if (error && !form) return <section className="stack"><Link to={id ? `/events/${id}` : '/calendar'}>← Back</Link><p className="error" role="alert">{error}</p></section>
   if (!form) return <section className="stack"><p className="muted">Loading…</p></section>
@@ -136,9 +94,9 @@ export default function EventEditPage() {
 
   const set = patch => setForm(current => ({ ...current, ...patch }))
   const field = name => ({ value: form[name] ?? '', onChange: event => set({ [name]: event.target.value }) })
-  const body = eventBody(form, { organizers: chooses ? organizers : null, signup: !builds })
-  const changed = Boolean(view) && JSON.stringify(body) !== JSON.stringify(eventBody(formFromEvent(view.event), { organizers: chooses ? view.organizers : null, signup: !builds }))
-  /** `next`: a page of the sign-up form to go on to, instead of the event. */
+  const body = eventBody(form, { signup: !builds })
+  const changed = Boolean(view) && JSON.stringify(body) !== JSON.stringify(eventBody(formFromEvent(view.event), { signup: !builds }))
+  /** `next`: a page of the event to go on to ("/form", "/leaders"), instead of the event itself. */
   const save = async (next = null) => {
     setSaving(true); setError('')
     try {
@@ -149,13 +107,13 @@ export default function EventEditPage() {
       const page = `/events/${result.event.id}`
       // Back from the form of a new event is the event, not an empty "New event".
       if (next !== null && adding) navigate(page, { replace: true })
-      navigate(next === null ? page : `${page}/form${next}`, { replace: next === null && !adding })
+      navigate(next === null ? page : `${page}${next}`, { replace: next === null && !adding })
     } catch (reason) { setError(failureText(reason)) } finally { setSaving(false) }
   }
 
-  const openForm = next => changed ? void save(next) : navigate(`/events/${encodeURIComponent(id)}/form${next}`)
+  const goTo = next => changed ? void save(next) : navigate(`/events/${encodeURIComponent(id)}${next}`)
 
-  return <form className="stack editor" noValidate onSubmit={event => { event.preventDefault(); void save(adding && builds && form.signup && form.recurrence === 'none' ? '' : null) }}>
+  return <form className="stack editor" noValidate onSubmit={event => { event.preventDefault(); void save(adding && builds && form.signup && form.recurrence === 'none' ? '/form' : null) }}>
     <Link to={id ? `/events/${id}` : '/calendar'}>← {id ? 'Back to the event' : 'Back to calendar'}</Link>
     <h1>{adding ? 'New event' : 'Edit event'}</h1>
 
@@ -198,7 +156,7 @@ export default function EventEditPage() {
 
     <fieldset className="editor__group">
       <legend>Sign-ups</legend>
-      {builds && !adding ? <SignupForm view={view} repeats={form.recurrence !== 'none'} changed={changed} saving={saving} open={openForm} />
+      {builds && !adding ? <SignupForm view={view} repeats={form.recurrence !== 'none'} changed={changed} saving={saving} open={next => goTo(`/form${next}`)} />
         : builds && form.recurrence !== 'none' ? <p className="muted editor__hint">Sign-up forms work only on events that do not repeat.</p> : <>
       <label className="editor__check"><input type="checkbox" checked={form.signup} onChange={event => set({ signup: event.target.checked })} /> People sign up on the event page</label>
       {builds && form.signup && <p className="muted editor__hint">After adding the event, you build its sign-up form.</p>}
@@ -215,8 +173,12 @@ export default function EventEditPage() {
       </>}
     </fieldset>
 
-    {chooses && organizers && <Organizers rows={organizers} setRows={setOrganizers} people={people} />}
-    {adding && <p className="muted editor__hint">You will organize this event, so you see its sign-ups. You can add other organizers after saving.</p>}
+    {!adding && view?.can.organizers && <fieldset className="editor__group">
+      <legend>Leaders</legend>
+      <p className="editor__hint">{view.organizers.length ? `Organized by ${view.organizers.map(person => person.name).join(', ')}.` : 'No organizers yet.'} Organizers and team leaders are chosen on their own page.</p>
+      <div className="editor__actions"><button type="button" className="button" disabled={saving} onClick={() => goTo('/leaders')}>{changed ? 'Save, then choose leaders' : 'Choose leaders'}</button></div>
+    </fieldset>}
+    {adding && <p className="muted editor__hint">You will organize this event, so you see its sign-ups. After saving, choose other organizers with “Leaders” on the event page.</p>}
 
     {!adding && <label className="editor__check editor__cancel"><input type="checkbox" checked={form.cancelled} onChange={event => set({ cancelled: event.target.checked })} /> This event is canceled</label>}
 

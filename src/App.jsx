@@ -11,6 +11,7 @@ import EventEditPage from './pages/EventEditPage.jsx'
 import FormPage from './pages/form/FormPage.jsx'
 import SignupsPage from './pages/SignupsPage.jsx'
 import SignupsExportPage from './pages/SignupsExportPage.jsx'
+import LeadersPage from './pages/LeadersPage.jsx'
 import TeamsPage from './pages/TeamsPage.jsx'
 import MyTeamPage from './pages/MyTeamPage.jsx'
 import CheckInPage from './pages/CheckInPage.jsx'
@@ -108,6 +109,7 @@ function Shell() {
         <Route path="/events/:id/form/:tab?" element={<FormPage />} />
         <Route path="/events/:id/sign-ups" element={<SignupsPage />} />
         <Route path="/events/:id/sign-ups/export" element={<SignupsExportPage />} />
+        <Route path="/events/:id/leaders" element={<LeadersPage />} />
         <Route path="/events/:id/teams" element={<TeamsPage />} />
         <Route path="/events/:id/my-team" element={<MyTeamPage />} />
         <Route path="/events/:id/check-in" element={<CheckInPage />} />
