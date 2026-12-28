@@ -7,7 +7,7 @@ const quote = text => text ? `“${text}”` : ''
 const NAMES = { events: 'event', songs: 'song', people: 'person', teams: 'team', communities: 'church settings', media: 'picture', 'home-groups': 'home group', 'reading-plans': 'reading plan', sermons: 'sermon', households: 'household', memberships: 'membership', 'event-files': 'event file', 'serving-date-teams': 'teams for a date' }
 
 /** Requests that only read, or that nobody would call something that happened. */
-const SILENT = [/^\/api\/community\/(me|my-teams|serving\/(me|lead|service|link)|auth\/reverify|registrations\/lookup|giving\/checkout|registrations\/pay)$/, /^\/api\/workspace\//, /^\/api\/users\/(refresh-token|init|me)/, /^\/api\/payload-/, /^\/api\/[a-z-]+\/access/, /\/form-state/, /^\/api\/community\/sync/, /^\/api\/graphql/, /^\/api\/community\/stripe\/webhook/]
+const SILENT = [/^\/api\/community\/(me|my-teams|manage\/form-preview|serving\/(me|lead|service|link)|auth\/reverify|registrations\/lookup|giving\/checkout|registrations\/pay)$/, /^\/api\/workspace\//, /^\/api\/users\/(refresh-token|init|me)/, /^\/api\/payload-/, /^\/api\/[a-z-]+\/access/, /\/form-state/, /^\/api\/community\/sync/, /^\/api\/graphql/, /^\/api\/community\/stripe\/webhook/]
 
 const RULES = [
   ['POST', /^\/api\/community\/calendar\/events\/(\d+)\/registration$/, async ([, id], sent, got, look) =>
@@ -23,7 +23,7 @@ const RULES = [
   }],
   ['DELETE', /^\/api\/event-registrations\/\d+$/, async () => 'deleted a sign-up'],
   ['POST', /^\/api\/community\/manage\/events$/, async (_, sent, got) => `added the event ${quote(sent.title ?? got.event?.title)}`],
-  ['PATCH', /^\/api\/community\/manage\/events\/(\d+)$/, async ([, id], sent, got, look) => `changed the event ${await look.event(id)}`],
+  ['PATCH', /^\/api\/community\/manage\/events\/(\d+)$/, async ([, id], sent, got, look) => sent.form ? `saved the sign-up form of ${await look.event(id)}` : `changed the event ${await look.event(id)}`],
   ['PUT', /^\/api\/community\/manage\/events\/(\d+)\/teams$/, async ([, id], sent, got, look) => `saved ${sent.teams?.length ?? ''} teams for ${await look.event(id)}`.replace(/\s+/g, ' ')],
   ['POST', /^\/api\/community\/manage\/events\/(\d+)\/teams\/place$/, async (_, sent, got, look) =>
     `${Number(sent.team) ? `moved ${await look.child(sent.registration, sent.person)} to ${await look.team(sent.team)}` : sent.team === 'none' ? `took ${await look.child(sent.registration, sent.person)} out of the teams` : `let ${await look.child(sent.registration, sent.person)} be placed automatically`}`],

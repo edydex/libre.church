@@ -2554,12 +2554,13 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .signup-builder__themes .is-plain { background: #f4f2ec; }
 .signup-builder__grow { flex: 1; }
 .signup-builder__history { display: flex; gap: 6px; }
-.signup-builder__history button, .signup-builder__top { font: inherit; color: #fff; background: transparent; border: 1px solid rgb(255 255 255 / 35%); border-radius: 9px; cursor: pointer; }
+.signup-builder__history button { font: inherit; color: #fff; background: transparent; border: 1px solid rgb(255 255 255 / 35%); border-radius: 9px; cursor: pointer; }
 .signup-builder__history button { width: 38px; height: 38px; font-size: 19px; line-height: 1; }
 .signup-builder__history button:disabled { opacity: .35; cursor: default; }
-.signup-builder__top { padding: 8px 14px; font-weight: 600; font-size: 14px; }
-.signup-builder__top:hover, .signup-builder__top.is-open { background: rgb(255 255 255 / 12%); }
-.signup-builder__settings { position: relative; }
+.signup-builder__modes { display: flex; border: 1px solid rgb(255 255 255 / 35%); border-radius: 9px; overflow: hidden; }
+.signup-builder__modes button { font: inherit; font-size: 14px; font-weight: 600; color: #fff; background: transparent; border: 0; padding: 0 14px; height: 36px; cursor: pointer; }
+.signup-builder__modes button + button { border-left: 1px solid rgb(255 255 255 / 35%); }
+.signup-builder__modes button[aria-checked=true] { background: #fff; color: #17251f; }
 .signup-builder__save { font: inherit; font-weight: 700; padding: 9px 18px; border: 0; border-radius: 9px; background: #8fd1ad; color: #0f2a1d; cursor: pointer; }
 .signup-builder__save:disabled { opacity: .7; cursor: progress; }
 .signup-builder__problem { margin: 0; padding: 8px 18px; background: #fdecea; color: #8a1c12; font-weight: 600; font-size: 14px; }
@@ -2593,7 +2594,7 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .signup-builder .signup-builder__question { font-weight: 600 !important; }
 .signup-builder .signup-builder__question { display: block; width: calc(100% + 9px) !important; margin: -5px 0 -5px -9px; resize: none; overflow: hidden; field-sizing: content; min-height: 1.5em; font-weight: 600; line-height: 1.4; }
 .signup-builder h1, .signup-builder .church-event__intro h1 { font-weight: 800; letter-spacing: -.02em; }
-.signup-builder .church-signup h2, .signup-builder .church-signup__section > h3, .signup-builder__panel h3, .signup-builder__pop h3 { font-weight: 700; }
+.signup-builder .church-signup h2, .signup-builder .church-signup__section > h3, .signup-builder__panel h3 { font-weight: 700; }
 .signup-builder .church-signup__section > h3 { align-items: center; flex-wrap: wrap; }
 .signup-builder__form { margin-top: 1.6rem; }
 .signup-builder__head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
@@ -2641,10 +2642,10 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 
 .signup-builder__panel { flex: 0 0 360px; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: #fff; border-left: 1px solid #d6ddd8; color: #17251f; }
 .signup-builder__panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.signup-builder__panel h3, .signup-builder__pop h3 { margin: 0; font-size: 17px; }
+.signup-builder__panel h3 { margin: 0; font-size: 17px; }
 .signup-builder__panel h4 { margin: .4rem 0 0; font-size: 15px; }
-.signup-builder__panel label, .signup-builder__pop label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
-.signup-builder__panel :is(input:not([type=checkbox]):not([type=radio]), select, textarea), .signup-builder__pop :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+.signup-builder__panel label, .signup-builder__page label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.signup-builder__panel :is(input:not([type=checkbox]):not([type=radio]), select, textarea), .signup-builder__page :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
   font: inherit; font-weight: 400; width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #c9d2cc; border-radius: 9px; background: #fff; color: #17251f; }
 .signup-builder__panel .heritage-registration-settings__steps { width: 100%; border-collapse: collapse; font-size: 14px; }
 .signup-builder__panel .heritage-registration-settings__steps td { padding: 4px 6px 4px 0; white-space: nowrap; }
@@ -2658,11 +2659,16 @@ html[data-theme='dark'] .heritage-zeffy { --zeffy-ok-bg: rgba(18, 183, 106, .14)
 .signup-builder__panel-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
 .signup-builder__method { display: grid; gap: 6px; padding: 10px; border: 1px solid #e0e6e2; border-radius: 10px; }
 .signup-builder__warning { color: #8a4b00; }
-.signup-builder__pop { position: absolute; right: 0; top: calc(100% + 10px); width: 360px; max-height: calc(100vh - 110px); overflow-y: auto; box-sizing: border-box; display: grid; gap: 14px;
-  padding: 18px; border-radius: 14px; background: #fff; color: #17251f; border: 1px solid #d6ddd8; box-shadow: 0 18px 50px rgb(8 12 30 / 28%); }
-.signup-builder__advanced { border: 1px solid #dfe6e1; border-radius: 10px; padding: 10px 12px; }
-.signup-builder__advanced[open] { display: grid; gap: 12px; }
-.signup-builder__advanced summary { cursor: pointer; font-weight: 600; }
+/* Form settings: a page of its own, one plain column. */
+.signup-builder__scroll.is-settings { background: #fff; }
+.signup-builder__page { max-width: 640px; margin: 0 auto; display: grid; gap: 22px; }
+.signup-builder__page h2 { margin: 0; font-size: 24px; font-weight: 700; }
+.signup-builder__page fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 18px 0 0; border: 0; border-top: 1px solid #dfe6e1; }
+.signup-builder__page legend { float: left; width: 100%; padding: 0; font-size: 17px; font-weight: 700; }
+.signup-builder__page p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.signup-builder__pair { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); align-items: end; }
+.signup-builder .signup-builder__check.is-tool { align-items: flex-start; font-weight: 600; }
+.signup-builder__check.is-tool small { display: block; }
 @media (max-width: 900px) {
   .signup-builder__body { flex-direction: column; }
   .signup-builder__panel { flex: 0 0 auto; max-height: 45vh; border-left: 0; border-top: 1px solid #d6ddd8; }

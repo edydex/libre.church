@@ -4,8 +4,8 @@ import { churchApi } from '../lib/church.js'
 import { clearCache } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
 
-// Adding or changing an event from the app: the main things, on one page. The questions of a
-// sign-up form, prices, files and serving teams stay in the church workspace.
+// Adding or changing an event from the app: the main things, on one page. Its sign-up form is built on
+// a page of its own (form/FormPage); files and serving teams stay in the church workspace.
 
 const VISIBILITY = [['inherit', 'Church default'], ['public', 'Everyone'], ['members', 'Members only'], ['leaders', 'Leaders only']]
 const REPEATS = [['none', 'Does not repeat'], ['weekly', 'Every week'], ['monthly', 'Every month']]
@@ -31,8 +31,8 @@ export function formFromEvent(event) {
   }
 }
 
-/** What the server is sent: only fields this person may change. */
-export function eventBody(form, { organizers = null } = {}) {
+/** What the server is sent: only fields this person may change. The sign-up form, where it is built in the app, saves itself. */
+export function eventBody(form, { organizers = null, signup = true } = {}) {
   const starts = form.allDay ? form.startDate : `${form.startDate}T${form.startTime || '00:00'}`
   let ends = null
   if (form.allDay) ends = form.endDate && form.endDate > form.startDate ? form.endDate : null
@@ -41,7 +41,7 @@ export function eventBody(form, { organizers = null } = {}) {
     title: form.title, allDay: form.allDay, starts, ends, location: form.location, address: form.address, description: form.description,
     visibility: form.visibility, cancelled: form.cancelled, recurrence: form.recurrence, repeatUntil: form.recurrence === 'none' ? null : form.repeatUntil || null,
     coverPreset: form.coverPreset || null,
-    signup: { enabled: form.signup, capacity: form.capacity === '' ? null : Number(form.capacity), waitlist: form.waitlist, closes: form.closes || null },
+    ...(signup ? { signup: { enabled: form.signup, capacity: form.capacity === '' ? null : Number(form.capacity), waitlist: form.waitlist, closes: form.closes || null } } : {}),
     ...(organizers ? { organizers: organizers.map(row => ({ person: row.id, role: row.role })) } : {}),
   }
 }
@@ -76,6 +76,22 @@ function Organizers({ rows, setRows, people }) {
   </fieldset>
 }
 
+/** The event's sign-up form in a line, and the way to it. What is changed on this page is saved first. */
+function SignupForm({ view, repeats, changed, saving, open }) {
+  const { form, zeffy } = view, questions = form?.questions.length ?? 0
+  const about = form?.enabled ? `People sign up on the event page. Besides a name and email, the form asks ${questions ? `${questions} question${questions === 1 ? '' : 's'}` : 'nothing else yet'}.`
+    : zeffy ? 'People sign up on Zeffy.' : form ? 'Sign-up is turned off. Its form is kept.' : 'This event does not take sign-ups.'
+  const name = form || zeffy ? 'Open the sign-up form' : 'Add a sign-up form'
+  if (repeats) return <p className="muted editor__hint">Sign-up forms work only on events that do not repeat.</p>
+  return <>
+    <p className="editor__hint">{about}</p>
+    <div className="editor__actions">
+      <button type="button" className="button" disabled={saving} onClick={() => open('')}>{changed ? `Save, then ${name[0].toLowerCase()}${name.slice(1)}` : name}</button>
+      {form && <button type="button" className="button" disabled={saving} onClick={() => open('/settings')}>Form settings</button>}
+    </div>
+  </>
+}
+
 export default function EventEditPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
@@ -89,13 +105,18 @@ export default function EventEditPage() {
   const [people, setPeople] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Forms are built in the app with a church server that keeps them whole; an older one has only on, off and places.
+  const [builds, setBuilds] = useState(false)
 
   useEffect(() => {
-    if (adding) return
     let live = true
+    if (adding) {
+      churchApi('community/manage/events').then(result => live && setBuilds(result.builds === true), () => {})
+      return () => { live = false }
+    }
     churchApi(`community/manage/events/${encodeURIComponent(id)}`).then(result => {
       if (!live) return
-      setView(result); setForm(formFromEvent(result.event)); setOrganizers(result.organizers)
+      setView(result); setForm(formFromEvent(result.event)); setOrganizers(result.organizers); setBuilds(result.builds === true)
     }, reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [adding, id])
@@ -115,20 +136,26 @@ export default function EventEditPage() {
 
   const set = patch => setForm(current => ({ ...current, ...patch }))
   const field = name => ({ value: form[name] ?? '', onChange: event => set({ [name]: event.target.value }) })
-  const save = async event => {
-    event.preventDefault()
+  const body = eventBody(form, { organizers: chooses ? organizers : null, signup: !builds })
+  const changed = Boolean(view) && JSON.stringify(body) !== JSON.stringify(eventBody(formFromEvent(view.event), { organizers: chooses ? view.organizers : null, signup: !builds }))
+  /** `next`: a page of the sign-up form to go on to, instead of the event. */
+  const save = async (next = null) => {
     setSaving(true); setError('')
     try {
-      const body = eventBody(form, { organizers: chooses ? organizers : null })
       const result = adding ? await churchApi('community/manage/events', { method: 'POST', body })
         : await churchApi(`community/manage/events/${encodeURIComponent(id)}`, { method: 'PATCH', body })
       // The calendar and this event show the change at once (the app's toast is for failures).
       clearCache()
-      navigate(`/events/${result.event.id}`, { replace: !adding })
+      const page = `/events/${result.event.id}`
+      // Back from the form of a new event is the event, not an empty "New event".
+      if (next !== null && adding) navigate(page, { replace: true })
+      navigate(next === null ? page : `${page}/form${next}`, { replace: next === null && !adding })
     } catch (reason) { setError(failureText(reason)) } finally { setSaving(false) }
   }
 
-  return <form className="stack editor" onSubmit={save} noValidate>
+  const openForm = next => changed ? void save(next) : navigate(`/events/${encodeURIComponent(id)}/form${next}`)
+
+  return <form className="stack editor" noValidate onSubmit={event => { event.preventDefault(); void save(adding && builds && form.signup && form.recurrence === 'none' ? '' : null) }}>
     <Link to={id ? `/events/${id}` : '/calendar'}>← {id ? 'Back to the event' : 'Back to calendar'}</Link>
     <h1>{adding ? 'New event' : 'Edit event'}</h1>
 
@@ -170,8 +197,11 @@ export default function EventEditPage() {
 
     <fieldset className="editor__group">
       <legend>Sign-ups</legend>
+      {builds && !adding ? <SignupForm view={view} repeats={form.recurrence !== 'none'} changed={changed} saving={saving} open={openForm} />
+        : builds && form.recurrence !== 'none' ? <p className="muted editor__hint">Sign-up forms work only on events that do not repeat.</p> : <>
       <label className="editor__check"><input type="checkbox" checked={form.signup} onChange={event => set({ signup: event.target.checked })} /> People sign up on the event page</label>
-      {form.signup && <>
+      {builds && form.signup && <p className="muted editor__hint">After adding the event, you build its sign-up form.</p>}
+      {!builds && form.signup && <>
         <div className="editor__row">
           <label className="field"><span>Places (blank: no limit)</span><input type="number" inputMode="numeric" min="1" {...field('capacity')} /></label>
           <label className="field"><span>Sign-up closes (optional)</span><input type="datetime-local" {...field('closes')} /></label>
@@ -180,6 +210,7 @@ export default function EventEditPage() {
         <p className="muted editor__hint">{view?.event.signup?.questions
           ? `The form asks ${view.event.signup.questions} question${view.event.signup.questions === 1 ? '' : 's'} besides name and email.` : 'The form asks for a name and email.'}
           {' '}Questions, prices and payment are set in the church workspace{view?.workspaceUrl ? <>: <a href={view.workspaceUrl} target="_blank" rel="noopener noreferrer">open the form there</a></> : ''}.</p>
+      </>}
       </>}
     </fieldset>
 
@@ -190,7 +221,7 @@ export default function EventEditPage() {
 
     {error && <p className="error" role="alert">{error}</p>}
     <div className="editor__actions">
-      <button type="submit" className="button button--primary" disabled={saving}>{saving ? 'Saving…' : adding ? 'Add event' : 'Save'}</button>
+      <button type="submit" className="button button--primary" disabled={saving}>{saving ? 'Saving…' : adding ? builds && form.signup && form.recurrence === 'none' ? 'Next: the sign-up form' : 'Add event' : 'Save'}</button>
       <Link className="button" to={id ? `/events/${id}` : '/calendar'}>Cancel</Link>
     </div>
   </form>

@@ -11,19 +11,20 @@ import { useField, useForm, useFormFields } from '@payloadcms/ui'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatEventShort } from '../../packages/calendar-core/index.js'
+import {
+  addChildren, addPriceQuestion, addQuestion, addRuleQuestion, addSection, answerNames, canMoveQuestion, duplicateQuestion, explicitForm, followUpSources, formText, hasSection, moveQuestion,
+  offersChildren, presetQuestions, priceRuleSources, questionText, removeQuestion, removeSection, sectionRuleSources, sectionText, setAnswerNames, setFormText, setQuestionText, setQuestionType,
+  setSectionRule, setSectionText, tidyForm, updateQuestion, type Preset,
+} from '../../packages/calendar-ui/formEditing.js'
 import RegistrationForm from '../../packages/calendar-ui/RegistrationForm.jsx'
-import { formSections, questionSection } from '../../packages/calendar-ui/registrationLogic.js'
 import { publicText } from '../../packages/calendar-ui/registrationText.js'
-import { CHILD_QUESTIONS, CHILDREN_SECTION, SAFETY_QUESTIONS, SAFETY_SECTION, type ReadyQuestion } from '../lib/childrenForm'
 import { COVER_PRESET_LABELS, COVER_PRESETS, coverPresetPath, isCoverPreset } from '../lib/coverPresets'
 import { editLiveField, followLiveField, startLiveField } from '../lib/liveField'
 import {
-  DEFAULT_PARTY_SIZE, emptyRegistrationSettings, FORM_LANGUAGES, hasPrice, LIMITS, normalizeRegistrationSettings, normalizeSubmission, PAYMENT_KINDS, paymentDetails, publicForm,
-  QUESTION_TYPES, RegistrationError, settingsFor, settingsInLanguage, validateRegistrationField,
-  type FormLanguage, type FormTranslation, type PaymentKind, type QuestionTranslation, type QuestionType, type RegistrationQuestion, type RegistrationSection,
-  type RegistrationSettings, type SectionKind, type SectionRule,
+  FORM_LANGUAGES, FORM_TOOLS, hasPrice, LIMITS, PAYMENT_KINDS, previewForm, QUESTION_TYPES, RegistrationError, validateRegistrationField,
+  type FormLanguage, type FormTool, type FormTranslation, type PaymentKind, type QuestionType, type RegistrationQuestion, type RegistrationSection, type RegistrationSettings,
+  type SectionKind, type SectionRule,
 } from '../lib/eventRegistration'
-import { translateWorkspaceText } from '../lib/workspaceText'
 import { useWorkspaceText } from './useWorkspaceText'
 
 type Text = ReturnType<typeof useWorkspaceText>
@@ -35,9 +36,6 @@ const PAYMENT_LABELS: Record<PaymentKind, string> = { stripe: 'Pay online with S
 const PAYMENT_HINTS: Record<PaymentKind, string> = {
   stripe: 'Uses the Stripe account connected in Church settings', zelle: 'Email or phone registered with Zelle', cashapp: '$cashtag', venmo: '@username', paypal: 'PayPal.Me name', other: 'Details or an https:// link',
 }
-const FOLLOW_UP_TYPES: QuestionType[] = ['choice', 'choices', 'checkbox']
-const newId = (prefix = 'q') => `${prefix}_${Math.random().toString(36).slice(2, 10)}`
-
 // datetime-local works in the browser's time zone; store an exact instant.
 const toLocalInput = (iso: string | null) => {
   if (!iso) return ''
@@ -50,87 +48,10 @@ const money = (cents: number, currency: string) => {
   catch { return (cents / 100).toFixed(2) }
 }
 
-/** Drop "only ask if" rules that no longer point to an earlier choice or checkbox question and one of its answers. */
-export function tidyFollowUps(questions: RegistrationQuestion[]) {
-  return questions.map((question, index) => {
-    const rule = question.showIf
-    if (!rule) return question
-    const source = questions.slice(0, index).find(item => item.id === rule.question)
-    const valid = source && FOLLOW_UP_TYPES.includes(source.type) && (question.perPerson || !source.perPerson)
-      && (source.type === 'checkbox' ? rule.answer === true : typeof rule.answer === 'string' && source.options.includes(rule.answer))
-    return valid ? question : { ...question, showIf: null }
-  })
-}
-
-const sectionOrder = (settings: RegistrationSettings) => new Map(settings.sections.map((section, index) => [section.id, index]))
-
-/** Questions a section's "When to show" can use: choice or checkbox questions asked once, in an earlier section. */
-export function sectionRuleSources(settings: RegistrationSettings, section: RegistrationSection) {
-  const order = sectionOrder(settings)
-  const at = order.get(section.id) ?? 0
-  return settings.questions.filter(question => !question.perPerson && FOLLOW_UP_TYPES.includes(question.type) && (order.get(question.section) ?? 99) < at)
-}
-
-/** Questions a price can depend on: one-choice questions asked once, before (or in) the Payment section. */
-export function priceRuleSources(settings: RegistrationSettings) {
-  const order = sectionOrder(settings)
-  const payment = settings.sections.findIndex(section => section.kind === 'payment')
-  return settings.questions.filter(question => question.type === 'choice' && !question.perPerson && (payment < 0 || (order.get(question.section) ?? 99) <= payment))
-}
-
-/** Drop section rules and prices by answer that no longer point to a question (and answers) that can carry them. */
-export function tidyRules(settings: RegistrationSettings): RegistrationSettings {
-  const sections = settings.sections.map(section => {
-    const rule = section.showIf
-    if (!rule) return section
-    const source = sectionRuleSources(settings, section).find(question => question.id === rule.question)
-    if (section.kind === 'about' || section.kind === 'people' || !source) return { ...section, showIf: null }
-    if (source.type === 'checkbox') return { ...section, showIf: { question: source.id, answers: [] } }
-    const answers = source.options.filter(option => rule.answers.includes(option))
-    return { ...section, showIf: answers.length ? { question: source.id, answers } : null }
-  })
-  const rule = settings.priceBy
-  const source = rule ? priceRuleSources(settings).find(question => question.id === rule.question) : null
-  const priceBy = rule && source ? { question: source.id, prices: rule.prices.filter(price => source.options.includes(price.answer)) } : null
-  return { ...settings, sections, priceBy }
-}
-
-/** When a question's answer is renamed, rules that use that answer follow it. */
-function renameAnswers(settings: RegistrationSettings, id: string, renamed: Map<string, string>): RegistrationSettings {
-  const swap = (answer: string) => renamed.get(answer) ?? answer
-  // The answers' translations are kept under the answer as written.
-  const moveTranslations = (question: RegistrationQuestion) => question.id !== id || !question.translations ? question : { ...question,
-    translations: Object.fromEntries(Object.entries(question.translations).map(([language, text]) => [language,
-      text?.options ? { ...text, options: Object.fromEntries(Object.entries(text.options).map(([answer, name]) => [swap(answer), name])) } : text])) }
-  return { ...settings,
-    questions: settings.questions.map(moveTranslations).map(question => question.showIf?.question === id && typeof question.showIf.answer === 'string'
-      ? { ...question, showIf: { ...question.showIf, answer: swap(question.showIf.answer) } } : question),
-    sections: settings.sections.map(section => section.showIf?.question === id
-      ? { ...section, showIf: { ...section.showIf, answers: section.showIf.answers.map(swap) } } : section),
-    priceBy: settings.priceBy?.question === id ? { ...settings.priceBy, prices: settings.priceBy.prices.map(price => ({ ...price, answer: swap(price.answer) })) } : settings.priceBy }
-}
-
 /** "Only if “Are you from our church?” is “Yes” or “No”" */
 export function sectionRuleText(t: Text, source: RegistrationQuestion, rule: SectionRule) {
   return source.type === 'checkbox' ? t('Only if “{question}” is checked', { question: source.label || '…' })
     : t('Only if “{question}” is {answers}', { question: source.label || '…', answers: rule.answers.map(answer => t('“{answer}”', { answer })).join(` ${t('or')} `) })
-}
-
-/** Questions in section order, with follow-up rules, section rules and prices by answer that still make sense. */
-function tidy(settings: RegistrationSettings): RegistrationSettings {
-  const order = sectionOrder(settings)
-  const questions = settings.questions.map((question, index) => ({ question, index }))
-    .sort((a, b) => (order.get(a.question.section) ?? 99) - (order.get(b.question.section) ?? 99) || a.index - b.index)
-    .map(item => item.question)
-  return tidyRules({ ...settings, priceBy: settings.priceBy ?? null, questions: tidyFollowUps(questions) })
-}
-
-/** The settings with their sections written out (a form saved before sections gets the layout it always had). */
-export function explicitSettings(raw: RegistrationSettings | null | undefined, language: FormLanguage = 'en'): RegistrationSettings {
-  // A brand-new form starts with About you and Who’s coming; a saved form without sections gets the layout it always had.
-  const settings = raw ? { ...emptyRegistrationSettings(), ...raw, sections: raw.sections ?? [] } : emptyRegistrationSettings(language)
-  const sections = formSections(settings) as RegistrationSection[]
-  return { ...settings, sections, questions: settings.questions.map(question => ({ ...question, section: questionSection(question, sections) as string })) }
 }
 
 /** Consecutive questions grouped by whether they are asked once or for each person. */
@@ -142,12 +63,6 @@ const runsOf = (questions: RegistrationQuestion[]) => questions.reduce<Array<{ p
 }, [])
 
 type Snapshot = { registration: RegistrationSettings | null; title: string; preset: string | null }
-/** A ready-made question: `english` is what it says, `label` and `options` the same in the form's language. */
-type Preset = { english: { label: string; options: string[] }; label: string; options: string[] }
-/** What a visitor reading `language` sees: `text` where written, else the text as written in the form's language. */
-const withText = <T extends object>(map: Partial<Record<FormLanguage, T>> | undefined, language: FormLanguage, patch: Partial<T>) =>
-  ({ ...map, [language]: { ...map?.[language], ...patch } }) as Partial<Record<FormLanguage, T>>
-
 /** Buttons that add a ready-made question to About you. */
 function PresetButtons({ presets, add, t, alone }: { presets: Preset[]; add: (preset: Preset) => void; t: Text; alone: boolean }) {
   if (!presets.length) return null
@@ -181,7 +96,7 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
   const hasCover = Boolean(useFormFields(([fields]) => fields.coverImage?.value))
   const { submit } = useForm()
 
-  const settings = useMemo(() => explicitSettings(value, t.language === 'ru' ? 'ru' : 'en'), [value, t.language])
+  const settings = useMemo(() => explicitForm(value, t.language === 'ru' ? 'ru' : 'en'), [value, t.language])
   // The language the text boxes write: the form's own, or a translation for visitors who switch the form to another.
   const [chosenLanguage, setChosenLanguage] = useState<FormLanguage | null>(null)
   const writing = chosenLanguage ?? settings.language
@@ -193,13 +108,13 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
   }, [value, recurrence])
   const theme = isCoverPreset(preset) ? preset : null
 
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit')
+  const [mode, setMode] = useState<'edit' | 'settings' | 'preview'>('edit')
   const [selected, setSelected] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
-  const [formSettings, setFormSettings] = useState(false)
   const [previewRun, setPreviewRun] = useState(0)
   const [saving, setSaving] = useState(false)
-  const editing = mode === 'edit'
+  const editing = mode === 'edit', previewing = mode === 'preview'
+  const go = (next: typeof mode) => { setMode(next); setSelected(null); setMenu(false) }
 
   // Undo and redo: snapshots of what the builder changes; typing in one box within a moment is one step.
   const history = useRef({ past: [] as Snapshot[], future: [] as Snapshot[], key: '', at: 0 })
@@ -222,11 +137,11 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
   }
   const undo = () => restore(history.current.past, history.current.future)
   const redo = () => restore(history.current.future, history.current.past)
-  const keys = useRef({ undo, redo, editing })
-  keys.current = { undo, redo, editing }
+  const keys = useRef({ undo, redo, editing: !previewing })
+  keys.current = { undo, redo, editing: !previewing }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setMenu(false); setFormSettings(false); return }
+      if (event.key === 'Escape') { setMenu(false); return }
       if (!keys.current.editing || !(event.ctrlKey || event.metaKey) || event.altKey) return
       const key = event.key.toLowerCase()
       if (key === 'z') { event.preventDefault(); if (event.shiftKey) keys.current.redo(); else keys.current.undo() }
@@ -238,189 +153,41 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
     return () => { window.removeEventListener('keydown', onKey, true); document.documentElement.style.overflow = overflow }
   }, [])
 
-  const change = (next: RegistrationSettings, key?: string) => { record(key); setValue(tidy({ ...next, enabled: true })) }
+  const change = (next: RegistrationSettings, key?: string) => { record(key); setValue(tidyForm({ ...next, enabled: true })) }
   const update = (patch: Partial<RegistrationSettings>, key?: string) => change({ ...settings, ...patch }, key)
-  // The organizer's text in the language being written; a translation falls back to the text as written.
-  const questionText = (question: RegistrationQuestion, field: 'label' | 'help') => translating ? question.translations?.[writing]?.[field] ?? '' : question[field]
-  const answerName = (question: RegistrationQuestion, option: string) => translating ? question.translations?.[writing]?.options?.[option] || option : option
-  const setQuestionText = (question: RegistrationQuestion, field: 'label' | 'help', text: string, key: string) => translating
-    ? updateQuestion(question.id, { translations: withText<QuestionTranslation>(question.translations, writing, { [field]: text }) }, key)
-    : updateQuestion(question.id, { [field]: text }, key)
-  const setAnswerNames = (question: RegistrationQuestion, lines: string[]) => updateQuestion(question.id, {
-    translations: withText<QuestionTranslation>(question.translations, writing, { options: Object.fromEntries(question.options.map((option, index) => [option, lines[index] ?? ''])) }) },
-  `options:${question.id}:${writing}`)
-  const formText = (field: keyof FormTranslation) => translating ? settings.translations?.[writing]?.[field] ?? '' : settings[field]
-  const setFormText = (field: keyof FormTranslation, text: string) => translating
-    ? update({ translations: withText<FormTranslation>(settings.translations, writing, { [field]: text }) }, `${field}:${writing}`)
-    : update({ [field]: text }, field)
   const words = { translating, writing, original: publicText(settings.language).languageName }
-  // A ready-made phrase in the form's language, with its other languages ready for visitors who switch.
-  const say = (english: string, language: FormLanguage = settings.language) => translateWorkspaceText(english, language)
-  const readyMade = (english: { label: string; help?: string; options?: string[] }): Partial<RegistrationQuestion> => ({
-    label: say(english.label), help: english.help ? say(english.help) : '', options: (english.options ?? []).map(option => say(option)),
-    translations: Object.fromEntries(FORM_LANGUAGES.filter(language => language !== settings.language).map(language => [language, {
-      label: say(english.label, language), ...(english.help ? { help: say(english.help, language) } : {}),
-      ...(english.options ? { options: Object.fromEntries(english.options.map(option => [say(option), say(option, language)])) } : {}) }])),
-  })
   const sectionName = (kind: SectionKind) => ({ about: visitor.aboutYou, people: visitor.whoComing, stay: visitor.stay, payment: visitor.payment, custom: visitor.questionsTitle })[kind]
-  const has = (kind: SectionKind) => settings.sections.some(section => section.kind === kind)
-  const blank = (patch: Partial<RegistrationQuestion>): RegistrationQuestion =>
-    ({ id: newId(), section: '', label: t('New question'), type: 'text', required: false, options: [], help: '', perPerson: false, showIf: null, ...patch })
-
-  // --- sections
-  const addSection = (kind: SectionKind) => {
-    setMenu(false)
-    if (settings.sections.length >= LIMITS.sections) return
-    const section: RegistrationSection = { id: newId('s'), kind, title: kind === 'custom' ? t('New section') : '' }
-    const sections = [...settings.sections]
-    const payment = sections.findIndex(item => item.kind === 'payment')
-    if (kind === 'people') sections.splice(1, 0, section)
-    else if (kind === 'payment' || payment < 0) sections.push(section)
-    else sections.splice(payment, 0, section)
-    const extra: RegistrationQuestion[] = []
-    const patch: Partial<RegistrationSettings> = {}
-    if (kind === 'people') {
-      patch.maxPartySize = settings.maxPartySize > 1 ? settings.maxPartySize : DEFAULT_PARTY_SIZE
-      extra.push(blank({ section: section.id, ...readyMade({ label: 'Name' }), required: true, perPerson: true }),
-        blank({ section: section.id, ...readyMade({ label: 'Age' }), type: 'number', required: true, perPerson: true }))
-    }
-    if (kind === 'stay') {
-      const lodging = blank({ section: section.id, ...readyMade({ label: 'Will you need lodging?', options: ['Yes', 'No'] }), type: 'choice', required: true })
-      extra.push(lodging, blank({ section: section.id, ...readyMade({ label: 'Who would you like to stay with?', help: 'Write the name of a friend (or several) you’d like to stay with.' }),
-        showIf: { question: lodging.id, answer: say('Yes') } }))
-    }
-    change({ ...settings, ...patch, sections, questions: [...settings.questions, ...extra].slice(0, LIMITS.questions) })
-    setSelected(kind === 'payment' ? 'payment' : null)
-  }
-  // A children's event: what is asked about each child, then who to call, who may pick up, and permission.
-  const addChildren = () => {
-    setMenu(false)
-    const title = (english: string) => ({ title: say(english), translations: Object.fromEntries(FORM_LANGUAGES.filter(language => language !== settings.language)
-      .map(language => [language, { title: say(english, language) }])) })
-    const questions = (list: ReadyQuestion[], section: string, perPerson: boolean) => list.map(({ label, help, options, type, required = false }) =>
-      blank({ section, ...readyMade({ label, help, options }), type, required, perPerson }))
-    const existing = settings.sections.find(section => section.kind === 'people')
-    const children: RegistrationSection = { ...(existing ?? { id: newId('s'), kind: 'people' as const }), ...title(CHILDREN_SECTION) }
-    const safety: RegistrationSection = { id: newId('s'), kind: 'custom', ...title(SAFETY_SECTION) }
-    const sections = settings.sections.map(section => section.id === children.id ? children : section)
-    if (!existing) sections.splice(1, 0, children)
-    sections.splice(sections.findIndex(section => section.id === children.id) + 1, 0, safety)
-    // The plain Name and Age a new form starts with are asked again here, in the children's words.
-    const plain = new Set(existing ? [say('Name'), say('Age')] : [])
-    const kept = settings.questions.filter(question => question.section !== existing?.id || !plain.has(question.label.trim()))
-    change({ ...settings, sections: sections.slice(0, LIMITS.sections), maxPartySize: settings.maxPartySize > 1 ? settings.maxPartySize : DEFAULT_PARTY_SIZE, phone: 'required',
-      questions: [...kept, ...questions(CHILD_QUESTIONS, children.id, true), ...questions(SAFETY_QUESTIONS, safety.id, false)].slice(0, LIMITS.questions) })
-    setSelected(null)
-  }
-  const offersChildren = settings.sections.length < LIMITS.sections - 1 && settings.questions.length + CHILD_QUESTIONS.length + SAFETY_QUESTIONS.length <= LIMITS.questions
-    && !settings.questions.some(question => question.label.trim() === say(CHILD_QUESTIONS[0].label))
-  const removeSection = (section: RegistrationSection) => {
-    const patch: Partial<RegistrationSettings> = {}
-    if (section.kind === 'people') patch.maxPartySize = 1
-    if (section.kind === 'payment') Object.assign(patch, { priceCents: null, groupPricing: [], priceBy: null, paymentMethods: [], paymentInstructions: '' })
-    change({ ...settings, ...patch, sections: settings.sections.filter(item => item.id !== section.id),
-      questions: settings.questions.filter(question => question.section !== section.id) })
-    setSelected(null)
-  }
-  const sectionTitle = (section: RegistrationSection) => translating ? section.translations?.[writing]?.title ?? '' : section.title || sectionName(section.kind)
-  // The title as written, or (translating) the title for visitors who switch; a built-in title is left empty, so it follows the visitor's language.
-  const renameSection = (section: RegistrationSection, text: string) => change({ ...settings,
-    sections: settings.sections.map(item => item.id !== section.id ? item : translating
-      ? { ...item, translations: withText(item.translations, writing, { title: text }) }
-      : { ...item, title: text.trim() === sectionName(section.kind) ? '' : text }) }, `section:${section.id}:${writing}`)
-  const setSectionRule = (section: RegistrationSection, showIf: SectionRule | null) => change({ ...settings,
-    sections: settings.sections.map(item => item.id === section.id ? { ...item, showIf } : item) })
-  // Ready-made questions to hang sections and prices on, asked in About you (each offered until the form has it).
-  const presets: Preset[] = [
-    { label: 'Are you a member?', options: ['Yes', 'No'] },
-    { label: 'Are you from our church?', options: ['I regularly attend', 'No, I’m visiting from another church'] },
-  ].map(english => ({ english, label: say(english.label), options: english.options.map(option => say(option)) }))
-    .filter(preset => !settings.questions.some(question => question.label.trim() === preset.label))
-  const presetQuestion = (preset: Preset) => blank({ section: settings.sections[0].id, ...readyMade(preset.english), type: 'choice', required: true })
-  const addRuleQuestion = (section: RegistrationSection, preset: Preset) => {
-    if (settings.questions.length >= LIMITS.questions) return
-    const question = presetQuestion(preset)
-    // Stay for those who answer no (not a member, visiting); anything else for those who answer the first way.
-    const answers = [question.options[section.kind === 'stay' ? 1 : 0]]
-    change({ ...settings, questions: [...settings.questions, question],
-      sections: settings.sections.map(item => item.id === section.id ? { ...item, showIf: { question: question.id, answers } } : item) })
-  }
-  const addPriceQuestion = (preset: Preset) => {
-    if (settings.questions.length >= LIMITS.questions) return
-    const question = presetQuestion(preset)
-    change({ ...settings, questions: [...settings.questions, question], priceBy: { question: question.id, prices: [] } })
-  }
-
-  // --- questions
-  const updateQuestion = (id: string, patch: Partial<RegistrationQuestion>, key?: string) => {
-    const before = settings.questions.find(question => question.id === id)
-    let next = { ...settings, questions: settings.questions.map(question => question.id === id ? { ...question, ...patch } : question) }
-    // Typing over an answer renames it: rules that use it keep pointing to it.
-    if (before && patch.options && patch.options.length === before.options.length) {
-      const renamed = new Map(before.options.map((option, index) => [option, patch.options![index]] as [string, string]).filter(([from, to]) => from !== to))
-      if (renamed.size) next = renameAnswers(next, id, renamed)
-    }
-    change(next, key)
-  }
-  const moveQuestion = (id: string, offset: number) => {
-    const list = [...settings.questions]
-    const at = list.findIndex(question => question.id === id)
-    const to = at + offset
-    if (at < 0 || to < 0 || to >= list.length || list[to].section !== list[at].section) return
-    ;[list[at], list[to]] = [list[to], list[at]]
-    change({ ...settings, questions: list })
-  }
-  const removeQuestion = (id: string) => {
-    change({ ...settings, questions: settings.questions.filter(question => question.id !== id) })
-    if (selected === id) setSelected(null)
-  }
-  const addQuestion = (section: RegistrationSection, perPerson: boolean, after?: RegistrationQuestion) => {
-    if (settings.questions.length >= LIMITS.questions) return
-    const question = blank({ section: section.id, perPerson })
-    const list = [...settings.questions]
-    const anchor = after ? list.indexOf(after) : list.map(item => item.section).lastIndexOf(section.id)
-    list.splice(anchor < 0 ? list.length : anchor + 1, 0, question)
-    change({ ...settings, questions: list })
-    setSelected(question.id)
-  }
-  const duplicateQuestion = (question: RegistrationQuestion) => {
-    if (settings.questions.length >= LIMITS.questions) return
-    const copy = { ...question, id: newId(), label: `${question.label} ${t('(copy)')}`.slice(0, LIMITS.label) }
-    const list = [...settings.questions]
-    list.splice(list.indexOf(question) + 1, 0, copy)
-    change({ ...settings, questions: list })
-    setSelected(copy.id)
-  }
+  // The organizer's text in the language being written; a translation falls back to the text as written.
+  const answerName = (question: RegistrationQuestion, option: string) => answerNames(settings, question, writing)[question.options.indexOf(option)] || option
+  const sectionTitle = (section: RegistrationSection) => sectionText(settings, section, writing, sectionName(section.kind))
+  const text = (field: keyof FormTranslation) => formText(settings, field, writing)
+  const setText = (field: keyof FormTranslation, value: string) => change(setFormText(settings, field, value, writing), `${field}:${writing}`)
+  const label = (question: RegistrationQuestion, field: 'label' | 'help', value: string) => change(setQuestionText(settings, question, field, value, writing), `${field}:${question.id}:${writing}`)
+  const renameSection = (section: RegistrationSection, value: string) => change(setSectionText(settings, section.id, value, writing, sectionName(section.kind)), `section:${section.id}:${writing}`)
+  const addKind = (kind: SectionKind) => { setMenu(false); change(addSection(settings, kind)); setSelected(kind === 'payment' ? 'payment' : null) }
+  const dropSection = (section: RegistrationSection) => { change(removeSection(settings, section.id)); setSelected(null) }
+  const dropQuestion = (id: string) => { change(removeQuestion(settings, id)); if (selected === id) setSelected(null) }
+  const added = (next: { form: RegistrationSettings; id: string | null }) => { if (next.id) { change(next.form); setSelected(next.id) } }
+  const presets = presetQuestions(settings)
 
   // --- preview: the real form, answered by this builder instead of the server
   const previewApi = useMemo(() => {
-    let normalized: RegistrationSettings | null = null
-    try { normalized = normalizeRegistrationSettings({ ...settings, enabled: true }) } catch { normalized = null }
     return async (apiPath: string, init: { method?: string; body?: unknown } = {}) => {
-      if (!normalized) return { ok: false, status: 400, data: { error: problem } }
-      if (!init.method || init.method === 'GET') {
-        return { ok: true, status: 200, data: { form: publicForm(normalized), availability: { state: 'open', spotsLeft: normalized.capacity, opensAt: null } } }
-      }
-      if (!/\/registration$/.test(apiPath)) return { ok: false, status: 400, data: { error: t('This is a preview: nothing is sent.') } }
-      // Checked and priced as the server would: required answers, sections the answers hide, the price for this sign-up.
-      try {
-        const submission = normalizeSubmission(normalized, init.body)
-        return { ok: true, status: 200, data: { reference: 'PREVIEW', status: 'confirmed', name: submission.name, partySize: submission.partySize,
-          payment: paymentDetails(settingsInLanguage(settingsFor(normalized, submission.answers), submission.language), submission.partySize, 'PREVIEW'), manageUrl: '#preview', emailSent: true,
-          confirmationMessage: settingsInLanguage(normalized, submission.language).confirmationMessage } }
-      } catch (error) {
+      const sending = Boolean(init.method) && init.method !== 'GET'
+      if (sending && !/\/registration$/.test(apiPath)) return { ok: false, status: 400, data: { error: t('This is a preview: nothing is sent.') } }
+      try { return { ok: true, status: 200, data: previewForm(settings, sending ? init.body : undefined) } }
+      catch (error) {
         if (error instanceof RegistrationError) return { ok: false, status: error.status, data: { error: error.message, field: error.field } }
         throw error
       }
     }
-  }, [settings, problem, t])
+  }, [settings, t])
 
   const save = async () => {
     setSaving(true)
     try { await submit() } finally { setSaving(false) }
   }
 
-  const peopleSection = settings.sections.find(section => section.kind === 'people')
   const priceTag = settings.priceCents ? t('{price} per person', { price: money(settings.priceCents, settings.currency) })
     : hasPrice(settings) ? t('Price depends on an answer') : t('Free')
   const selectedSection = selected?.startsWith('section:') ? settings.sections.find(section => `section:${section.id}` === selected) ?? null : null
@@ -431,7 +198,7 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
     ['stay', t('Stay'), t('Whether they need a place to sleep, and who they’d like to stay with.')],
     ['payment', t('Payment'), t('Price per person, the total, and how they’ll pay.')],
     ['custom', t('Blank section'), t('A title, and your own questions.')]] as Array<[SectionKind, string, string]>)
-    .filter(([kind]) => kind === 'custom' || !has(kind))
+    .filter(([kind]) => kind === 'custom' || !hasSection(settings, kind))
 
   // The event's title and details are in one language; only the form switches.
   const titleField = <textarea className="signup-builder__inline signup-builder__event-title" rows={1} aria-label={t('Event title')} value={title ?? ''}
@@ -461,7 +228,7 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
               {section.kind === 'about' ? <span className="signup-builder__pill">{t('Always included')}</span> : <>
                 {section.kind !== 'people' && <button type="button" className={`signup-builder__tool${selected === `section:${section.id}` ? ' is-on' : ''}`}
                   onClick={() => setSelected(`section:${section.id}`)}>{t('When to show')}</button>}
-                <button type="button" className="signup-builder__tool" onClick={() => removeSection(section)}>{t('Remove section')}</button>
+                <button type="button" className="signup-builder__tool" onClick={() => dropSection(section)}>{t('Remove section')}</button>
               </>}
             </h3>
             {(() => {
@@ -494,14 +261,13 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
             </button>}
             {runsOf(questions).map(run => {
               const blocks = run.questions.map(question => {
-                const position = settings.questions.indexOf(question)
                 const source = question.showIf ? settings.questions.find(item => item.id === question.showIf?.question) : null
                 return <div key={question.id} className={`signup-builder__block${selected === question.id ? ' is-selected' : ''}`}
                   onClick={() => setSelected(question.id)}>
                   <div className="signup-builder__head-row">
                   <textarea className="signup-builder__inline signup-builder__question" rows={1} aria-label={t('Question')} maxLength={LIMITS.label}
-                    placeholder={translating ? question.label : t('Question')} value={questionText(question, 'label')} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }}
-                    onChange={event => setQuestionText(question, 'label', event.target.value.replace(/\n/g, ' '), `label:${question.id}:${writing}`)} />
+                    placeholder={translating ? question.label : t('Question')} value={questionText(settings, question, 'label', writing)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }}
+                    onChange={event => label(question, 'label', event.target.value.replace(/\n/g, ' '))} />
                   {(question.required || source) && <span className="signup-builder__pills">
                     {question.required && <span className="signup-builder__pill">{t('Required')}</span>}
                     {source && <span className="signup-builder__pill is-follow-up">{question.showIf?.answer === true
@@ -511,33 +277,33 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
                   </div>
                   <span className="signup-builder__tools">
                       <button type="button" className="signup-builder__tool" onClick={event => { event.stopPropagation(); setSelected(question.id) }}>{t('Settings')}</button>
-                      <button type="button" className="signup-builder__tool" aria-label={t('Move up')} disabled={position === 0 || settings.questions[position - 1]?.section !== section.id}
-                        onClick={event => { event.stopPropagation(); moveQuestion(question.id, -1) }}>↑</button>
-                      <button type="button" className="signup-builder__tool" aria-label={t('Move down')} disabled={settings.questions[position + 1]?.section !== section.id}
-                        onClick={event => { event.stopPropagation(); moveQuestion(question.id, 1) }}>↓</button>
-                      <button type="button" className="signup-builder__tool" aria-label={t('Delete question')} onClick={event => { event.stopPropagation(); removeQuestion(question.id) }}>✕</button>
+                      <button type="button" className="signup-builder__tool" aria-label={t('Move up')} disabled={!canMoveQuestion(settings, question.id, -1)}
+                        onClick={event => { event.stopPropagation(); change(moveQuestion(settings, question.id, -1)) }}>↑</button>
+                      <button type="button" className="signup-builder__tool" aria-label={t('Move down')} disabled={!canMoveQuestion(settings, question.id, 1)}
+                        onClick={event => { event.stopPropagation(); change(moveQuestion(settings, question.id, 1)) }}>↓</button>
+                      <button type="button" className="signup-builder__tool" aria-label={t('Delete question')} onClick={event => { event.stopPropagation(); dropQuestion(question.id) }}>✕</button>
                   </span>
-                  {(questionText(question, 'help') || question.help) && <small>{questionText(question, 'help') || question.help}</small>}
+                  {(questionText(settings, question, 'help', writing) || question.help) && <small>{questionText(settings, question, 'help', writing) || question.help}</small>}
                   <AnswerPreview question={question} t={t} name={option => answerName(question, option)} />
                 </div>
               })
               const last = run.questions[run.questions.length - 1]
-              const add = <button type="button" className="signup-builder__add" onClick={() => addQuestion(section, run.perPerson, last)}>
+              const add = <button type="button" className="signup-builder__add" onClick={() => added(addQuestion(settings, section.id, { perPerson: run.perPerson, after: last.id }))}>
                 {run.perPerson ? t('+ Add a question for each person') : t('+ Add question')}</button>
               return run.perPerson
                 ? <div key={`each-${run.questions[0].id}`} className="church-signup__person signup-builder__each"><p className="signup-builder__legend">{t('Asked for each person')}</p>{blocks}{add}</div>
                 : <Fragment key={`once-${run.questions[0].id}`}>{blocks}{add}</Fragment>
             })}
             {(questions.length === 0 || questions[questions.length - 1].perPerson) && <button type="button" className="signup-builder__add"
-              onClick={() => addQuestion(section, section.kind === 'people' && questions.length === 0)}>
+              onClick={() => added(addQuestion(settings, section.id, { perPerson: section.kind === 'people' && questions.length === 0 }))}>
               {section.kind === 'people' && questions.length === 0 ? t('+ Add a question for each person') : t('+ Add question')}</button>}
           </section>
         })}
         {settings.sections.length < LIMITS.sections && <div className="signup-builder__add-section">
           <button type="button" className="signup-builder__add is-big" aria-expanded={menu} onClick={() => setMenu(open => !open)}>{t('+ Add section')}</button>
-          {menu && <div className="signup-builder__menu">{offersChildren && <button type="button" onClick={addChildren}><strong>{t('Children')}</strong>
+          {menu && <div className="signup-builder__menu">{offersChildren(settings) && <button type="button" onClick={() => { setMenu(false); change(addChildren(settings)); setSelected(null) }}><strong>{t('Children')}</strong>
             <span>{t('For a camp or club: each child’s name, age, gender, allergies and medications, who may pick up, and permission.')}</span></button>}{templates.map(([kind, name, note]) =>
-            <button key={kind} type="button" onClick={() => addSection(kind)}><strong>{name}</strong><span>{note}</span></button>)}</div>}
+            <button key={kind} type="button" onClick={() => addKind(kind)}><strong>{name}</strong><span>{note}</span></button>)}</div>}
         </div>}
         <div className="signup-builder__submit-row">
           <button type="submit" className="church-signup__submit" tabIndex={-1} onClick={event => event.preventDefault()}>{visitor.submit}</button>
@@ -562,34 +328,35 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
           onClick={() => { if (theme) { record(); setPreset(null) } }} />
       </div>
       <span className="signup-builder__grow" />
-      {editing && <div className="signup-builder__languages" role="radiogroup" aria-label={t('Language of the form’s text')}>
+      {!previewing && <div className="signup-builder__languages" role="radiogroup" aria-label={t('Language of the form’s text')}>
         {FORM_LANGUAGES.map(code => <button key={code} type="button" role="radio" aria-checked={writing === code}
           title={code === settings.language ? t('The form is written in this language') : t('Text for people who switch the form to this language')}
           onClick={() => setChosenLanguage(code)}>{publicText(code).languageName}</button>)}
       </div>}
-      {editing && <div className="signup-builder__history">
+      {!previewing && <div className="signup-builder__history">
         <button type="button" onClick={undo} disabled={!history.current.past.length} title={t('Undo (Ctrl+Z / ⌘Z)')} aria-label={t('Undo')}>↶</button>
         <button type="button" onClick={redo} disabled={!history.current.future.length} title={t('Redo (Ctrl+Shift+Z / ⌘⇧Z)')} aria-label={t('Redo')}>↷</button>
       </div>}
-      {editing && <div className="signup-builder__settings">
-        <button type="button" className={`signup-builder__top${formSettings ? ' is-open' : ''}`} aria-expanded={formSettings}
-          onClick={() => { setFormSettings(open => !open); setMenu(false) }}>{t('Form settings')} ▾</button>
-        {formSettings && <FormSettings settings={settings} update={update} hasPeople={Boolean(peopleSection)} t={t} close={() => setFormSettings(false)}
-          text={formText} setText={setFormText} words={words} setLanguage={language => { update({ language }); setChosenLanguage(null) }} />}
-      </div>}
+      <div className="signup-builder__modes" role="radiogroup" aria-label={t('Sign-up form builder')}>
+        {([['edit', t('Form')], ['settings', t('Form settings')]] as Array<[typeof mode, string]>).map(([option, name]) => <button key={option} type="button" role="radio"
+          aria-checked={mode === option} onClick={() => go(option)}>{name}</button>)}
+      </div>
       <button type="button" className="signup-builder__save" disabled={saving} onClick={() => void save()}>{saving ? t('Saving…') : t('Save')}</button>
     </header>
-    {problem && editing && <p className="signup-builder__problem" role="alert">{problem}</p>}
-    {editing && translating && <p className="signup-builder__translating">{t('Translation: people who choose “{language}” on the form see this text. Where a box is empty, they see the {original} text.',
+    {problem && !previewing && <p className="signup-builder__problem" role="alert">{problem}</p>}
+    {!previewing && translating && <p className="signup-builder__translating">{t('Translation: people who choose “{language}” on the form see this text. Where a box is empty, they see the {original} text.',
       { language: visitor.languageName, original: words.original })}</p>}
     <div className="signup-builder__body">
       <div className="signup-builder__stage">
-        <div className={`signup-builder__scroll${theme ? '' : ' is-plain'}`}>{page}</div>
-        <div className="signup-builder__float">
+        {mode === 'settings' ? <div className="signup-builder__scroll is-settings">
+          <FormSettings settings={settings} update={update} t={t} text={text} setText={setText} words={words} openPayment={() => { if (!hasSection(settings, 'payment')) addKind('payment'); setMode('edit'); setSelected('payment') }}
+            addPeople={() => change(addSection(settings, 'people'))} setLanguage={language => { update({ language }); setChosenLanguage(null) }} />
+        </div> : <div className={`signup-builder__scroll${theme ? '' : ' is-plain'}`}>{page}</div>}
+        {mode !== 'settings' && <div className="signup-builder__float">
           {editing ? <button type="button" onClick={() => {
             // The preview opens in the language being written (the form remembers a visitor's choice here).
             try { localStorage.setItem('church-signup-language', writing) } catch { /* storage can be disabled */ }
-            setMode('preview'); setSelected(null); setMenu(false); setFormSettings(false); setPreviewRun(run => run + 1)
+            go('preview'); setPreviewRun(run => run + 1)
           }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
             {t('Preview form')}</button>
@@ -597,20 +364,20 @@ export default function SignupFormBuilder({ path, onClose }: { path: string; onC
               <button type="button" onClick={() => setMode('edit')}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
                 {t('Back to editing')}</button></span>}
-        </div>
+        </div>}
       </div>
-      {editing && selectedQuestion && <QuestionPanel key={selectedQuestion.id} question={selectedQuestion} settings={settings} t={t}
-        sectionName={sectionName} update={(patch, key) => updateQuestion(selectedQuestion.id, patch, key)} words={words}
-        text={field => questionText(selectedQuestion, field)} setText={(field, text) => setQuestionText(selectedQuestion, field, text, `${field}:${selectedQuestion.id}:${writing}`)}
-        answerNames={selectedQuestion.options.map(option => translating ? selectedQuestion.translations?.[writing]?.options?.[option] ?? '' : option)}
-        setAnswerNames={lines => setAnswerNames(selectedQuestion, lines)}
-        duplicate={() => duplicateQuestion(selectedQuestion)} remove={() => removeQuestion(selectedQuestion.id)} close={() => setSelected(null)} />}
-      {editing && selected === 'payment' && has('payment') && <PaymentPanel settings={settings} update={update} t={t} close={() => setSelected(null)}
-        presets={presets} addPriceQuestion={addPriceQuestion} text={formText} setText={setFormText} words={words} />}
+      {editing && selectedQuestion && <QuestionPanel key={selectedQuestion.id} question={selectedQuestion} settings={settings} t={t} sectionName={sectionName} words={words}
+        update={(patch, key) => change(updateQuestion(settings, selectedQuestion.id, patch), key)} setType={type => change(setQuestionType(settings, selectedQuestion.id, type))}
+        text={field => questionText(settings, selectedQuestion, field, writing)} setText={(field, value) => label(selectedQuestion, field, value)}
+        answerNames={answerNames(settings, selectedQuestion, writing)}
+        setAnswerNames={lines => change(setAnswerNames(settings, selectedQuestion, lines, writing), `options:${selectedQuestion.id}:${writing}`)}
+        duplicate={() => added(duplicateQuestion(settings, selectedQuestion.id))} remove={() => dropQuestion(selectedQuestion.id)} close={() => setSelected(null)} />}
+      {editing && selected === 'payment' && hasSection(settings, 'payment') && <PaymentPanel settings={settings} update={update} t={t} close={() => setSelected(null)}
+        presets={presets} addPriceQuestion={preset => change(addPriceQuestion(settings, preset))} text={text} setText={setText} words={words} />}
       {editing && selectedSection && <SectionPanel key={selectedSection.id} section={selectedSection} settings={settings} t={t} sectionName={sectionName}
         title={sectionTitle(selectedSection)} placeholder={translating ? selectedSection.title || sectionName(selectedSection.kind) : undefined}
-        rename={text => renameSection(selectedSection, text)} setRule={rule => setSectionRule(selectedSection, rule)}
-        presets={presets} addRuleQuestion={preset => addRuleQuestion(selectedSection, preset)} remove={() => removeSection(selectedSection)} close={() => setSelected(null)} />}
+        rename={value => renameSection(selectedSection, value)} setRule={rule => change(setSectionRule(settings, selectedSection.id, rule))}
+        presets={presets} addRuleQuestion={preset => change(addRuleQuestion(settings, selectedSection.id, preset))} remove={() => dropSection(selectedSection)} close={() => setSelected(null)} />}
     </div>
   </div>, document.body)
 }
@@ -634,14 +401,13 @@ function Panel({ title, close, children, t }: { title: string; close: () => void
 
 type Words = { translating: boolean; writing: FormLanguage; original: string }
 
-function QuestionPanel({ question, settings, t, sectionName, update, words, text, setText, answerNames, setAnswerNames, duplicate, remove, close }: {
+function QuestionPanel({ question, settings, t, sectionName, update, setType, words, text, setText, answerNames, setAnswerNames, duplicate, remove, close }: {
   question: RegistrationQuestion; settings: RegistrationSettings; t: Text; sectionName: (kind: SectionKind) => string
-  update: (patch: Partial<RegistrationQuestion>, key?: string) => void; words: Words
+  update: (patch: Partial<RegistrationQuestion>, key?: string) => void; setType: (type: QuestionType) => void; words: Words
   text: (field: 'label' | 'help') => string; setText: (field: 'label' | 'help', text: string) => void
   answerNames: string[]; setAnswerNames: (lines: string[]) => void; duplicate: () => void; remove: () => void; close: () => void
 }) {
-  const index = settings.questions.indexOf(question)
-  const sources = settings.questions.slice(0, index).filter(source => FOLLOW_UP_TYPES.includes(source.type) && (question.perPerson || !source.perPerson))
+  const sources = followUpSources(settings, question)
   const current = question.showIf ? `${question.showIf.question}::${question.showIf.answer === true ? '' : question.showIf.answer}` : ''
   const rules: Array<[string, string]> = [['', t('Always ask')], ...sources.flatMap(source => source.type === 'checkbox'
     ? [[`${source.id}::`, t('Only if “{question}” is checked', { question: source.label || '…' })] as [string, string]]
@@ -651,10 +417,7 @@ function QuestionPanel({ question, settings, t, sectionName, update, words, text
     {words.translating && <small>{t('Answer type, rules and prices are the same in every language.')}</small>}
     <label>{t('Question')}<input value={text('label')} placeholder={words.translating ? question.label : undefined} maxLength={LIMITS.label}
       onChange={event => setText('label', event.target.value)} /></label>
-    <label>{t('Answer type')}<select value={question.type} onChange={event => {
-      const type = event.target.value as QuestionType
-      update({ type, options: (type === 'choice' || type === 'choices') && !question.options.filter(Boolean).length ? [t('Yes'), t('No')] : question.options })
-    }}>{QUESTION_TYPES.map(type => <option key={type} value={type}>{t(QUESTION_LABELS[type])}</option>)}</select></label>
+    <label>{t('Answer type')}<select value={question.type} onChange={event => setType(event.target.value as QuestionType)}>{QUESTION_TYPES.map(type => <option key={type} value={type}>{t(QUESTION_LABELS[type])}</option>)}</select></label>
     {/* Translating, each line names the answer on the same line of the form's own language (shown greyed). */}
     {(question.type === 'choice' || question.type === 'choices') && (words.translating
       ? <label>{t('Choices — one per line, in the same order')}<textarea rows={Math.max(4, question.options.length)} value={answerNames.join('\n')}
@@ -799,32 +562,64 @@ function PaymentPanel({ settings, update, t, close, presets, addPriceQuestion, t
   </Panel>
 }
 
-function FormSettings({ settings, update, hasPeople, t, close, text, setText, words, setLanguage }: {
-  settings: RegistrationSettings; update: (patch: Partial<RegistrationSettings>, key?: string) => void; hasPeople: boolean; t: Text; close: () => void
-  setLanguage: (language: FormLanguage) => void
+const TOOLS: Record<FormTool, [name: string, about: string]> = {
+  teams: ['Teams', 'Put people in teams by age and gender, each team with its own leaders.'],
+  'check-in': ['Check-in', 'Mark who is here each day, and who picked them up.'],
+  messages: ['Messages', 'Email everyone who signed up, one team, or those who haven’t paid.'],
+}
+
+/** Everything about the form that is not a question, on a page of its own. */
+function FormSettings({ settings, update, t, text, setText, words, setLanguage, openPayment, addPeople }: {
+  settings: RegistrationSettings; update: (patch: Partial<RegistrationSettings>, key?: string) => void; t: Text
+  setLanguage: (language: FormLanguage) => void; openPayment: () => void; addPeople: () => void
 } & FormText) {
-  return <div className="signup-builder__pop" role="dialog" aria-label={t('Form settings')}>
-    <div className="signup-builder__panel-head"><h3>{t('Form settings')}</h3><button type="button" className="signup-builder__tool" onClick={close}>{t('Done')}</button></div>
-    <label>{t('Places — total people (blank = no limit)')}<input type="number" min={1} max={LIMITS.capacity} value={settings.capacity ?? ''} placeholder={t('No limit')}
-      onChange={event => update({ capacity: event.target.value ? Number(event.target.value) : null }, 'capacity')} /></label>
-    {settings.capacity !== null && <label className="signup-builder__check"><input type="checkbox" checked={settings.waitlist} onChange={event => update({ waitlist: event.target.checked })} />
-      {t('When it is full, keep a waitlist')}</label>}
-    <label>{t('Message shown and emailed after sign-up (optional)')}<textarea rows={3} maxLength={LIMITS.confirmation} value={text('confirmationMessage')}
-      placeholder={words.translating ? settings.confirmationMessage : undefined} onChange={event => setText('confirmationMessage', event.target.value)} /></label>
-    <details className="signup-builder__advanced">
-      <summary>{t('Advanced options')}</summary>
-      <label>{t('Sign-up opens (optional)')}<input type="datetime-local" value={toLocalInput(settings.opensAt)} onChange={event => update({ opensAt: fromLocalInput(event.target.value) })} /></label>
-      <label>{t('Sign-up closes (optional — default: when the event starts)')}<input type="datetime-local" value={toLocalInput(settings.closesAt)} onChange={event => update({ closesAt: fromLocalInput(event.target.value) })} /></label>
-      {hasPeople && <label>{t('Up to how many people one sign-up can include')}
-        <input type="number" min={2} max={LIMITS.maxPartySize} value={settings.maxPartySize} onChange={event => update({ maxPartySize: Math.max(2, Number(event.target.value) || 2) }, 'party')} /></label>}
+  const hasPeople = hasSection(settings, 'people')
+  return <div className="signup-builder__page">
+    <h2>{t('Form settings')}</h2>
+    <fieldset>
+      <legend>{t('Signing up')}</legend>
+      <div className="signup-builder__pair">
+        <label>{t('Sign-up opens (optional)')}<input type="datetime-local" value={toLocalInput(settings.opensAt)} onChange={event => update({ opensAt: fromLocalInput(event.target.value) })} /></label>
+        <label>{t('Sign-up closes (optional — default: when the event starts)')}<input type="datetime-local" value={toLocalInput(settings.closesAt)} onChange={event => update({ closesAt: fromLocalInput(event.target.value) })} /></label>
+      </div>
+      <label>{t('Places — total people (blank = no limit)')}<input type="number" min={1} max={LIMITS.capacity} value={settings.capacity ?? ''} placeholder={t('No limit')}
+        onChange={event => update({ capacity: event.target.value ? Number(event.target.value) : null }, 'capacity')} /></label>
+      {settings.capacity !== null && <label className="signup-builder__check"><input type="checkbox" checked={settings.waitlist} onChange={event => update({ waitlist: event.target.checked })} />
+        {t('When it is full, keep a waitlist')}</label>}
+    </fieldset>
+    <fieldset>
+      <legend>{t('This event also uses')}</legend>
+      <small>{t('Each one you turn on gets its own tab beside Sign-ups in the church app. Turning one off hides it and keeps what is in it.')}</small>
+      {FORM_TOOLS.map(tool => <label key={tool} className="signup-builder__check is-tool"><input type="checkbox" checked={settings.tools.includes(tool)}
+        onChange={event => update({ tools: FORM_TOOLS.filter(item => item === tool ? event.target.checked : settings.tools.includes(item)) })} />
+        <span>{t(TOOLS[tool][0])}<small>{t(TOOLS[tool][1])}</small></span></label>)}
+    </fieldset>
+    <fieldset>
+      <legend>{t('Who signs up')}</legend>
       <label>{t('Phone number')}<select value={settings.phone} onChange={event => update({ phone: event.target.value as RegistrationSettings['phone'] })}>
         <option value="off">{t('Do not ask')}</option><option value="optional">{t('Optional')}</option><option value="required">{t('Required')}</option>
       </select></label>
+      {hasPeople ? <label>{t('Up to how many people one sign-up can include')}
+        <input type="number" min={2} max={LIMITS.maxPartySize} value={settings.maxPartySize} onChange={event => update({ maxPartySize: Math.max(2, Number(event.target.value) || 2) }, 'party')} /></label>
+        : <p><small>{t('Each person signs up on their own.')}</small> <button type="button" className="signup-builder__tool" onClick={addPeople}>{t('Let one sign-up include several people')}</button></p>}
+    </fieldset>
+    <fieldset>
+      <legend>{t('After signing up')}</legend>
+      <label>{t('Message shown and emailed after sign-up (optional)')}<textarea rows={3} maxLength={LIMITS.confirmation} value={text('confirmationMessage')}
+        placeholder={words.translating ? settings.confirmationMessage : undefined} onChange={event => setText('confirmationMessage', event.target.value)} /></label>
+    </fieldset>
+    <fieldset>
+      <legend>{t('Payment')}</legend>
+      <p>{hasPrice(settings) ? settings.priceCents ? t('{price} per person', { price: money(settings.priceCents, settings.currency) }) : t('Price depends on an answer') : t('Free')}
+        {' '}<button type="button" className="signup-builder__tool" onClick={openPayment}>{hasSection(settings, 'payment') ? t('Payment settings') : t('Add a price and ways to pay')}</button></p>
       <label>{t('Currency')}<input value={settings.currency} maxLength={3} onChange={event => update({ currency: event.target.value.toUpperCase() }, 'currency')} /></label>
+    </fieldset>
+    <fieldset>
+      <legend>{t('Language')}</legend>
       <label>{t('The form is written in')}<select value={settings.language} onChange={event => setLanguage(event.target.value as FormLanguage)}>
         {FORM_LANGUAGES.map(code => <option key={code} value={code}>{publicText(code).languageName}</option>)}</select>
         <small>{t('The other language is a translation for people who switch the form to it.')}</small></label>
-    </details>
+    </fieldset>
   </div>
 }
 
