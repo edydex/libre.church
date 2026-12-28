@@ -50,6 +50,7 @@ it at once; otherwise it is used the next time the app opens. It never restarts 
 - **Add families** signs up made-up families, one after another, for any event with a form.
 - **Start over**: a church starts empty, with only the people who have tabs. Go back to that, or start
   with "Songs and weekly services" or "Kids Camp, filled in". "Keep" saves how it is now as one more point to come back to.
+  "Remove the samples" takes the made-up events, families, songs and teams out, and leaves what you added.
 - **Mail**: every email the church sends lands in that person's inbox here.
 - **Paying**: the card page stands in for Stripe. Press "Fill in the practice card".
   `4000 0000 0000 0002` is declined. Only Stripe's published test cards are taken, with a future date and a code. Refunds and bank payments are in the practice Stripe (**+** → Stripe).

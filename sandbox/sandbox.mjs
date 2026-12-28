@@ -10,6 +10,7 @@ import { createGateway } from './lib/gateway.mjs'
 import { startMailServer } from './lib/mail.mjs'
 import { networkAddresses } from './lib/network.mjs'
 import { localPlaces } from './lib/places.mjs'
+import { describeSamples, findSamples, removeSamples, withSamples } from './lib/samples.mjs'
 import { databaseFor, FIRST, forgetPoint, keepPoint, prepareStarts, savedPoints, STARTS } from './lib/starts.mjs'
 
 export const portsFrom = first => ({ app: first, site: first + 1, show: first + 2, church: first + 3, mail: first + 4, database: first + 5, stripe: first + 6 })
@@ -86,6 +87,17 @@ export async function startSandbox({ port = 4400, data = join(import.meta.dirnam
     },
     startOver,
     async keep(title) { if (online && (await savedPoints(database, data)).length >= 10) throw new Error('Ten points are kept already. Delete one first.'); let point = null; await change(async () => { point = await keepPoint(database, data, title, WORKING) }); return point },
+    samples: () => withSamples(database, WORKING, async (client, filled) => describeSamples(await findSamples(client, filled))),
+    /** What was added stays. How it was before is kept as a point to come back to. */
+    async removeSamples() {
+      if (online && (await savedPoints(database, data)).length >= 10) throw new Error('Ten points are kept already. Delete one first.')
+      await change(async () => {
+        await keepPoint(database, data, 'Before removing the samples', WORKING)
+        await withSamples(database, WORKING, removeSamples)
+        state.run = randomBytes(6).toString('hex')
+      })
+      return { ok: true }
+    },
     async forget(id) { await forgetPoint(database, data, id); return { ok: true } },
   } })
   const post = await startMailServer({ port: ports.mail, onMessage: message => gateway.receiveMail(message) })

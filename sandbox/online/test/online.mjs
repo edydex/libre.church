@@ -36,6 +36,9 @@ const ask = (address, { method = 'GET', headers = {}, body } = {}) => new Promis
 const state = desk => desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
 const addressOf = (all, who, site = 'app') => all.sites[site].replace('*', all.names[who])
 const openChurch = async page => { await page.goto(HOME); await page.getByRole('button', { name: 'Open a practice church' }).click(); await opened(page) }
+const post = (page, path, body = {}) => page.evaluate(([path, body]) => fetch(`/__sandbox/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json()), [path, body])
+/** A practice church starts empty. This one goes on with Kids Camp; gives the camp's number. */
+const fillIn = async page => { assert.deepEqual(await post(page, 'start-over', { from: 'camp' }), { ok: true }); return (await state(page)).forms.find(form => /camp/i.test(form.title)).id }
 /** The desk with its tabs. If it does not come, says what the page and the Worker said instead. */
 const opened = page => page.locator('.tab').first().waitFor({ timeout: 90_000 }).catch(async error => { throw new Error(`${error.message}\nThe page: ${await page.locator('body').innerText().catch(() => 'closed')}\nThe Worker:\n${said.split('\n').filter(line => !/wrangler:info/.test(line)).slice(-15).join('\n')}`) })
 
@@ -254,7 +257,7 @@ test('when the month’s hours are used up, everything stops and new visitors ar
 test('switched off, it stops what is awake and keeps it; switched on, it is all there', { timeout: 240_000 }, async () => {
   await serve({ KEEP_DAYS: 1, IDLE_MINUTES: 30 })
   await desk.getByRole('button', { name: 'Wake it up' }).click(); await desk.locator('#d-asleep').waitFor({ state: 'hidden', timeout: 90_000 })
-  await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), camp)
+  await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), await fillIn(desk))
   const before = (await state(desk)).activity.map(item => item.text); assert.ok(before.length > 0)
   // Stopping wrangler also stops its containers at once, which Cloudflare does not do: wait until this was saved.
   const saves = said.split('was saved').length; await until('saved', () => said.split('was saved').length > saves)
@@ -269,7 +272,7 @@ test('switched off, it stops what is awake and keeps it; switched on, it is all 
 test('when Cloudflare switches off the computer under it, it carries on in another container', { timeout: 180_000 }, async () => {
   await serve({ KEEP_DAYS: 1, IDLE_MINUTES: 30, SAVE_MINUTES: 30 })
   const mine = await browser(); await openChurch(mine)
-  const event = (await state(mine)).forms.find(form => /camp/i.test(form.title)).id
+  const event = await fillIn(mine)
   await mine.evaluate(id => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: id, count: 1 }) }), event)
   const before = await state(mine), docker = async (...args) => (await promisify(execFile)('docker', args)).stdout.trim(), [name] = await containers(), first = await docker('inspect', '-f', '{{.Id}}', name)
   assert.ok(before.activity.length > 0)
@@ -277,4 +280,7 @@ test('when Cloudflare switches off the computer under it, it carries on in anoth
   await until('another container', () => docker('inspect', '-f', '{{.Id}}', name).then(id => id !== first, () => false), 90)
   const after = await until('open again', () => state(mine).then(now => now.run && now, () => null), 90)
   assert.equal(after.run, before.run); assert.deepEqual(after.activity.map(item => item.text), before.activity.map(item => item.text), 'nothing was lost, though it had not been saved before')
+  // The samples can go here too; how it was is kept.
+  assert.deepEqual(await post(mine, 'remove-samples'), { ok: true })
+  const empty = await state(mine); assert.deepEqual([empty.forms, empty.saved.map(point => point.title)], [[], ['Before removing the samples']])
 })

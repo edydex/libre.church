@@ -265,10 +265,21 @@ function drawPoints() {
   const point = (item, about, saved) => make('li', {}, make('div', {}, make('b', { textContent: item.title }), make('small', { textContent: about })), make('span', {},
     make('button', { type: 'button', textContent: 'Start here', ariaLabel: `Start over from ${item.title}`, onclick: () => startOver(item) }),
     saved ? make('button', { type: 'button', textContent: 'Delete', ariaLabel: `Delete ${item.title}`, onclick: guard(async () => { await ask('forget', { id: item.id }); state = { ...state, ...await ask('state') }; drawPoints() }) }) : null))
-  $('.points').replaceChildren(...state.saved.map(item => point(item, `Kept ${new Date(item.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`, true)), ...state.starts.map(item => point(item, item.about, false)))
+  $('#d-over .points').replaceChildren(...state.saved.map(item => point(item, `Kept ${new Date(item.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`, true)), ...state.starts.map(item => point(item, item.about, false)))
 }
 const startOver = guard(async item => { $('#d-over').close(); toast(`Starting over: ${item.title}…`); await ask('start-over', { from: item.id }); toast(`Started over: ${item.title}`) })
-$('#over').onclick = guard(async () => { state = { ...state, ...await ask('state') }; drawPoints(); $('#d-over').showModal() })
+let samples = null
+$('#over').onclick = guard(async () => {
+  const [now, found] = await Promise.all([ask('state'), ask('samples').catch(() => null)])
+  state = { ...state, ...now }; samples = found; $('#samples').hidden = !found?.any
+  drawPoints(); $('#d-over').showModal()
+})
+$('#samples button').onclick = guard(async () => {
+  const some = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [], { events, keeps } = samples
+  const goes = [...events.map(title => `“${title}”`), ...some(samples.families, 'made-up family’s sign-up', 'made-up families’ sign-ups'), ...some(samples.songs, 'song', 'songs'), ...some(samples.teams, 'serving team', 'serving teams'), ...some(samples.groups, 'home group', 'home groups'), ...some(samples.people, 'person in the directory', 'people in the directory')]
+  if (!confirm(`Remove these samples?\n\n${goes.join('\n')}\n\n${keeps.length ? `Events that stay: ${keeps.map(title => `“${title}”`).join(', ')}` : 'No events stay.'}\n\nHow it is now is kept under “Start over”, so you can come back to it.`)) return
+  $('#d-over').close(); toast('Removing the samples…'); await ask('remove-samples', {}); toast('The samples are gone.')
+})
 $('#keep').onsubmit = guard(async event => { event.preventDefault(); const form = event.target, title = form.title.value; form.querySelector('button').disabled = true; try { await ask('keep', { title }); form.reset(); state = { ...state, ...await ask('state') }; drawPoints(); toast(`Kept “${title}”.`) } finally { form.querySelector('button').disabled = false } })
 
 // ── Open where it was left ─────────────────────────────────────────────────────────────────────

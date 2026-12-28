@@ -215,4 +215,36 @@ test('a practice church from an older version is brought up to date', { timeout:
   assert.ok((await ask('church', `SELECT count(*)::int AS teams FROM event_teams`))[0].teams > 0)
 })
 
+test('the samples go, and what someone added or changed stays', { timeout: 120_000 }, async () => {
+  const ask = async text => { const client = new pg.Client({ connectionString: sandbox.database.url('church') }); await client.connect(); try { return (await client.query(text)).rows } finally { await client.end() } }
+  const post = (path, body = {}) => desk.evaluate(([path, body]) => fetch(`/__sandbox/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json()), [path, body])
+  await sandbox.startOver('camp')
+  // Someone adds an event with its own form and a family in it, needs one of the serving teams, and changes one sample.
+  const admin = await visit('admin', '/events/new')
+  await admin.getByLabel('Title').fill('My own camp'); await admin.getByLabel('Who can see it').selectOption('public'); await admin.getByLabel('People sign up on the event page').check()
+  await admin.getByRole('button', { name: 'Next: the sign-up form' }).click(); await admin.getByRole('button', { name: /A children’s event/ }).click()
+  await admin.getByRole('button', { name: 'Save', exact: true }).click(); await admin.getByText('Saved', { exact: true }).waitFor()
+  const mine = Number(/events\/(\d+)\/form/.exec(admin.url())[1]), before = (await ask(`SELECT registration, title FROM events WHERE id = ${mine}`))[0]
+  await post('families', { event: mine, count: 1 })
+  await ask(`INSERT INTO events_rels (parent_id, path, teams_id) SELECT ${mine}, 'servingTeams.0.teams', id FROM teams WHERE name = 'Welcome'`)
+  await ask(`UPDATE events SET description = 'Changed by hand', updated_at = created_at + interval '1 hour' WHERE title = 'Youth winter retreat'`)
+
+  await desk.click('#over'); const asked = []; const answer = dialog => { asked.push(dialog.message()); dialog.accept() }; desk.once('dialog', answer)
+  await desk.getByRole('button', { name: 'Remove…' }).click()
+  await desk.locator('.toast', { hasText: 'The samples are gone.' }).waitFor({ timeout: 45_000 })
+  assert.match(asked[0], /Sunday service[\s\S]*Kids Camp[\s\S]*Events that stay: .*“My own camp”/); assert.doesNotMatch(asked[0].split('Events that stay')[0], /My own camp|retreat/)
+
+  assert.deepEqual((await ask('SELECT title FROM events ORDER BY title')).map(row => row.title), ['My own camp', 'Youth winter retreat'])
+  assert.deepEqual((await ask(`SELECT registration, title FROM events WHERE id = ${mine}`))[0], before, 'the form is exactly as it was')
+  assert.deepEqual(await ask('SELECT event_id FROM event_registrations'), [{ event_id: mine }], 'their family stays; the sample families are gone, also from the event that stays')
+  assert.deepEqual((await ask('SELECT name FROM teams')).map(row => row.name), ['Welcome'], 'a team their event needs')
+  assert.deepEqual((await ask(`SELECT (SELECT count(*)::int FROM songs) AS songs, (SELECT count(*)::int FROM home_groups) AS groups, (SELECT count(*)::int FROM gifts) AS gifts, (SELECT count(*)::int FROM serving_assignments) AS serving, (SELECT count(*)::int FROM people WHERE user_id IS NOT NULL) AS tabs, (SELECT count(*)::int FROM people p WHERE user_id IS NULL AND NOT EXISTS (SELECT 1 FROM teams_rels r WHERE r.people_id = p.id)) AS nobodys`))[0], { songs: 0, groups: 0, gifts: 0, serving: 0, tabs: 6, nobodys: 0 })
+  // Everyone still gets in, the organizer can add events, and the next family signs up.
+  await admin.goto(at('admin', `/events/${mine}/sign-ups`)); await admin.locator('.signup').first().waitFor(); await post('families', { event: mine, count: 1 }); await admin.locator('.signup').nth(1).waitFor()
+  const organizer = await visit('event', '/calendar'); await organizer.getByRole('link', { name: 'New event' }).waitFor()
+  const work = await visit('admin', '/admin/people', 1); await work.getByLabel('Access for Galina Frost').waitFor()
+  await desk.click('#over'); await desk.locator('.points b', { hasText: 'Before removing the samples' }).waitFor(); assert.equal(await desk.locator('#samples').isVisible(), false, 'nothing is left to remove'); await desk.keyboard.press('Escape')
+  await Promise.all([admin, organizer, work].map(page => page.close()))
+})
+
 test('nothing went wrong on any page', () => assert.deepEqual(problems, []))
