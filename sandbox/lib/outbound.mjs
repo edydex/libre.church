@@ -27,5 +27,7 @@ globalThis.fetch = (input, init) => {
   return address.startsWith('https://api.stripe.com/') ? realFetch(standIn + address.slice('https://api.stripe.com'.length), init) : realFetch(input, init)
 }
 
-// The sandbox holds the other end of this program's input. When it is gone, however it ended, so is this.
-if (process.env.SANDBOX_HELD && isMainThread) process.stdin.on('end', () => process.exit()).on('error', () => process.exit()).resume()
+// The sandbox holds the other end of this program's input. When it is gone, however it ended, so is
+// this, at once: a server that is closing politely can wait forever for a database that has stopped.
+const end = () => process.kill(process.pid, 'SIGKILL')
+if (process.env.SANDBOX_HELD && isMainThread) process.stdin.on('end', end).on('error', end).resume()
