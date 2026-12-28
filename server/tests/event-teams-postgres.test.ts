@@ -141,7 +141,7 @@ test('event teams: people are placed as they sign up, and a leader reaches their
       assert.equal(preview.data.preview, true)
       assert.deepEqual(preview.data.teams, own.data.teams)
       // The event page and the Serving tab lead there.
-      assert.deepEqual((await call('/community/calendar/events/:id', 'get', 'Boris', id)).data.can, { edit: false, form: null, signups: false, team: true })
+      assert.deepEqual((await call('/community/calendar/events/:id', 'get', 'Boris', id)).data.can, { edit: false, form: null, signups: false, team: true, organizers: false })
       assert.deepEqual((await call('/community/my-teams', 'get', 'Boris')).data, { teams: [{ event: { id: camp.id, title: 'Детский лагерь', date: '2027-07-31' }, teams: ['Boys 6–9'] }] })
       assert.deepEqual((await call('/community/my-teams', 'get', 'Outsider')).data, { teams: [] })
 

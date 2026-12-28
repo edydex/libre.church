@@ -106,6 +106,7 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       // Planner: changes any event ("Events"), but sees only the retreat's sign-ups.
       const plannerCamp = await (await call('/community/manage/events/:id', 'get', 'Planner', null, { id: String(camp.id) })).json()
       assert.deepEqual(plannerCamp.can, { edit: true, signups: false, organizers: false, role: null })
+      assert.equal((await (await call('/community/calendar/events/:id', 'get', 'Planner', null, { id: String(camp.id) })).json()).can.organizers, false, 'changing any event is not choosing who leads it')
       assert.deepEqual(plannerCamp.counts.confirmed, { signups: 1, people: 1 }, 'counts, not names')
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Planner', null, { id: String(camp.id) })).status, 403)
       assert.equal((await call('/community/calendar/events/:id/registrations.csv', 'get', 'Planner', null, { id: String(camp.id) })).status, 403)
@@ -149,14 +150,14 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       assert.deepEqual((await paid.json()).signup, { id: youthSignup.id, status: 'confirmed', paid: true, paidNote: 'Cash' })
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Helper', null, { id: String(camp.id) })).status, 403)
       const helperPage = await (await call('/community/calendar/events/:id', 'get', 'Helper', null, { id: String(youth.id) })).json()
-      assert.deepEqual(helperPage.can, { edit: false, form: null, signups: true, team: false })
+      assert.deepEqual(helperPage.can, { edit: false, form: null, signups: true, team: false, organizers: false })
       await assert.rejects(payload.update({ collection: 'events', id: youth.id, overrideAccess: false, user: helper.user, data: { title: 'x' } }))
 
       // An event starts without a sign-up form: no list of sign-ups, only a form to add.
       const picnic = (await (await call('/community/manage/events', 'post', 'Planner', { title: 'Picnic', starts: '2027-06-05T12:00', visibility: 'public' })).json()).event
       const of = { id: String(picnic.id) }
       const page = async () => (await (await call('/community/calendar/events/:id', 'get', 'Planner', null, of)).json()).can
-      assert.deepEqual(await page(), { edit: true, form: 'add', signups: false, team: false })
+      assert.deepEqual(await page(), { edit: true, form: 'add', signups: false, team: false, organizers: true })
       const empty = await (await call('/community/manage/events/:id', 'get', 'Planner', null, of)).json()
       assert.deepEqual([empty.form, empty.pages, empty.builds, empty.zeffy], [null, [], true, false])
       // The planner builds one in the app and tries it: nothing is saved by trying.
@@ -174,7 +175,7 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       const built = await (await call('/community/manage/events/:id', 'patch', 'Planner', { form }, of)).json()
       assert.deepEqual(built.pages, ['sign-ups', 'messages'])
       assert.deepEqual([built.form.questions[0].options, built.form.priceCents], [['Salad', 'Bread'], 1500])
-      assert.deepEqual(await page(), { edit: true, form: 'change', signups: true, team: false })
+      assert.deepEqual(await page(), { edit: true, form: 'change', signups: true, team: false, organizers: true })
       assert.equal((await (await call('/community/calendar/events/:id/registration', 'get', null, null, of)).json()).form.questions[0].label, 'What will you bring?')
       // A form with a mistake says which, and the saved one stays.
       const wrong = await call('/community/manage/events/:id', 'patch', 'Planner', { form: { ...form, questions: [{ ...form.questions[0], label: '' }] } }, of)
@@ -193,7 +194,7 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       assert.equal((await call('/community/manage/events/:id', 'get', 'Outsider', null, { id: String(youth.id) })).status, 403)
       assert.equal((await call('/community/manage/people', 'get', 'Outsider')).status, 403)
       const outsiderPage = await (await call('/community/calendar/events/:id', 'get', 'Outsider', null, { id: String(youth.id) })).json()
-      assert.deepEqual(outsiderPage.can, { edit: false, form: null, signups: false, team: false })
+      assert.deepEqual(outsiderPage.can, { edit: false, form: null, signups: false, team: false, organizers: false })
 
       // "All sign-ups" without "Events": every list, and chooses organizers, but changes no event.
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Registrar', null, { id: String(camp.id) })).status, 200)
