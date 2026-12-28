@@ -111,9 +111,11 @@ test('Payload registration and admin paths cannot bypass the gate', () => {
   assert.match(packageSource, /tests\/song-member-sharing-migration\.test\.mjs/)
 })
 
-test('public song catalog omits member-only songs while direct member details keep their receipt checks', () => {
-  assert.match(catalog, /songbookVisibility: \{ equals: 'published' \}/)
-  assert.doesNotMatch(catalog, /isSongVisibleToMember|songAccess/)
+test('the song catalog lists members’ songs only to signed-in members; everyone else gets published songs', () => {
+  assert.match(catalog, /songLevels = songAccess\?\.authenticated \? \['published', 'members'\] : \['published'\]/)
+  assert.match(catalog, /songbookVisibility: \{ in: songLevels \}/)
+  assert.match(catalog, /songLevels\.includes\(songbookVisibility\(raw\)\)/)
+  assert.match(catalog, /songAccess\?\.authenticated \? memberSongContent\(raw\) : publishedSongContent\(raw\)/)
   assert.match(catalog, /showHiddenFields: type === 'songs'/)
   assert.match(content, /memberSongContentProjection/)
   assert.match(content, /showHiddenFields: type === 'songs'/)
