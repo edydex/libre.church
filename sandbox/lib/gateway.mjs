@@ -385,8 +385,12 @@ export function createGateway({ ports, places = localPlaces(ports), folders, chu
     // While the church starts over, pages wait for it instead of failing.
     if (!db && url.pathname !== '/__sandbox/page.js') await Promise.race([opened, new Promise(resolve => setTimeout(resolve, 20_000).unref())])
     if (res.destroyed) return
-    if (!db && !url.pathname.startsWith('/__sandbox/')) return page(res, dress(await readFile(join(folders.pages, 'wait.html'), 'utf8'), 'wait', host, browser), { 'Retry-After': '3' })
-    if (site !== 'church' && url.pathname === '/__sandbox/enter') return enter(site, req, res, url, host, browser)
+    if (!db && (!url.pathname.startsWith('/__sandbox/') || url.pathname === '/__sandbox/enter')) return page(res, dress(await readFile(join(folders.pages, 'wait.html'), 'utf8'), 'wait', host, browser), { 'Retry-After': '3' })
+    // The church may be exchanged at this very moment. Nobody would leave an error page here by themselves, so it tries again.
+    if (site !== 'church' && url.pathname === '/__sandbox/enter') return enter(site, req, res, url, host, browser).catch(async error => {
+      controls.log(`Signing a tab in did not work, trying again: ${error.stack}\n`)
+      page(res, dress(await readFile(join(folders.pages, 'wait.html'), 'utf8'), 'wait', host, browser), { 'Retry-After': '3' })
+    })
     if (site === 'app') {
       if (url.pathname === '/__sandbox/mail') return ownPage(res, 'mail.html', 'mail', host, browser, { who: browser.label, address: browser.email })
       if (url.pathname === '/__sandbox/mail.json') return mail(req, res, url, host, browser)
