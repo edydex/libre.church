@@ -150,8 +150,8 @@ export const calendarEndpoints: Endpoint[] = [
       const team = access.authenticated && access.user && eventTools(doc).includes('teams') ? (await ledEventTeams(req.payload, access.user.id, doc.id)).length > 0 : false
       const signups = Boolean(can?.signups) && takesSignups(doc, await hasSignups(req, doc))
       return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.can('events'),
-        // What the app offers on this event: Edit, the sign-up form ("add" while there is none), Sign-ups once there are any, and the team they lead.
-        can: can ? { edit: can.edit, form: !can.edit || (doc.recurrence && doc.recurrence !== 'none') ? null : storedRegistrationSettings(doc.registration) || doc.zeffyUrl ? 'change' : 'add', signups, team } : null })
+        // What the app offers on this event: Edit, the sign-up form ("add" while there is none), Sign-ups once there are any, the team they lead, and Leaders for those who choose them.
+        can: can ? { edit: can.edit, form: !can.edit || (doc.recurrence && doc.recurrence !== 'none') ? null : storedRegistrationSettings(doc.registration) || doc.zeffyUrl ? 'change' : 'add', signups, team, organizers: can.organizers } : null })
     } catch (error) { req.payload.logger.error({ err: error }, 'Event details failed'); return json(req, { error: 'Could not load this event. Please try again.' }, 500) }
   } })),
   // Calendar subscriptions: public events for everyone, every event behind the members' private link.

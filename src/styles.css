@@ -258,7 +258,13 @@ body:has(.church-event--themed):not(:has(.form-preview)) { background: transpare
 .editor__people li > span { font-weight: 600; grid-column: 1 / -1; }
 .editor__people select { min-height: 2.5rem; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; min-width: 0; }
 .editor__remove { min-height: 2.5rem; padding: .3rem .8rem; }
+.editor__people--plain li > span { grid-column: auto; }
+.leaders__team { display: grid; gap: .35rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+.leaders__team h3 { margin: 0; font-size: 1rem; }
+.leaders__team .editor__people li { border: 0; padding: .2rem 0; }
+.leaders__add select { max-width: 22rem; }
 @media (min-width: 560px) { .editor__people li { grid-template-columns: 1fr auto auto; } .editor__people li > span { grid-column: auto; } }
+.editor__people.editor__people--plain li { grid-template-columns: 1fr auto; }
 .signups__title { margin-bottom: .1rem; }
 .signups__summary { margin: 0; }
 .signups__statuses .segments__item { white-space: nowrap; font-size: .9rem; padding: .3rem .25rem; }
