@@ -14,6 +14,13 @@ import { databaseFor, forgetPoint, keepPoint, prepareStarts, savedPoints, STARTS
 
 export const portsFrom = first => ({ app: first, site: first + 1, show: first + 2, church: first + 3, mail: first + 4, database: first + 5, stripe: first + 6 })
 
+/** Only builds, so that a later start is quick. */
+export async function prepareSandbox({ data, builds = join(data, 'build'), show = true, tell = () => {} }) {
+  await mkdir(data, { recursive: true })
+  const logs = createWriteStream(join(data, 'build.log'), { flags: 'w' })
+  try { await build({ root: resolve(import.meta.dirname, '..'), data, builds, show, log: text => { logs.write(text) }, tell }) } finally { logs.end() }
+}
+
 export async function startSandbox({ port = 4400, data = join(import.meta.dirname, '.data'), builds = join(import.meta.dirname, '.data', 'build'), from = null, show = true, tell = () => {} } = {}) {
   const root = resolve(import.meta.dirname, '..'), ports = portsFrom(port)
   await mkdir(join(data, 'files'), { recursive: true })

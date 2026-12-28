@@ -10,17 +10,25 @@ const HELP = `A practice church in your browser: the real app and church server 
   npm run sandbox -- --fresh         start over with Kids Camp filled in
   npm run sandbox -- --fresh=new     start over with a new church to set up yourself
   npm run sandbox -- --port=5400     use other ports (it needs seven in a row)
-  npm run sandbox -- --no-open       do not open the browser`
+  npm run sandbox -- --no-open       do not open the browser
+  npm run sandbox -- --prepare       only install and build, for a quick start later
+
+On a Mac it can also be an app of its own: see sandbox/README.md.`
 
 const options = Object.fromEntries(process.argv.slice(2).map(argument => { const [name, value] = argument.replace(/^--/, '').split('='); return [name, value ?? true] }))
 if (options.help || options.h) { console.log(HELP); process.exit(0) }
-const unknown = Object.keys(options).filter(name => !['fresh', 'port', 'no-open', 'no-show'].includes(name))
+const unknown = Object.keys(options).filter(name => !['fresh', 'port', 'no-open', 'no-show', 'prepare'].includes(name))
 if (unknown.length) { console.error(`Not known: --${unknown[0]}\n\n${HELP}`); process.exit(1) }
 const [major, minor] = process.versions.node.split('.').map(Number)
 if (major < 22 || (major === 22 && minor < 13)) { console.error(`The sandbox needs Node.js 22.13 or newer (this is ${process.versions.node}).`); process.exit(1) }
 
 const root = resolve(import.meta.dirname, '..'), port = Number(options.port ?? 4400)
-const say = text => console.log(`  ${text}`)
+// The Mac app (mac/main.cjs) starts this file too, listens to what it says, and keeps the data in a folder of its own.
+const app = message => process.send?.(message)
+const say = text => { console.log(`  ${text}`); app({ type: 'say', text }) }
+const data = process.env.SANDBOX_DATA ? resolve(process.env.SANDBOX_DATA) : join(import.meta.dirname, '.data')
+let stop = () => process.exit(0)
+process.on('disconnect', () => stop())
 console.log('\nlibre.church sandbox')
 
 function openBrowser(address) {
@@ -32,7 +40,7 @@ function openBrowser(address) {
 const running = () => new Promise(done => {
   get({ host: '127.0.0.1', port, path: '/__sandbox/state', headers: { Host: `sandbox.localhost:${port}` }, timeout: 3000 }, answer => { answer.resume(); done(answer.statusCode === 200) }).on('error', () => done(false)).on('timeout', () => done(false))
 })
-if (await running()) {
+if (!options.prepare && await running()) {
   say(`It is already running: http://sandbox.localhost:${port}/`)
   if (options.fresh) say('To start over, use “Start over” on the page.')
   openBrowser(`http://sandbox.localhost:${port}/`)
@@ -52,14 +60,18 @@ try {
   await install(root)
   await install(join(root, 'server'), ['--legacy-peer-deps'])
   await install(import.meta.dirname)
-  const { startSandbox } = await import('./sandbox.mjs')
-  const sandbox = await startSandbox({ port, from: options.fresh === true ? 'camp' : options.fresh || null, show: !options['no-show'], tell: say })
+  const { prepareSandbox, startSandbox } = await import('./sandbox.mjs')
+  if (options.prepare) { await prepareSandbox({ data, show: !options['no-show'], tell: say }); say('Ready.'); process.exit(0) }
+  const sandbox = await startSandbox({ port, data, builds: join(data, 'build'), from: options.fresh === true ? 'camp' : options.fresh || null, show: !options['no-show'], tell: say })
   console.log(`\n  Open ${sandbox.address}\n  Press Ctrl+C to stop. Everything is kept for next time.\n`)
   openBrowser(sandbox.address)
+  app({ type: 'open', address: sandbox.address })
   let stopping = false
-  const stop = async () => { if (stopping) return; stopping = true; console.log('  Closing…'); await sandbox.stop().catch(() => {}); process.exit(0) }
+  stop = async () => { if (stopping) return; stopping = true; console.log('  Closing…'); await sandbox.stop().catch(() => {}); process.exit(0) }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop)
 } catch (error) {
-  console.error(`\n  ${error.code === 'EADDRINUSE' ? `Port ${error.port} is in use. Add -- --port=5400 to use other ports.` : error.message}\n`)
+  const text = error.code === 'EADDRINUSE' ? `Port ${error.port} is in use. Add -- --port=5400 to use other ports.` : error.message
+  console.error(`\n  ${text}\n`)
+  app({ type: 'failed', text })
   process.exit(1)
 }

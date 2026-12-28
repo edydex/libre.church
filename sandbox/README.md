@@ -11,6 +11,18 @@ what one person does reaches the others within a second.
 
 Use Chrome, Edge or Firefox. It needs Node.js 22.13 or newer, and nothing else: the database comes with it.
 
+## As a Mac app
+
+Paste this in Terminal. It needs nothing installed first, takes a few minutes, and puts
+"libre.church sandbox" in Applications with a window of its own:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/edydex/libre.church/main/sandbox/mac/install.sh | bash
+```
+
+Paste it again to update; the practice church stays as you left it. Quitting the app stops everything.
+To remove it, put the app and the folder `~/.libre.church-sandbox` in the Trash.
+
 ## What you can do
 
 - **+** opens more tabs: any person's App, Workspace (events, forms, permissions, songs) or Website,
@@ -62,4 +74,5 @@ Three things are worth a look when you add one:
 - **It should read well in Activity**: add a line to `lib/activity.mjs`. Without one it says something general.
 
 `npm --prefix sandbox test` plays through sign-up, payment, check-in, messages, permissions, refunds,
-invitations, phones and starting over in Chrome. GitHub runs it on every change to the app or the server.
+invitations, phones and starting over in Chrome. GitHub runs it on every change to the app or the server,
+and also installs, opens, updates and quits the Mac app on real Macs (`test/mac-app.mjs`).

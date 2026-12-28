@@ -1,0 +1,9 @@
+{
+  "name": "libre-church-sandbox-mac",
+  "productName": "libre.church sandbox",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The practice church in a window of its own.",
+  "license": "MIT",
+  "main": "main.cjs"
+}

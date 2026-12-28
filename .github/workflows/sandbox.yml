@@ -57,3 +57,50 @@ jobs:
 
       - name: Play through the practice church
         run: npm --prefix sandbox test
+
+  # Installs the Mac app the way a person does, with the line from the README, then opens and quits it.
+  mac-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
+      SANDBOX_NO_OPEN: '1'
+      PROGRAM: /Applications/libre.church sandbox.app/Contents/MacOS/Electron
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install the app
+        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/$VERSION/sandbox/mac/install.sh" | bash -s "$VERSION"
+
+      - name: Open it, use it and quit
+        run: |
+          npm --prefix sandbox ci --no-audit --no-fund
+          codesign --verify --deep --strict "/Applications/libre.church sandbox.app"
+          node sandbox/test/mac-app.mjs "$PROGRAM" "$RUNNER_TEMP/mac-app.png"
+
+      - name: Install it again over the first, as an update
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/$VERSION/sandbox/mac/install.sh" | bash -s "$VERSION"
+          node sandbox/test/mac-app.mjs "$PROGRAM"
+
+      - name: What it said
+        if: failure()
+        run: tail -n 60 "$HOME/.libre.church-sandbox/app.log" "$HOME/.libre.church-sandbox/data/"*.log || true
+
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-app-${{ matrix.os }}
+          path: ${{ runner.temp }}/mac-app.png
+          if-no-files-found: ignore
