@@ -6,6 +6,8 @@ import { preparePlannerPresentation } from '../src/components/plannerPresentatio
 import { groupSermonSections } from '../src/components/plannerSermonSections'
 import { plannerSlides } from '../src/components/plannerSlides'
 import { changePlannerSelection, plannerClickSelection } from '../src/components/plannerSelection'
+import { addReadingTitle } from '../src/components/plannerPresentation'
+import { appendBlankSlide } from '../src/components/plannerReadingGroups'
 
 function fixture() {
   let p=core.createServiceProject({id:'sermons',title:'Sunday',serviceDate:'2026-09-23',preferredProfileId:'main-sanctuary',presetPack:{id:'main-sanctuary',version:1,sha256:null},
@@ -102,3 +104,61 @@ test('a section divider after a sermon ends it, so the slides after it stay outs
   assert.deepEqual(inside.items[owner].childIds,['title','point','group-part','sermon-verse','blank'])
 })
 
+
+/** A reading as the planner adds it (title, verses, blank), whose title slide was then deleted. */
+function untitledReading() {
+  let p=core.createServiceProject({id:'untitled',title:'Sunday',serviceDate:'2026-09-23',preferredProfileId:'main-sanctuary',presetPack:{id:'main-sanctuary',version:1,sha256:null},
+    channels:[{id:'english',label:'English',language:'en'}]})
+  p=core.addBibleItem(p,{id:'romans',title:'Romans 12:1-2 · LSB / SYNO-W',presetId:'wotbc-reading',range:{bookId:'Rom',start:{chapter:12,verse:1},end:{chapter:12,verse:2}},
+    passagesByChannel:{english:{translationId:'LSB',reference:'Romans 12:1-2',attribution:'Credit',verses:[{number:1,text:'First'},{number:2,text:'Second'}]}}})
+  p=appendBlankSlide(addReadingTitle(p,'romans',{english:'LSB'}),'romans-reading')
+  return changePlannerSelection(preparePlannerPresentation(p).project,[plannerSlides(p)[0].id],'delete').project
+}
+
+test('a reading whose title slide was deleted is still a finished section: a sermon or a divider goes after it',()=>{
+  const p=untitledReading()
+  assert.deepEqual(p.rootItemIds,['romans-reading'])
+  assert.deepEqual(p.items['romans-reading'].childIds,['romans','romans-reading-blank'])
+  for(const selected of ['romans','romans-reading-blank'])for(const outsideSermon of [false,true])
+    assert.deepEqual(insertionPoint(p,selected,false,outsideSermon),{parentId:null,index:1})
+  let next=createTemplateDraft(p,{id:'title',template:'title',selectedId:'romans-reading-blank'})
+  next=createTemplateDraft(next,{id:'point',template:'point',selectedId:'title'})
+  next=preparePlannerPresentation(next).project
+  assert.deepEqual(next.rootItemIds,['romans-reading','title-sermon'])
+  assert.deepEqual(next.items['title-sermon'].childIds,['title','point'])
+})
+
+test('a service saved with its sermon and songs inside a reading opens with them after it, in the same order',()=>{
+  const p=JSON.parse(JSON.stringify(untitledReading())), reading=p.items['romans-reading']
+  const at={createdAt:p.createdAt,updatedAt:p.updatedAt,operatorNotes:''}
+  const slide=(id:string,extra={})=>{p.items[id]={id,kind:'blank',title:id,channelIds:['english'],presetId:'blank-black',...at,...extra};return id}
+  const group=(id:string,groupKind:string,childIds:string[])=>{p.items[id]={id,kind:'group',groupKind,title:id,childIds,...at};return id}
+  slide('title',{kind:'sermon',sermonTemplate:'title',presetId:'wotbc-sermon-title',textByChannel:{english:''},titlesByChannel:{english:'Sermon'},channelIds:undefined}); delete p.items.title.channelIds
+  reading.childIds.push(group('title-sermon','sermon',['title',slide('sermon-end')]),group('group-prayer','section',[slide('prayer')]),slide('closing'))
+  const broken=JSON.parse(JSON.stringify(core.normalizeServiceProject(p))), before=output(broken)
+  const fixed=preparePlannerPresentation(broken,{paginateItemIds:new Set()})
+  assert.equal(fixed.changed,true)
+  assert.deepEqual(output(fixed.project),before)
+  assert.deepEqual(fixed.project.rootItemIds,['romans-reading','title-sermon','group-prayer','closing'])
+  assert.deepEqual(fixed.project.items['romans-reading'].childIds,['romans','romans-reading-blank'])
+  assert.equal(preparePlannerPresentation(fixed.project,{paginateItemIds:new Set()}).changed,false)
+})
+
+test('a song without its title slide still ends a sermon, and keeps what comes next out of its section',()=>{
+  const p=preparePlannerPresentation(fixture()).project, owner=p.rootItemIds[0]
+  const song={id:'song-1',kind:'song',title:'A song',showTitle:false}
+  p.items['song-1']=song
+  p.items['song-1-section']={id:'song-1-section',kind:'group',groupKind:'section',title:'A song',childIds:['song-1']}
+  p.rootItemIds.push('song-1-section')
+  assert.equal(groupSermonSections(p),false)
+  assert.deepEqual(p.rootItemIds,[owner,'song-1-section'])
+  assert.deepEqual(insertionPoint(p,'song-1'),{parentId:null,index:2})
+  // Renamed in its settings, it is still that song's section.
+  p.items['song-1'].title='A song (new words)'
+  assert.deepEqual(insertionPoint(p,'song-1'),{parentId:null,index:2})
+  // A divider made by hand is a place to add to, whatever is in it.
+  p.items['group-1']={id:'group-1',kind:'group',groupKind:'section',title:'Worship',childIds:['song-2']}
+  p.items['song-2']={...song,id:'song-2'}
+  p.rootItemIds.push('group-1')
+  assert.deepEqual(insertionPoint(p,'song-2'),{parentId:'group-1',index:1})
+})

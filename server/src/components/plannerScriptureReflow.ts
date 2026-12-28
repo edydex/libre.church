@@ -4,12 +4,17 @@ import formatting from '../../packages/service-core/node/services/project/SlideF
 import { scripturePages } from './plannerPresentation'
 import { scriptureTranslationScope } from './plannerScriptureTranslations'
 import { isReadingGroup } from './plannerReadingGroups'
+import { continuesPassage, verseChapters, versesRange, versesReference } from './plannerPassageChapters'
 
 type Project = Record<string, any>
 const clone = (value:any) => JSON.parse(JSON.stringify(value))
 const numbers = (item:any):number[] => (Object.values(item.passagesByChannel)[0] as any).verses.map((verse:any)=>verse.number)
-function reference(passage:any,item:any,verses:number[]) {
-  return `${passage.reference.replace(/\s+\d+:.*$/,'')} ${item.range.start.chapter}:${formatting.verseSelectionLabel(verses)}`
+const reference = (passage:any,chapter:number,verses:number[]) => versesReference(passage.reference.replace(/\s+\d+:.*$/,''),chapter,verses)
+/** Where the item's verses are; a list of chosen verses is only kept within one chapter. */
+function place(item:any,chapter:number,verses:number[]) {
+  item.range=versesRange(item.range.bookId,chapter,verses)
+  if(item.range.end.chapter===chapter)item.verseNumbers=verses
+  else delete item.verseNumbers
 }
 function edited(item:any) {
   return Object.values(item.passagesByChannel).some((passage:any)=>passage.displayText!==undefined)
@@ -20,8 +25,7 @@ function compatible(previous:any, item:any) {
   return !edited(previous) && !edited(item) && !item.translationCues && item.plannedDurationSeconds===undefined
     && previous.presetId===item.presetId && previous.operatorNotes===item.operatorNotes
     && JSON.stringify(previous.textStyle)===JSON.stringify(item.textStyle)
-    && previous.range.bookId===item.range.bookId && previous.range.end.chapter===item.range.start.chapter
-    && numbers(previous).at(-1)! < numbers(item)[0]
+    && continuesPassage(previous,item)
     && JSON.stringify(Object.keys(previous.passagesByChannel))===JSON.stringify(Object.keys(item.passagesByChannel))
     && Object.keys(previous.passagesByChannel).every(channel=>{
       const a=previous.passagesByChannel[channel],b=item.passagesByChannel[channel]
@@ -42,27 +46,25 @@ function combine(items:any[]) {
     delete passage.contentSha256
     passage.verses=verses
     passage.spans=spans
-    passage.reference=reference(passage,merged,verses.map(v=>v.number))
+    passage.reference=reference(passage,merged.range.start.chapter,verses.map(v=>v.number))
     if (items.some(item=>item.passagesByChannel[channel].displayReference !== undefined)) {
       passage.displayReference=items[0].passagesByChannel[channel].displayReference ?? passage.reference
     }
   }
-  const all=numbers(merged)
-  merged.range.end.verse=all.at(-1)
-  merged.verseNumbers=all
+  place(merged,merged.range.start.chapter,numbers(merged))
   return merged
 }
-function pageFrom(merged:any,verses:number[],id:string,first:boolean) {
-  const page=clone(merged)
-  page.id=id; page.range.start.verse=verses[0];page.range.end.verse=verses.at(-1);page.verseNumbers=verses
+/** `start`: where the page begins in the passage (verse numbers repeat across chapters). */
+function pageFrom(merged:any,verses:number[],id:string,start:number) {
+  const page=clone(merged),first=start===0,chapter=verseChapters(merged.range.start.chapter,numbers(merged))[start]
+  page.id=id;place(page,chapter,verses)
   for (const passage of Object.values(page.passagesByChannel) as any[]) {
-    const start=passage.verses.findIndex((v:any)=>v.number===verses[0])
     const offset=start ? formatting.scriptureFlowText(passage.verses.slice(0,start)).length+1 : 0
-    passage.verses=passage.verses.filter((v:any)=>verses.includes(v.number))
+    passage.verses=passage.verses.slice(start,start+verses.length)
     const length=formatting.scriptureFlowText(passage.verses).length
     passage.spans=(passage.spans||[]).filter((s:any)=>s.end>offset&&s.start<offset+length)
       .map((s:any)=>({...s,start:Math.max(0,s.start-offset),end:Math.min(length,s.end-offset)}))
-    passage.reference=reference(passage,page,verses)
+    passage.reference=reference(passage,chapter,verses)
     if (passage.displayReference !== undefined) passage.displayReference=first ? passage.displayReference : ''
     delete passage.contentSha256
   }
@@ -76,7 +78,7 @@ function pageFrom(merged:any,verses:number[],id:string,first:boolean) {
 export function reflowScripture(project:Project,selectedId:string,bodySize:number) {
   const scope=scriptureTranslationScope(project,selectedId)
   if(!scope)throw new Error('Select a Scripture slide to change its size.')
-  const next=clone(project),original=next.items[selectedId],selectedVerse=numbers(original)[0]
+  const next=clone(project),original=next.items[selectedId]
   const parent=(Object.values(next.items) as any[]).find(item=>item.kind==='group'&&item.childIds.includes(selectedId))
   let siblings:string[]=parent ? parent.childIds : next.rootItemIds
   let selected=selectedId,protectedPages=0
@@ -104,12 +106,16 @@ export function reflowScripture(project:Project,selectedId:string,bodySize:numbe
         operatorNotes:'',createdAt:original.createdAt,updatedAt:original.updatedAt,childIds:[]}
       siblings=next.items[original.id].childIds
     } else ids.forEach(id=>delete next.items[id])
+    // The page that now holds the selected slide's first verse stays selected.
+    const at=ids.includes(selectedId) ? items.slice(0,ids.indexOf(selectedId)).reduce((sum,item)=>sum+numbers(item).length,0) : -1
+    let start=0
     const newIds=pages.map((verses,i)=>{
       let id=!wrap && ids[i] ? ids[i] : `${prefix.slice(0,100)}-v${verses[0]}-${verses.at(-1)}`
       const base=id;let suffix=2
       while(next.items[id])id=`${base}-${suffix++}`
-      next.items[id]=pageFrom(merged,verses,id,i===0)
-      if(ids.includes(selectedId)&&verses.includes(selectedVerse))selected=id
+      next.items[id]=pageFrom(merged,verses,id,start)
+      if(at>=start&&at<start+verses.length)selected=id
+      start+=verses.length
       return id
     })
     if(wrap)siblings.push(...newIds)

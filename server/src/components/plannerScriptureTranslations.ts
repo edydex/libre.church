@@ -1,6 +1,7 @@
 import { isScripturePageGroup } from './plannerScriptureGroups'
 import core from '../../packages/service-core/index.js'
 import { readingOwner } from './plannerReadingGroups'
+import { verseChapters } from './plannerPassageChapters'
 import readingLabels from '../../packages/service-core/node/services/project/ReadingLabels.js'
 
 type Project = Record<string, any>
@@ -21,15 +22,23 @@ export function scriptureTranslationScope(project: Project, selectedId: string):
   return {itemIds: [selectedId]}
 }
 
-export function scriptureTranslationRequest(project: Project, scope: ScriptureTranslationScope, translationId: string) {
+const chaptersOf = (item: any) => verseChapters(item.range.start.chapter, (Object.values(item.passagesByChannel)[0] as any).verses.map((verse: any) => verse.number))
+
+/** What to look up for a passage in another translation: one request for each chapter it covers, in order. */
+export function scriptureTranslationRequests(project: Project, scope: ScriptureTranslationScope, translationId: string) {
   const items = scope.itemIds.map(id => project.items[id])
-  const {bookId, start} = items[0].range
-  if (items.some(item => item.range.bookId !== bookId || item.range.start.chapter !== start.chapter || item.range.end.chapter !== start.chapter)) {
-    throw new Error('Choose a passage within one chapter to change its translation.')
+  const {bookId} = items[0].range
+  if (items.some(item => item.range.bookId !== bookId)) throw new Error('Choose a passage from one book to change its translation.')
+  const verses = new Map<number, Set<number>>()
+  for (const item of items) {
+    const chapters = chaptersOf(item), shown = (Object.values(item.passagesByChannel)[0] as any).verses
+    shown.forEach((verse: any, index: number) => verses.set(chapters[index], (verses.get(chapters[index]) || new Set()).add(verse.number)))
   }
-  const verseNumbers = [...new Set<number>(items.flatMap(item => (Object.values(item.passagesByChannel)[0] as any).verses.map((verse: any) => verse.number)))].sort((a,b) => a-b)
-  return {schemaVersion:1, bookId, chapter:start.chapter, startVerse:verseNumbers[0], endVerse:verseNumbers.at(-1), verseNumbers,
-    translations:{english:translationId,russian:translationId}}
+  return [...verses].map(([chapter, numbers]) => {
+    const verseNumbers = [...numbers].sort((a,b) => a-b)
+    return {schemaVersion:1, bookId, chapter, startVerse:verseNumbers[0], endVerse:verseNumbers.at(-1), verseNumbers,
+      translations:{english:translationId,russian:translationId}}
+  })
 }
 
 export function hasScriptureEdits(project: Project, scope: ScriptureTranslationScope, channel: 'english' | 'russian') {
@@ -41,21 +50,22 @@ export function hasScriptureEdits(project: Project, scope: ScriptureTranslationS
 }
 
 /** Replace only the requested output (and its stage copy), retaining exact page
- * boundaries, discontiguous verses, headings, cues, styling and the other language. */
+ * boundaries, discontiguous verses, headings, cues, styling and the other language.
+ * `passages` are the answers to scriptureTranslationRequests, by chapter. */
 export function replaceScriptureTranslation(project: Project, scope: ScriptureTranslationScope, options: {
   channel: 'english' | 'russian'; translationId: string; translationName: string;
-  passage: any; sourceUrl: string
+  passages: Record<number, any>; sourceUrl: string
 }) {
-  const {channel, passage, translationId, translationName, sourceUrl} = options
-  if (passage.translationId !== translationId) throw new Error('The Bible source returned a different translation. Nothing was changed.')
+  const {channel, passages, translationId, translationName, sourceUrl} = options
+  if (Object.values(passages).some(passage => passage.translationId !== translationId)) throw new Error('The Bible source returned a different translation. Nothing was changed.')
   const next = JSON.parse(JSON.stringify(project))
   const channels = channel === 'russian' ? ['russian','media'] : ['english']
   for (const id of scope.itemIds) {
-    const item = next.items[id]
+    const item = next.items[id], chapters = chaptersOf(item), passage = passages[chapters[0]]
     for (const output of channels) {
       const previous = item.passagesByChannel[output]
       if (!previous) continue
-      const verses = previous.verses.map((verse: any) => passage.verses.find((value: any) => value.number === verse.number))
+      const verses = previous.verses.map((verse: any, index: number) => passages[chapters[index]]?.verses.find((value: any) => value.number === verse.number))
       if (verses.some((verse: any) => !verse || typeof verse.text !== 'string' || !verse.text.trim())) {
         throw new Error('The Bible source did not return every selected verse. Nothing was changed.')
       }

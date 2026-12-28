@@ -4,7 +4,7 @@ import core from '../packages/service-core/index.js'
 import { addReadingTitle, preparePlannerPresentation } from '../src/components/plannerPresentation'
 import { appendBlankSlide } from '../src/components/plannerReadingGroups'
 import { setReadingTemplate } from '../src/components/readingTemplates'
-import { scriptureTranslationScope, scriptureTranslationRequest, hasScriptureEdits, replaceScriptureTranslation } from '../src/components/plannerScriptureTranslations'
+import { scriptureTranslationScope, scriptureTranslationRequests, hasScriptureEdits, replaceScriptureTranslation } from '../src/components/plannerScriptureTranslations'
 import { plannerSlides } from '../src/components/plannerSlides'
 
 function fixture(sermon = false) {
@@ -22,7 +22,7 @@ const source = {translationId:'LSB', reference:'John 8:31-32,44',attribution:'Re
   verses:[31,32,44].map(number=>({number,text:`New wording ${number}`}))}
 function change(p:any, selected='passage', channel:'english'|'russian'='english') {
   return replaceScriptureTranslation(p,scriptureTranslationScope(p,selected)!,
-    {channel,translationId:'LSB',translationName:'Legacy Standard Bible',passage:source,sourceUrl:'https://source.example/John/8'})
+    {channel,translationId:'LSB',translationName:'Legacy Standard Bible',passages:{8:source},sourceUrl:'https://source.example/John/8'})
 }
 const reopen = (p:any)=>core.parseHeritageServiceDocumentSource(core.serializeHeritageServiceDocument(core.createHeritageServiceDocument({...p,revision:1}))).project
 
@@ -34,7 +34,7 @@ test('reading translation keeps noncontiguous verses, other output, cues, styles
   const scope=scriptureTranslationScope(p,'passage-title')!
   assert.equal(hasScriptureEdits(p,scope,'english'),true)
   assert.equal(hasScriptureEdits(p,scope,'russian'),false)
-  assert.deepEqual(scriptureTranslationRequest(p,scope,'LSB').verseNumbers,[31,32,44])
+  assert.deepEqual(scriptureTranslationRequests(p,scope,'LSB').map(lookup=>lookup.verseNumbers),[[31,32,44]])
   const changed=reopen(change(p,'passage-title'))
   assert.deepEqual(changed.items.passage.passagesByChannel.russian,p.items.passage.passagesByChannel.russian)
   assert.deepEqual(changed.items.passage.passagesByChannel.media,p.items.passage.passagesByChannel.media)
@@ -91,7 +91,7 @@ test('split sermon passage updates all its pages and keeps authored page boundar
 test('wrong or incomplete source leaves original plan untouched',()=>{
   const p=fixture(), snapshot=JSON.stringify(p), scope=scriptureTranslationScope(p,'passage')!
   for (const passage of [{...source,translationId:'WRONG'},{...source,verses:source.verses.slice(0,2)}]) {
-    assert.throws(()=>replaceScriptureTranslation(p,scope,{channel:'english',translationId:'LSB',translationName:'LSB',passage,sourceUrl:'https://example.com'}),/Nothing was changed/)
+    assert.throws(()=>replaceScriptureTranslation(p,scope,{channel:'english',translationId:'LSB',translationName:'LSB',passages:{8:passage},sourceUrl:'https://example.com'}),/Nothing was changed/)
     assert.equal(JSON.stringify(p),snapshot)
   }
 })
