@@ -6,6 +6,7 @@ import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { startSandbox } from '../sandbox.mjs'
 
@@ -150,6 +151,16 @@ test('keeping a point, a new church, and coming back', { timeout: 60_000 }, asyn
   await over('Checked')
   await activity().filter({ hasText: 'invited helper@example.com' }).waitFor()
   await guest.close()
+})
+
+test('a practice church from an older version is brought up to date', { timeout: 60_000 }, async () => {
+  const ask = async (database, text) => { const client = new pg.Client({ connectionString: sandbox.database.url(database) }); await client.connect(); try { return (await client.query(text)).rows } finally { await client.end() } }
+  const { saved: [point] } = await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
+  // As it was before events had teams.
+  await ask(point.id, `DROP TABLE event_messages, event_check_ins, event_team_members, event_team_leaders, event_teams, event_team_settings; DELETE FROM payload_migrations WHERE name = '20261227_120000_event_teams'`)
+  await sandbox.startOver(point.id)
+  assert.deepEqual(await ask('church', `SELECT count(*)::int AS teams FROM event_teams`), [{ teams: 0 }])
+  assert.equal((await ask('church', `SELECT 1 FROM payload_migrations WHERE name = '20261227_120000_event_teams'`)).length, 1)
 })
 
 test('nothing went wrong on any page', () => assert.deepEqual(problems, []))

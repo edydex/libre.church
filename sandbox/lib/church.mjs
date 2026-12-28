@@ -28,6 +28,8 @@ export function churchEnvironment({ ports, databaseUrl, secret, files, emails = 
 
 export function createChurch({ folder, logFile, environment, port }) {
   let child = null
+  // However this program ends, the church server does not stay behind.
+  process.on('exit', () => child?.kill('SIGKILL'))
   const address = `http://127.0.0.1:${port}`
   return {
     address,

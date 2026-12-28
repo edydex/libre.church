@@ -1,7 +1,10 @@
 #!/bin/bash
-# Installs the libre.church sandbox as a Mac app. Paste this in Terminal, and again later to update it:
+# Installs the libre.church sandbox as a Mac app. Paste this in Terminal:
 #
 #   curl -fsSL https://raw.githubusercontent.com/edydex/libre.church/main/sandbox/mac/install.sh | bash
+#
+# Afterwards it keeps itself up to date (mac/update.mjs). Pasting it again repairs it, and renews the
+# Electron and Node.js it runs on; the practice church is kept.
 #
 # It needs nothing installed first and no password. It downloads the source from GitHub, Node.js and
 # Electron from their makers (checked against the sums below), builds the practice church on this Mac,
@@ -28,14 +31,10 @@ download() { # address, file, sum
   curl -fsSL --retry 3 -o "$2" "$1" || fail "This could not be downloaded: $1"
   [ "$(shasum -a 256 "$2" | cut -d' ' -f1)" = "$3" ] || fail "This download is not what it should be, so it was not used: $1"
 }
-# Whatever happens, no half-installed version is left in place of one that worked.
-finish() {
-  if [ -d "$FOLDER/source.before" ]; then rm -rf "$FOLDER/source"; mv "$FOLDER/source.before" "$FOLDER/source"; fi
-  if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
-}
+finish() { if [ -n "$WORK" ]; then rm -rf "$WORK"; fi; }
 
 main() {
-  local version="${1:-main}" machine node_sum electron_sum needs apps app
+  local version="${1:-main}" machine node_sum electron_sum needs apps app commit
   printf '\nlibre.church sandbox\n'
   [ "$(uname -s)" = Darwin ] || fail 'This installs the Mac app. On other computers: npm run sandbox'
   if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then machine=arm64; node_sum=$NODE_ARM64; electron_sum=$ELECTRON_ARM64
@@ -60,20 +59,19 @@ main() {
     rm -rf "$FOLDER/node"; mv "$WORK/node" "$FOLDER/node"
   fi
   mkdir "$WORK/source"
-  curl -fsSL --retry 3 "https://codeload.github.com/edydex/libre.church/tar.gz/$version" | tar -xz -C "$WORK/source" --strip-components 1 || fail 'The source could not be downloaded from GitHub.'
-  [ -f "$WORK/source/sandbox/mac/main.cjs" ] || fail 'This version of the source has no Mac app.'
-
-  # Built where it will run. The practice church itself is in "data" and stays as it is.
-  if [ -d "$FOLDER/source" ]; then mv "$FOLDER/source" "$FOLDER/source.before"; fi
-  mv "$WORK/source" "$FOLDER/source"
-  say 'Building it on this Mac. This takes a few minutes.'
-  (cd "$FOLDER/source" && env -u NODE_OPTIONS -u npm_execpath PATH="$FOLDER/node/bin:/usr/bin:/bin:/usr/sbin:/sbin" npm_config_cache="$WORK/npm" npm_config_update_notifier=false SANDBOX_DATA="$FOLDER/data" \
-    "$FOLDER/node/bin/node" sandbox/start.mjs --prepare </dev/null) || fail "It could not be built. The details are in $FOLDER/data/build.log"
-  rm -rf "$FOLDER/source/server/.next" "$FOLDER/source.before"
-
+  curl -fsSL --retry 3 -o "$WORK/source.tar.gz" "https://codeload.github.com/edydex/libre.church/tar.gz/$version" || fail 'The source could not be downloaded from GitHub.'
+  tar -xzf "$WORK/source.tar.gz" -C "$WORK/source" --strip-components 1
+  # An archive from GitHub starts with the commit it was made from.
+  commit="$(gzip -dc "$WORK/source.tar.gz" 2>/dev/null | head -c 1024 | LC_ALL=C tr -d '\0' | LC_ALL=C grep -Eo 'comment=[0-9a-f]{40}' | cut -d= -f2 || true)"
+  [ -n "$commit" ] && [ -f "$WORK/source/sandbox/mac/window.cjs" ] || fail 'This version of the source has no Mac app.'
   mkdir "$app/Contents/Resources/app"
-  cp "$FOLDER/source/sandbox/mac/"{package.json,main.cjs,preload.cjs,opening.html,prompt.html} "$app/Contents/Resources/app/"
-  cp "$FOLDER/source/sandbox/mac/icon.icns" "$app/Contents/Resources/sandbox.icns"
+  cp "$WORK/source/sandbox/mac/"{package.json,main.cjs,versions.cjs} "$app/Contents/Resources/app/"
+  cp "$WORK/source/sandbox/mac/icon.icns" "$app/Contents/Resources/sandbox.icns"
+
+  # Built in a folder of its own; one that works stays until this one does. The practice church is in "data".
+  say 'Building it on this Mac. This takes a few minutes.'
+  "$FOLDER/node/bin/node" "$WORK/source/sandbox/mac/update.mjs" --home="$FOLDER" --source="$WORK/source" --commit="$commit" </dev/null || fail 'It could not be built.'
+
   rm -f "$app/Contents/Resources/default_app.asar"
   plist "$app" "Set :CFBundleName $NAME"
   plist "$app" "Set :CFBundleDisplayName $NAME"

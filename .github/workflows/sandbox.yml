@@ -58,14 +58,19 @@ jobs:
       - name: Play through the practice church
         run: npm --prefix sandbox test
 
-  # Installs the Mac app the way a person does, with the line from the README, then opens and quits it.
+  # Installs the Mac app the way a person does, with the line from the README, then opens it, lets it
+  # update itself and quits it. One Mac starts from nothing, the other from the first app there was,
+  # which kept everything in one folder and did not update.
   mac-app:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        include:
+          - os: macos-latest
+            first: 5ed85a0511309f03c534c99eff4638db1b6efb54
+          - os: macos-15-intel
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
       SANDBOX_NO_OPEN: '1'
@@ -79,28 +84,47 @@ jobs:
         with:
           node-version: 24
 
+      - name: Install what the checks use
+        run: npm --prefix sandbox ci --no-audit --no-fund
+
+      - name: Install and use the first app
+        if: matrix.first
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ matrix.first }}/sandbox/mac/install.sh" | bash -s "${{ matrix.first }}"
+          node sandbox/test/mac-app.mjs "$PROGRAM"
+          cp "$HOME/.libre.church-sandbox/data/state.json" "$RUNNER_TEMP/state.json"
+
       - name: Install the app
         run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/$VERSION/sandbox/mac/install.sh" | bash -s "$VERSION"
 
       - name: Open it, use it and quit
         run: |
-          npm --prefix sandbox ci --no-audit --no-fund
           codesign --verify --deep --strict "/Applications/libre.church sandbox.app"
           node sandbox/test/mac-app.mjs "$PROGRAM" "$RUNNER_TEMP/mac-app.png"
 
-      - name: Install it again over the first, as an update
+      - name: It is the same practice church as before
+        if: matrix.first
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/$VERSION/sandbox/mac/install.sh" | bash -s "$VERSION"
-          node sandbox/test/mac-app.mjs "$PROGRAM"
+          cmp "$RUNNER_TEMP/state.json" "$HOME/.libre.church-sandbox/data/state.json"
+          test ! -e "$HOME/.libre.church-sandbox/source"
+
+      - name: It updates itself, and goes back when that does not work
+        env:
+          PICTURE: ${{ runner.temp }}/mac-update.png
+        run: |
+          node sandbox/test/mac-update.mjs "$PROGRAM"
+          codesign --verify --deep --strict "/Applications/libre.church sandbox.app"
 
       - name: What it said
         if: failure()
-        run: tail -n 60 "$HOME/.libre.church-sandbox/app.log" "$HOME/.libre.church-sandbox/data/"*.log || true
+        run: |
+          cat "$HOME/.libre.church-sandbox/versions.json" || true
+          tail -n 60 "$HOME/.libre.church-sandbox/app.log" "$HOME/.libre.church-sandbox/data/"*.log || true
 
-      - name: Keep the picture
+      - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mac-app-${{ matrix.os }}
-          path: ${{ runner.temp }}/mac-app.png
+          path: ${{ runner.temp }}/mac-*.png
           if-no-files-found: ignore
