@@ -23,7 +23,7 @@ function Start({ begin, zeffy }) {
     <button type="button" className="form-choice" onClick={() => begin(emptyForm())}>
       <strong>A simple form</strong><span>Name, email, and how many people are coming. Add your own questions next.</span></button>
     <button type="button" className="form-choice" onClick={() => begin(addChildren(emptyForm()))}>
-      <strong>A children’s event</strong><span>For a camp or club: each child’s name, age, gender, allergies and medications, who may pick up, and permission.</span></button>
+      <strong>A children’s event</strong><span>For a camp or club: the parent, each child’s name, age, gender, allergies and medications, who may pick up, and permission.</span></button>
   </div>
 }
 
@@ -128,7 +128,7 @@ export default function FormPage() {
     {!form.enabled && <p className="form-off">Sign-up is turned off, so the form is not on the event page. <button type="button" className="export__link" onClick={() => change({ ...form, enabled: true })}>Turn it on</button></p>}
     {tab === 'preview' ? <Preview form={built} theme={theme} eventId={id} />
       : tab === 'settings' ? <FormSettings form={form} change={change} zone={view.event.timeZone} language={writing} setLanguage={setLanguage} stripe={view.onlinePayments} theme={theme} setTheme={setTheme} />
-        : <FormQuestions form={form} change={change} language={writing} setLanguage={setLanguage} open={open} setOpen={setOpen} eventId={id} stripe={view.onlinePayments} />}
+        : <FormQuestions form={form} change={change} language={writing} setLanguage={setLanguage} open={open} setOpen={setOpen} stripe={view.onlinePayments} />}
     {bar}
   </section>
 }

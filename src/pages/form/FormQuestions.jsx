@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   addChildren, addQuestion, addRuleQuestion, addSection, answerNames, canMoveQuestion, duplicateQuestion, followUpSources, FORM_LIMITS, hasSection, moveQuestion, offersChildren, presetQuestions,
   questionText, removeQuestion, removeSection, sectionRuleSources, sectionText, setAnswerNames, setQuestionText, setQuestionType, setSectionRule, setSectionText, updateQuestion,
@@ -94,6 +93,21 @@ function Question({ form, question, change, language, open, setOpen }) {
     <small className="muted">{questionLine(form, question)}</small></button></li>
 }
 
+const PHONE = [['required', 'Required'], ['optional', 'Optional'], ['off', 'Do not ask']]
+/** What the first section asks on every form: a name, an email, and a phone number if the organizer wants one. */
+function AlwaysAsked({ form, change, language, open, setOpen }) {
+  const words = publicText(language)
+  return <>
+    {[words.name, words.email].map(label => <li key={label} className="form-question form-question--fixed"><strong>{label}</strong><small className="muted">Short answer · Required on every form</small></li>)}
+    {open === 'phone' ? <li className="form-question form-question--open"><div className="form-question__editor">
+      <label className="field"><span>Phone number</span><select value={form.phone} onChange={event => change({ ...form, phone: event.target.value })}>
+        {PHONE.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <div className="form-question__actions"><button type="button" className="button" onClick={() => setOpen(null)}>Done</button></div></div></li>
+      : <li className="form-question"><button type="button" onClick={() => setOpen('phone')}><strong>{words.phone}</strong>
+        <small className="muted">{form.phone === 'off' ? 'Not asked' : `Short answer${form.phone === 'required' ? ' · Required' : ''}`}</small></button></li>}
+  </>
+}
+
 /** When a section is shown: always, or only for some answers of an earlier question. */
 function SectionRule({ form, section, change, close }) {
   const sources = sectionRuleSources(form, section), presets = presetQuestions(form), rule = section.showIf
@@ -114,7 +128,7 @@ function SectionRule({ form, section, change, close }) {
   </div>
 }
 
-function Section({ form, section, index, change, language, open, setOpen, eventId, stripe }) {
+function Section({ form, section, index, change, language, open, setOpen, stripe }) {
   const questions = form.questions.filter(question => question.section === section.id), ruling = `rule:${section.id}`
   const add = () => { const next = addQuestion(form, section.id, { perPerson: section.kind === 'people' }); if (next.id) { change(next.form); setOpen(next.id) } }
   const remove = () => {
@@ -133,22 +147,23 @@ function Section({ form, section, index, change, language, open, setOpen, eventI
     </div>
     {open === ruling ? <SectionRule form={form} section={section} change={change} close={() => setOpen(null)} />
       : rule && <button type="button" className="export__link form-rule" onClick={() => setOpen(ruling)}>{rule}</button>}
-    {section.kind === 'about' && <p className="muted editor__hint">Always asks for a name and email. Phone number: {form.phone === 'off' ? 'not asked' : form.phone}. <Link replace to={`/events/${encodeURIComponent(eventId)}/form/settings`}>Change</Link></p>}
     {section.kind === 'people' && <p className="muted editor__hint">Asks how many people are coming, up to {form.maxPartySize}.{each && ' These are asked for each person:'}</p>}
     {section.kind === 'payment' && (open === 'payment' ? <FormPayment form={form} change={change} language={language} stripe={stripe} close={() => setOpen(null)} />
       : <div className="form-question"><button type="button" onClick={() => setOpen('payment')}><strong>Price and ways to pay</strong>
         <small className="muted">{priceLine(form)} {form.paymentMethods.length ? '' : 'No ways to pay yet.'}</small></button></div>)}
-    {questions.length > 0 && <ul className="form-questions">{questions.map(question => <Question key={question.id} form={form} question={question} change={change} language={language} open={open} setOpen={setOpen} />)}</ul>}
+    {(section.kind === 'about' || questions.length > 0) && <ul className="form-questions">
+      {section.kind === 'about' && <AlwaysAsked form={form} change={change} language={language} open={open} setOpen={setOpen} />}
+      {questions.map(question => <Question key={question.id} form={form} question={question} change={change} language={language} open={open} setOpen={setOpen} />)}</ul>}
     {language === form.language && form.questions.length < FORM_LIMITS.questions && <button type="button" className="export__link form-add" onClick={add}>+ Add a question{section.kind === 'people' ? ' for each person' : ''}</button>}
   </section>
 }
 
-export default function FormQuestions({ form, change, language, setLanguage, open, setOpen, eventId, stripe }) {
+export default function FormQuestions({ form, change, language, setLanguage, open, setOpen, stripe }) {
   const [adding, setAdding] = useState(false)
   const insert = next => { change(next); setAdding(false) }
   return <>
     <WritingIn form={form} language={language} setLanguage={setLanguage} />
-    {form.sections.map((section, index) => <Section key={section.id} form={form} section={section} index={index} change={change} language={language} open={open} setOpen={setOpen} eventId={eventId} stripe={stripe} />)}
+    {form.sections.map((section, index) => <Section key={section.id} form={form} section={section} index={index} change={change} language={language} open={open} setOpen={setOpen} stripe={stripe} />)}
     {language === form.language && form.sections.length < FORM_LIMITS.sections && <div className="form-sections">
       <button type="button" className="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>Add a section</button>
       {adding && <div className="form-start">
