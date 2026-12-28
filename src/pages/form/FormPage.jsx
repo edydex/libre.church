@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import EventDetails from '../../../vendor/calendar-ui/EventDetails.jsx'
 import RegistrationForm from '../../../vendor/calendar-ui/RegistrationForm.jsx'
 import { addChildren, emptyForm } from '../../../vendor/calendar-ui/formEditing.js'
 import { churchApi } from '../../lib/church.js'
 import { clearCache, onPullRefresh } from '../../lib/cache.js'
 import { useFormDraft } from '../../lib/formDraft.js'
 import { failureText } from '../../lib/toast.js'
+import { themeImage } from '../ThemePicker.jsx'
 import FormQuestions from './FormQuestions.jsx'
 import FormSettings, { Tools } from './FormSettings.jsx'
 
@@ -25,10 +27,14 @@ function Start({ begin, zeffy }) {
   </div>
 }
 
-/** The real form, answered by the church's server without saving or sending anything. */
-function Preview({ form }) {
+/** The event page with the form as it is now, on its theme. The church's server answers the form without saving or sending anything. */
+function Preview({ form, theme, eventId }) {
   const [run, setRun] = useState(0)
   const [problem, setProblem] = useState('')
+  const load = useCallback(async path => {
+    const result = await churchApi(path)
+    return { ...result, event: { ...result.event, url: null, zeffyUrl: null, theme, themeImage: themeImage(theme) } }
+  }, [theme])
   const api = useCallback(async (path, { method = 'GET', body } = {}) => {
     if (method !== 'GET' && !/\/registration$/.test(path)) return { ok: false, status: 400, data: { error: 'This is a preview: nothing is sent.' } }
     try { return { ok: true, status: 200, data: await churchApi('community/manage/form-preview', { method: 'POST', body: { form, ...(method === 'GET' ? {} : { submission: body }) } }) } }
@@ -39,8 +45,8 @@ function Preview({ form }) {
   }, [form])
   if (problem) return <p className="error" role="alert">Fix this first to see the form: {problem}</p>
   return <div className="form-preview">
-    <p className="muted editor__hint">Try it: this is how the form looks and works. Nothing is sent. <button type="button" className="export__link" onClick={() => setRun(run + 1)}>Start over</button></p>
-    <div className="church-event"><RegistrationForm key={run} eventId="preview" api={api} openUrl={() => {}} /></div>
+    <p className="muted editor__hint">Try it: this is how the event page looks and the form works. Nothing is sent. <button type="button" className="export__link" onClick={() => setRun(run + 1)}>Start over</button></p>
+    <div className="form-preview__page"><EventDetails key={run} eventId={eventId} load={load} renderActions={() => <RegistrationForm eventId="preview" api={api} openUrl={() => {}} />} /></div>
   </div>
 }
 
@@ -82,10 +88,14 @@ export default function FormPage() {
   if (!view.builds) return <section className="stack">{head}<p>This church’s server needs an update before forms can be built here.{view.workspaceUrl && <> <a href={view.workspaceUrl} target="_blank" rel="noopener noreferrer">Open the form in the church workspace</a></>}</p></section>
   if (view.event.recurrence !== 'none') return <section className="stack">{head}<p>Sign-up forms work only on events that do not repeat. Add a separate event for the date people sign up for.</p></section>
 
+  // The theme is the event's, not the form's: it is kept beside the unsaved form only once it is changed.
+  const { coverPreset, ...built } = form ?? {}
+  const theme = coverPreset === undefined ? view.event.coverPreset ?? null : coverPreset
+  const setTheme = next => change(next === (view.event.coverPreset ?? null) ? built : { ...built, coverPreset: next })
   const save = async () => {
     setSaving(true); setProblem('')
     try {
-      const result = await churchApi(path, { method: 'PATCH', body: { form } })
+      const result = await churchApi(path, { method: 'PATCH', body: { form: built, ...(coverPreset === undefined ? {} : { coverPreset }) } })
       clearCache()
       show(result); setDone(true)
     } catch (reason) { setProblem(failureText(reason)) } finally { setSaving(false) }
@@ -116,8 +126,8 @@ export default function FormPage() {
         className={`segments__item${tab === key ? ' segments__item--on' : ''}`}>{label}</Link>)}
     </nav>
     {!form.enabled && <p className="form-off">Sign-up is turned off, so the form is not on the event page. <button type="button" className="export__link" onClick={() => change({ ...form, enabled: true })}>Turn it on</button></p>}
-    {tab === 'preview' ? <Preview form={form} />
-      : tab === 'settings' ? <FormSettings form={form} change={change} zone={view.event.timeZone} language={writing} setLanguage={setLanguage} eventId={id} openPayment={() => setOpen('payment')} />
+    {tab === 'preview' ? <Preview form={built} theme={theme} eventId={id} />
+      : tab === 'settings' ? <FormSettings form={form} change={change} zone={view.event.timeZone} language={writing} setLanguage={setLanguage} stripe={view.onlinePayments} theme={theme} setTheme={setTheme} />
         : <FormQuestions form={form} change={change} language={writing} setLanguage={setLanguage} open={open} setOpen={setOpen} eventId={id} stripe={view.onlinePayments} />}
     {bar}
   </section>

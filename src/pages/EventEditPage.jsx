@@ -3,13 +3,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { clearCache } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
+import ThemePicker from './ThemePicker.jsx'
 
 // Adding or changing an event from the app: the main things, on one page. Its sign-up form is built on
 // a page of its own (form/FormPage); files and serving teams stay in the church workspace.
 
 const VISIBILITY = [['inherit', 'Church default'], ['public', 'Everyone'], ['members', 'Members only'], ['leaders', 'Leaders only']]
 const REPEATS = [['none', 'Does not repeat'], ['weekly', 'Every week'], ['monthly', 'Every month']]
-const THEMES = [['', 'None'], ['night', 'Night lights'], ['autumn', 'Autumn'], ['spring', 'Spring'], ['summer', 'Summer'], ['winter', 'Winter'], ['sunny', 'Sunny']]
 export const ROLES = [['organizer', 'Organizer'], ['signups', 'Sign-ups only']]
 
 const today = () => {
@@ -188,12 +188,13 @@ export default function EventEditPage() {
 
     <label className="field"><span>Description</span><textarea rows={5} {...field('description')} /></label>
 
-    <div className="editor__row">
-      <label className="field"><span>Who can see it</span>
-        <select {...field('visibility')}>{VISIBILITY.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label className="field"><span>Page theme</span>
-        <select {...field('coverPreset')}>{THEMES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    </div>
+    <label className="field"><span>Who can see it</span>
+      <select {...field('visibility')}>{VISIBILITY.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+
+    <fieldset className="editor__group">
+      <legend>Page theme</legend>
+      <ThemePicker value={form.coverPreset} onChange={theme => set({ coverPreset: theme || '' })} />
+    </fieldset>
 
     <fieldset className="editor__group">
       <legend>Sign-ups</legend>

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { addChildren, addPriceQuestion, addQuestion, addRuleQuestion, addSection, duplicateQuestion, emptyForm, explicitForm, moveQuestion, presetQuestions, removeSection, setAnswerNames, setQuestionType,
   setSectionText, sectionText, updateQuestion } from '../vendor/calendar-ui/formEditing.js'
 
-vi.mock('./lib/church.js', () => ({ churchApi: vi.fn() }))
+vi.mock('./lib/church.js', () => ({ churchApi: vi.fn(), currentChurch: () => ({ origin: 'https://church.test' }) }))
 const { churchApi } = await import('./lib/church.js')
 const { default: FormPage } = await import('./pages/form/FormPage.jsx')
 const { default: EventEditPage } = await import('./pages/EventEditPage.jsx')
@@ -147,6 +147,51 @@ describe('building a form', () => {
     expect(screen.getByText(/Stripe is not connected yet/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved')
     expect(sent('PATCH')[0][1].form).toMatchObject({ priceCents: 4500, groupPricing: [80, 50, 0], paymentMethods: [{ kind: 'stripe' }] })
+  })
+  it('sets prices and ways to pay on the Form settings page itself', async () => {
+    replies[`GET ${manage}`] = view(emptyForm()); saves()
+    open('/events/7/form/settings')
+    fireEvent.click(await screen.findByRole('button', { name: 'Set a price' }))
+    fireEvent.change(screen.getByLabelText('Price per person (USD)'), { target: { value: '150' } })
+    fireEvent.click(screen.getByLabelText('Lower prices for families signed up together'))
+    fireEvent.change(screen.getByLabelText('Percent of the price for person 3'), { target: { value: '60' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the last' }))
+    // In the other language only what people read changes; the prices stay in reach.
+    fireEvent.click(screen.getByRole('radio', { name: 'Русский' }))
+    fireEvent.change(screen.getByLabelText('How to pay, in your words (optional)'), { target: { value: 'Наличными в воскресенье' } })
+    expect(screen.getByLabelText('Price per person (USD)')).toHaveValue(150)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved')
+    expect(sent('PATCH')[0][1].form).toMatchObject({ priceCents: 15000, groupPricing: [80, 60], translations: { ru: { paymentInstructions: 'Наличными в воскресенье' } } })
+    fireEvent.click(screen.getByRole('link', { name: 'Questions' }))
+    expect(screen.getByText(/\$150\.00 for the first person, \$120\.00 for the 2nd, \$90\.00 for the 3rd and each one after\./)).toBeInTheDocument()
+  })
+  it('chooses the page theme, and shows the event page on it in Preview before saving', async () => {
+    replies[`GET ${manage}`] = view(emptyForm()); saves()
+    replies['GET community/calendar/events/7'] = { event: { ...event, id: '7', startsAt: '2027-06-05T19:00:00.000Z', theme: null, themeImage: null } }
+    replies['POST community/manage/form-preview'] = { form: { language: 'en', sections: [{ id: 'about', kind: 'about', title: '', showIf: null }], questions: [], phone: 'off', maxPartySize: 1, price: null, hasPaymentOptions: false, waitlist: false },
+      availability: { state: 'open', spotsLeft: null, opensAt: null, closesAt: null }, leadersSee: null, prefill: null }
+    const { container } = open('/events/7/form/settings')
+    expect(await screen.findByRole('radio', { name: 'None' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: 'Winter' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Preview' }))
+    expect(await screen.findByRole('heading', { name: 'Picnic', level: 1 })).toBeInTheDocument()
+    expect(container.querySelector('.church-event--winter .church-event__theme').style.backgroundImage).toContain('https://church.test/covers/winter.svg')
+    // The theme is not part of the form: the server gets it as the event's own.
+    expect(sent('POST')[0][1].form).not.toHaveProperty('coverPreset')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(container.querySelector('.church-event__theme')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' })); await waitFor(() => expect(sent('PATCH')).toHaveLength(1))
+    expect(sent('PATCH')[0][1]).toMatchObject({ coverPreset: 'winter' })
+    expect(sent('PATCH')[0][1].form).not.toHaveProperty('coverPreset')
+  })
+  it('leaves the theme alone when only the form changed', async () => {
+    replies[`GET ${manage}`] = { ...view(emptyForm()), event: { ...event, coverPreset: 'night' } }; saves()
+    open('/events/7/form/settings')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Autumn' })); fireEvent.click(screen.getByRole('radio', { name: 'Night lights' }))
+    expect(screen.queryByText('Not saved')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Teams/ })); fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved')
+    expect(sent('PATCH')[0][1]).not.toHaveProperty('coverPreset')
   })
   it('writes the other language beside the form’s own', async () => {
     replies[`GET ${manage}`] = view(addQuestion(emptyForm(), 'about').form); saves()
