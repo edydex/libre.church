@@ -59,7 +59,8 @@ function Teams({ data, id, onChange, onEdit }) {
         <h2>{team.name} <span className="muted">{team.size ? `${team.members.length} of ${team.size}` : team.members.length}</span></h2>
         <Link to={`/events/${encodeURIComponent(id)}/my-team?team=${team.id}`}>What leaders see</Link>
       </div>
-      <p className="muted team__about">{teamTakes(team)} · {team.leaders.length ? `Led by ${team.leaders.map(person => person.name).join(', ')}` : 'No leader yet'}</p>
+      <p className="muted team__about">{teamTakes(team)} · {team.leaders.length ? `Led by ${team.leaders.map(person => person.name).join(', ')}` : 'No leader yet'}
+        {data.canSetUp && <> · <Link to={`/events/${encodeURIComponent(id)}/leaders`}>{team.leaders.length ? 'Change' : 'Choose a leader'}</Link></>}</p>
       {team.members.length > 0 ? <ul className="team__people">{team.members.map(person => <Person key={`${person.registration}:${person.person}`} person={person}
         note={person.byHand ? 'Placed by hand' : ''} team={team.id} teams={data.teams} busy={busy} onMove={move} />)}</ul> : <p className="muted">No one yet.</p>}
     </section>)}

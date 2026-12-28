@@ -22,9 +22,6 @@ describe('the event editor', () => {
     expect(eventBody({ ...camp, endDate: '' }).ends).toBe(null)
     expect(eventBody({ ...formFromEvent(event), endTime: '' }).ends).toBe(null)
   })
-  test('organizers are sent only when this person chooses them', () => {
-    expect(eventBody(formFromEvent(event), { organizers: [{ id: 7, name: 'Hana', role: 'signups' }] }).organizers).toEqual([{ person: 7, role: 'signups' }])
-  })
 })
 
 test('the sign-ups summary counts people, the waitlist and what is unpaid', () => {

@@ -122,10 +122,13 @@ export function EventPage() {
   // Organizers change the event and see who signed up; "Events" changes any event.
   // Drawn like the card's own Get directions, so they read on every page theme, light or dark.
   // Sign-ups appears once the event takes them; until then there is only the form to add.
-  const manage = event => (can?.edit || can?.signups || can?.team) && <div className="event-manage">
+  // A church server that does not say who chooses leaders yet: whoever changes the event finds out on that page.
+  const leaders = can?.organizers ?? can?.edit
+  const manage = event => (can?.edit || can?.signups || can?.team || leaders) && <div className="event-manage">
     {can.edit && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/edit`}>Edit event</Link>}
     {can.form && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/form`}>{can.form === 'add' ? 'Add a sign-up form' : 'Sign-up form'}</Link>}
     {can.signups && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/sign-ups`}>Sign-ups</Link>}
+    {leaders && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/leaders`}>Leaders</Link>}
     {can.team && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/my-team`}>My team</Link>}
   </div>
   // Zeffy forms open on zeffy.com from the app; the website shows them inside the page.
