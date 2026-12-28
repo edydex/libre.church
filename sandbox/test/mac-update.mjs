@@ -107,6 +107,8 @@ try {
   await app.notice.getByText('The new version did not start').waitFor({ timeout: 30_000 })
   await picture(app.page, '-back')
   assert.equal(readFileSync(join(home, 'data', 'state.json'), 'utf8'), kept); assert.equal((await state(app.page)).run, run)
+  // Two whole versions are removed here, which takes a slow Mac a while; only then does it look for a new one.
+  await until('the versions no longer needed are gone', () => readdirSync(join(home, 'versions')).length <= 2, 90)
   await wait(6000)
   assert.equal(versions.read(home).next, null); assert.ok(readdirSync(join(home, 'versions')).length <= 2)
   step('a version that does not start makes way for the one before it, and is not tried again')
