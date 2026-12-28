@@ -350,7 +350,8 @@ body:has(.church-event--themed):not(:has(.form-preview)) { background: transpare
 .form-question { border-top: 1px solid var(--line); min-width: 0; }
 .form-questions > li:last-child, div.form-question { border-bottom: 1px solid var(--line); }
 .form-question > button { display: grid; gap: .1rem; width: 100%; padding: .65rem 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.form-question > button strong { font-weight: 600; }
+.form-question--fixed { display: grid; gap: .1rem; padding: .65rem 0; }
+.form-question > button strong, .form-question--fixed strong { font-weight: 600; }
 .form-question > button:hover strong { color: var(--accent); }
 .form-question__editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: .9rem; margin: .3rem 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
 .form-question--open { border-top-color: transparent; }

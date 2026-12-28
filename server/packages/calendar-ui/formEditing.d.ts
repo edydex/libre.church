@@ -91,6 +91,7 @@ export declare const RULE_TYPES: readonly QuestionType[]
 /** A ready-made phrase in one of the form's languages. */
 export declare function phrase(english: string, language: FormLanguage): string
 export type ReadyQuestion = { label: string; type: QuestionType; required?: boolean; options?: string[]; help?: string }
+export declare const PARENT_SECTION: string
 export declare const CHILDREN_SECTION: string
 export declare const CHILD_QUESTIONS: ReadyQuestion[]
 export declare const SAFETY_SECTION: string

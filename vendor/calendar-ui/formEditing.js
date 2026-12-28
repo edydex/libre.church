@@ -32,6 +32,7 @@ const RUSSIAN = {
   'Are you from our church?': 'Вы из нашей церкви?',
   'I regularly attend': 'Я регулярно посещаю',
   'No, I’m visiting from another church': 'Нет, я гость из другой церкви',
+  'Parent': 'Родитель',
   'Children': 'Дети',
   'Safety and permission': 'Безопасность и согласие',
   'New question': 'Новый вопрос',
@@ -58,6 +59,7 @@ export const phrase = (english, language) => language === 'ru' ? RUSSIAN[english
 
 // For a children's event (a camp, a club): what teams, check-in and pickup need, and what leaders have
 // to know to keep a child safe.
+export const PARENT_SECTION = 'Parent'
 export const CHILDREN_SECTION = 'Children'
 export const CHILD_QUESTIONS = [
   { label: 'Child’s full name', type: 'text', required: true },
@@ -213,7 +215,7 @@ export const offersChildren = form => form.sections.length < FORM_LIMITS.section
   && form.questions.length + CHILD_QUESTIONS.length + SAFETY_QUESTIONS.length <= FORM_LIMITS.questions
   && !form.questions.some(question => question.label.trim() === phrase(CHILD_QUESTIONS[0].label, form.language))
 
-/** For a children's event: what is asked about each child, then who to call, who may pick up, and permission. */
+/** For a children's event: the parent, what is asked about each child, then who to call, who may pick up, and permission. */
 export function addChildren(form) {
   if (!offersChildren(form)) return form
   const questions = (list, section, perPerson) => list.map(({ label, help, options, type, required = false }) =>
@@ -221,7 +223,9 @@ export function addChildren(form) {
   const existing = form.sections.find(section => section.kind === 'people')
   const children = { ...(existing ?? { id: newId('s'), kind: 'people' }), ...readyTitle(form, CHILDREN_SECTION) }
   const safety = { id: newId('s'), kind: 'custom', ...readyTitle(form, SAFETY_SECTION) }
-  const sections = form.sections.map(section => section.id === children.id ? children : section)
+  // The one who fills it in is the parent, unless the organizer already named that section.
+  const parent = section => section.kind === 'about' && !section.title ? { ...section, ...readyTitle(form, PARENT_SECTION) } : section
+  const sections = form.sections.map(section => section.id === children.id ? children : parent(section))
   if (!existing) sections.splice(1, 0, children)
   sections.splice(sections.findIndex(section => section.id === children.id) + 1, 0, safety)
   // The plain Name and Age a new form starts with are asked again here, in the children's words.
