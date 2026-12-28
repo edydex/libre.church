@@ -4,7 +4,7 @@ import { churchApi } from '../lib/church.js'
 import { useOnPull } from '../lib/cache.js'
 import { formatShortDay, formatTime } from '../lib/format.js'
 import { failureText, showToast } from '../lib/toast.js'
-import EventPeopleNav from './EventPeopleNav.jsx'
+import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 
 // Who is here today: check people in at the door, and write down who picked each one up. Several
 // people can do this at once on their own phones; the list catches up every few seconds.
@@ -81,7 +81,7 @@ export default function CheckInPage() {
   return <section className="stack">
     {back}
     <h1 className="signups__title">{data.event.title}</h1>
-    <EventPeopleNav id={id} organizer={data.all} />
+    <EventPeopleNav id={id} pages={data.pages ?? EVERY_PAGE[data.all ? 'organizer' : 'leader']} />
     {error && <p className="error" role="alert">{error}</p>}
     <div className="checkin__top">
       {data.days.length > 1 ? <label><span className="sr-only">Day</span>

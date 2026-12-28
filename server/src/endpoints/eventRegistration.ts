@@ -52,6 +52,7 @@ function when(event: any, language: string) {
 
 /** With teams at the event: which answers their leaders will see, so parents know before they answer. */
 async function leadersSee(req: PayloadRequest, eventId: number | string, settings: RegistrationSettings) {
+  if (!settings.tools.includes('teams')) return null
   const found = await transactionDatabase(req).execute(sql`SELECT s."settings" FROM "event_team_settings" s
     WHERE s."event_id" = ${Number(eventId)} AND EXISTS (SELECT 1 FROM "event_teams" t WHERE t."event_id" = s."event_id")`)
   const stored = found.rows?.[0]

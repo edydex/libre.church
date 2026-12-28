@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CHILD_QUESTIONS, SAFETY_QUESTIONS } from '../src/lib/childrenForm.ts'
+import { CHILD_QUESTIONS, SAFETY_QUESTIONS } from '../packages/calendar-ui/formEditing.js'
 import { normalizeRegistrationSettings } from '../src/lib/eventRegistration.ts'
 import { deliverEventMessage, eventMessageContent } from '../src/lib/eventMessageEmail.ts'
 import {

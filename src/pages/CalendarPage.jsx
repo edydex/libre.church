@@ -121,8 +121,10 @@ export function EventPage() {
   const [load, can] = useNoting(useCalendarLoad(), data => data?.can ?? null)
   // Organizers change the event and see who signed up; "Events" changes any event.
   // Drawn like the card's own Get directions, so they read on every page theme, light or dark.
+  // Sign-ups appears once the event takes them; until then there is only the form to add.
   const manage = event => (can?.edit || can?.signups || can?.team) && <div className="event-manage">
     {can.edit && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/edit`}>Edit event</Link>}
+    {can.form && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/form`}>{can.form === 'add' ? 'Add a sign-up form' : 'Sign-up form'}</Link>}
     {can.signups && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/sign-ups`}>Sign-ups</Link>}
     {can.team && <Link className="church-event__directions" to={`/events/${encodeURIComponent(event.id)}/my-team`}>My team</Link>}
   </div>

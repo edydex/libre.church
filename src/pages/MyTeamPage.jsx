@@ -4,7 +4,7 @@ import { churchApi } from '../lib/church.js'
 import { useOnPull } from '../lib/cache.js'
 import { teamTakes } from '../lib/teams.js'
 import { failureText } from '../lib/toast.js'
-import EventPeopleNav from './EventPeopleNav.jsx'
+import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 
 // A team leader's people: only their own team, and only what the event's organizers chose to show.
 // An organizer opens the same page for any team to see exactly that. Not kept on the device.
@@ -39,7 +39,7 @@ export default function MyTeamPage() {
   return <section className="stack">
     {back}
     <h1 className="signups__title">{data.event.title}</h1>
-    {data.preview ? <p className="muted signups__summary">This is what the team’s leaders see.</p> : !team && <EventPeopleNav id={id} organizer={false} />}
+    {data.preview ? <p className="muted signups__summary">This is what the team’s leaders see.</p> : !team && <EventPeopleNav id={id} pages={data.pages ?? EVERY_PAGE.leader} />}
     {data.teams.map(item => <section key={item.id} className="team">
       <h2>{item.name} <span className="muted">{item.members.length}</span></h2>
       <p className="muted team__about">{teamTakes(item)}{item.leaders.length > 0 && ` · Led by ${item.leaders.join(', ')}`}</p>

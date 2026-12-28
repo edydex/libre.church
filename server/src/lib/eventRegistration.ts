@@ -3,97 +3,24 @@
 // validate with exactly the same rules the server enforces.
 
 import { csvFile } from './csv'
+import {
+  DEFAULT_PARTY_SIZE, emptyForm, FORM_LANGUAGES, FORM_LIMITS, FORM_TOOLS,
+  type FormLanguage, type FormTool, type FormTranslation, type PaymentKind, type PaymentMethod, type PhoneMode, type PriceByAnswer, type QuestionTranslation, type QuestionType,
+  type RegistrationQuestion, type RegistrationSection, type RegistrationSettings, type SectionKind, type SectionRule, type SectionTranslation,
+} from '../../packages/calendar-ui/formEditing.js'
 import { formSections, questionAsked, questionSection, questionShown, questionsBySection, sectionShown, SECTION_KINDS } from '../../packages/calendar-ui/registrationLogic.js'
 
 export { formSections, questionAsked, questionShown, questionsBySection, sectionShown, SECTION_KINDS }
+export { DEFAULT_PARTY_SIZE, FORM_LANGUAGES, FORM_TOOLS }
+export type { FormLanguage, FormTool, FormTranslation, PaymentKind, PaymentMethod, PhoneMode, PriceByAnswer, QuestionTranslation, QuestionType, RegistrationQuestion,
+  RegistrationSection, RegistrationSettings, SectionKind, SectionRule, SectionTranslation }
 
 export const QUESTION_TYPES = ['text', 'paragraph', 'choice', 'choices', 'checkbox', 'number'] as const
 export const PAYMENT_KINDS = ['stripe', 'zelle', 'cashapp', 'venmo', 'paypal', 'other'] as const
 export const PHONE_MODES = ['off', 'optional', 'required'] as const
 export const REGISTRATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled'] as const
-
-export type QuestionType = typeof QUESTION_TYPES[number]
-export type PaymentKind = typeof PAYMENT_KINDS[number]
-export type PhoneMode = typeof PHONE_MODES[number]
 export type RegistrationStatus = typeof REGISTRATION_STATUSES[number]
 
-export type SectionKind = 'about' | 'people' | 'stay' | 'payment' | 'custom'
-/** Languages a visitor can switch the form to (the public form's language switch). */
-export const FORM_LANGUAGES = ['en', 'ru'] as const
-export type FormLanguage = typeof FORM_LANGUAGES[number]
-/**
- * The organizer's own text in another language, for visitors who switch the form to it. Answers are
- * keyed by the answer as written (rules, prices and sign-ups keep using that one); a blank shows the
- * text as written.
- */
-export type QuestionTranslation = { label?: string; help?: string; options?: Record<string, string> }
-export type SectionTranslation = { title?: string }
-export type FormTranslation = { confirmationMessage?: string; paymentInstructions?: string }
-/**
- * A part of the form with a number and a title. An empty title shows the kind's own title in the
- * visitor's language (About you, Who’s coming, …; Questions for the organizer's own sections).
- */
-export type RegistrationSection = {
-  id: string
-  kind: SectionKind
-  title: string
-  /**
-   * Shown only while a question asked once, in an earlier section, has one of these answers (a checkbox
-   * question: while it is checked). Visitors who don't see a section aren't asked its questions; without
-   * the Payment section, nothing is due. About you and Who’s coming are always shown.
-   */
-  showIf?: SectionRule | null
-  translations?: Partial<Record<FormLanguage, SectionTranslation>>
-}
-export type SectionRule = { question: string; answers: string[] }
-/** A price per person for some answers of a one-choice question asked once; other answers pay the main price. */
-export type PriceByAnswer = { question: string; prices: Array<{ answer: string; priceCents: number }> }
-export type RegistrationQuestion = {
-  id: string
-  /** The section it is asked in. */
-  section: string
-  label: string
-  type: QuestionType
-  required: boolean
-  options: string[]
-  help: string
-  /** Asked once for each person in the sign-up (a child's name, age, …) instead of once per sign-up. */
-  perPerson: boolean
-  /** A follow-up: asked only when an earlier question has this answer (`true`: a checkbox is checked). */
-  showIf: { question: string; answer: string | true } | null
-  translations?: Partial<Record<FormLanguage, QuestionTranslation>>
-}
-export type PaymentMethod = { kind: PaymentKind; handle: string; label: string }
-export type RegistrationSettings = {
-  enabled: boolean
-  opensAt: string | null
-  closesAt: string | null
-  /** Total people (not sign-ups) the event can take; null means unlimited. */
-  capacity: number | null
-  waitlist: boolean
-  maxPartySize: number
-  phone: PhoneMode
-  /** Price per person in the smallest currency unit; null means free. */
-  priceCents: number | null
-  /**
-   * Family pricing: the percent of the price paid by the 2nd, 3rd, … person signed up together.
-   * The last entry applies to everyone after it; empty means everyone pays the full price.
-   * [80, 50, 0] = first 100%, second 80%, third 50%, fourth and more free.
-   */
-  groupPricing: number[]
-  /** Prices that depend on an answer; family pricing applies to them too. */
-  priceBy: PriceByAnswer | null
-  currency: string
-  paymentInstructions: string
-  paymentMethods: PaymentMethod[]
-  /** About you first; Who’s coming present exactly when one sign-up may include several people. */
-  sections: RegistrationSection[]
-  questions: RegistrationQuestion[]
-  confirmationMessage: string
-  /** The language the form is written in; `translations` (and each question's and section's) hold the others. */
-  language: FormLanguage
-  translations: Partial<Record<FormLanguage, FormTranslation>>
-}
 export type AnswerValue = string | string[] | boolean | number
 export type RegistrationAnswer = { id: string; label: string; type: QuestionType; value: AnswerValue }
 /** One person in a sign-up: their answers to the questions asked for each person. */
@@ -110,15 +37,8 @@ export type RegistrationSubmission = {
   language: string
 }
 
-/** Families sign up together, so a new form takes up to this many people in one sign-up. */
-export const DEFAULT_PARTY_SIZE = 10
-
-export const LIMITS = {
-  questions: 30, options: 30, optionLength: 120, label: 200, help: 400,
-  paymentMethods: 6, handle: 120, methodLabel: 60, instructions: 2000, confirmation: 2000,
-  name: 120, email: 254, phone: 40, text: 500, paragraph: 4000, maxPartySize: 20, capacity: 100000,
-  priceCents: 10_000_000, groupPricing: 10, sections: 10, sectionTitle: 80,
-} as const
+/** What a form may hold, shared with the form builders. */
+export const LIMITS = FORM_LIMITS
 
 export class RegistrationError extends Error {
   status: number
@@ -462,9 +382,16 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
       confirmationMessage: cleanText(item.confirmationMessage, LIMITS.confirmation, `Confirmation message (${language})`),
       paymentInstructions: cleanText(item.paymentInstructions, LIMITS.instructions, `Payment instructions (${language})`),
     })) ?? {},
+    tools: normalizeTools(value.tools),
   }
   return settings
 }
+
+/** The organizers' pages this event uses, in their usual order; what is not known is left out. */
+export const normalizeTools = (raw: unknown): FormTool[] => Array.isArray(raw) ? FORM_TOOLS.filter(tool => raw.includes(tool)) : []
+
+/** The organizers' pages an event uses. They stay on while sign-up is closed: the people are still coming. */
+export const eventTools = (event: { registration?: unknown } | null | undefined): FormTool[] => normalizeTools((event?.registration as { tools?: unknown } | null | undefined)?.tools)
 
 /** Payload field validator: true or a message. */
 export function validateRegistrationField(value: unknown, recurrence?: unknown): true | string {
@@ -791,9 +718,18 @@ function rosterCsv(settings: RegistrationSettings | null, rows: RegistrationRow[
   return csvFile(lines)
 }
 
-export function emptyRegistrationSettings(language: FormLanguage = 'en'): RegistrationSettings {
-  return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: DEFAULT_PARTY_SIZE, phone: 'optional',
-    priceCents: null, groupPricing: [], priceBy: null, currency: 'USD', paymentInstructions: '', paymentMethods: [],
-    sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'people', kind: 'people', title: '', showIf: null }], questions: [], confirmationMessage: '',
-    language, translations: {} }
+export const emptyRegistrationSettings = (language: FormLanguage = 'en'): RegistrationSettings => emptyForm(language)
+
+/**
+ * A form being built, answered as the server would answer visitors, but with nothing saved or sent:
+ * without a submission, the form itself; with one, what that visitor would see next.
+ */
+export function previewForm(raw: unknown, submission?: unknown) {
+  const settings = normalizeRegistrationSettings({ ...(raw as object), enabled: true })!
+  if (submission === undefined) return { form: publicForm(settings), availability: { state: 'open', spotsLeft: settings.capacity, opensAt: null } }
+  // Checked and priced as the server would: required answers, sections the answers hide, the price for this sign-up.
+  const filled = normalizeSubmission(settings, submission)
+  const words = settingsInLanguage(settings, filled.language)
+  return { reference: 'PREVIEW', status: 'confirmed', name: filled.name, partySize: filled.partySize, manageUrl: '#preview', emailSent: true, confirmationMessage: words.confirmationMessage,
+    payment: paymentDetails(settingsFor(words, filled.answers), filled.partySize, 'PREVIEW') }
 }

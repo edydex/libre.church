@@ -263,6 +263,7 @@ body:has(.church-event--themed) { background: transparent; }
 .signups__summary { margin: 0; }
 .signups__statuses .segments__item { white-space: nowrap; font-size: .9rem; padding: .3rem .25rem; }
 .signups__top { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.signups__links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .signups__export { flex: none; min-height: 2.5rem; padding: .3rem 1rem; color: var(--text); text-decoration: none; }
 .export { max-width: 640px; }
 .export .field > span:not(.sr-only) { font-weight: 600; font-size: .95rem; }
@@ -321,6 +322,70 @@ body:has(.church-event--themed) { background: transparent; }
 .signup-edit__due { margin: 0; font-weight: 600; }
 .signup-edit__due .muted { font-weight: 400; }
 /* Teams at an event, check-in and messages: plain lists, one thin line between people. */
+/* Building a sign-up form: sections in order, a line per question that opens in place, and Save at the bottom. */
+.form-builder { padding-bottom: 5rem; }
+.form-builder textarea { min-height: 5rem; }
+.form-off { margin: 0; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; }
+.form-off .export__link { min-height: 0; }
+.form-writing { display: grid; gap: .5rem; }
+.form-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+.form-short { max-width: 14rem; }
+.form-switch { align-items: flex-start; padding: .35rem 0; font-weight: 600; }
+.form-switch input { margin-top: .15rem; }
+.form-switch small { display: block; font-size: .9rem; font-weight: 400; }
+.form-start { display: grid; gap: .6rem; }
+.form-start > p { margin: 0; }
+.form-choice { display: grid; gap: .15rem; width: 100%; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
+.form-choice span { color: var(--muted); font-size: .92rem; }
+.form-choice:hover { border-color: var(--accent); }
+.form-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding-top: 1rem; border-top: 1px solid var(--line); min-width: 0; }
+.form-section__head { display: flex; align-items: center; gap: .5rem; }
+.form-section__number { flex: none; min-width: 1.2rem; color: var(--muted); font-weight: 700; }
+.form-section__title { flex: 1; min-width: 0; min-height: 2.75rem; padding: .3rem .5rem; margin-left: -.3rem; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--text); font: inherit; font-weight: 700; font-size: 1.1rem; }
+.form-section__title:hover { border-color: var(--line); }
+.form-section__title:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.form-rule { min-height: 2rem; justify-self: start; text-align: left; font-size: .92rem; }
+.form-questions { list-style: none; margin: 0; padding: 0; }
+.form-question { border-top: 1px solid var(--line); min-width: 0; }
+.form-questions > li:last-child, div.form-question { border-bottom: 1px solid var(--line); }
+.form-question > button { display: grid; gap: .1rem; width: 100%; padding: .65rem 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.form-question > button strong { font-weight: 600; }
+.form-question > button:hover strong { color: var(--accent); }
+.form-question__editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: .9rem; margin: .3rem 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.form-question--open { border-top-color: transparent; }
+.form-question__editor h3 { margin: .3rem 0 -.3rem; font-size: 1.05rem; }
+.form-question__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; }
+.form-danger { color: var(--danger-text); }
+.form-icon { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
+.form-icon:disabled { opacity: .4; cursor: default; }
+.form-icon svg, .form-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.form-choices { display: grid; gap: .45rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.form-choices legend { padding: 0 0 .3rem; font-weight: 600; font-size: .95rem; }
+.form-choices > .export__link { justify-self: start; }
+.form-choices__row { display: flex; align-items: center; gap: .4rem; }
+.form-choices__row input { flex: 1; min-width: 0; }
+.form-choices__row input, .form-price input { min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.form-price { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 2.75rem; }
+.form-price > span:first-child { overflow-wrap: anywhere; }
+.form-price input { width: 7rem; flex: none; }
+.form-price__percent { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.form-price__percent input { width: 4.6rem; }
+.form-price__percent .muted { min-width: 3.6rem; text-align: right; }
+.form-method { display: grid; gap: .7rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.form-method .form-danger, .form-add { justify-self: start; }
+.form-presets { display: flex; flex-wrap: wrap; gap: .5rem; }
+.form-presets p { width: 100%; }
+.form-sections { display: grid; gap: .8rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.form-sections > .button { justify-self: start; }
+.form-preview { display: grid; gap: .8rem; }
+.form-preview .export__link { min-height: 0; }
+/* Above the app's own tabs at the bottom of the screen. */
+.form-bar { position: sticky; bottom: calc(4.4rem + env(safe-area-inset-bottom)); z-index: 4; display: grid; gap: .4rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.form-bar p { margin: 0; }
+.form-bar__row { display: flex; align-items: center; gap: .7rem; }
+.form-bar__steps { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
+.form-bar__steps .button { width: 2.75rem; padding: 0; }
+.form-bar__steps .export__link { margin-right: .4rem; }
 .people-nav .segments__item { display: grid; place-items: center; text-decoration: none; font-size: .92rem; padding: .3rem .25rem; }
 .team { display: grid; gap: .3rem; padding-top: .9rem; border-top: 1px solid var(--line); }
 .team h2 { margin: 0; }

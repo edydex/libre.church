@@ -5,7 +5,7 @@ import { useOnPull } from '../lib/cache.js'
 import { suggestTeams, teamTakes } from '../lib/teams.js'
 import { failureText, showToast } from '../lib/toast.js'
 import RowMenu from '../show/RowMenu.jsx'
-import EventPeopleNav from './EventPeopleNav.jsx'
+import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 
 // An event's teams, for its organizers: who is in each, who could not be placed and why, moving
 // someone by hand, and setting the teams up (whom each takes, its leaders, and what leaders see).
@@ -188,7 +188,7 @@ export default function TeamsPage() {
   return <section className="stack">
     {back}
     <h1 className="signups__title">{data.event.title}</h1>
-    <EventPeopleNav id={id} organizer />
+    <EventPeopleNav id={id} pages={data.pages ?? EVERY_PAGE.organizer} />
     {editing ? <SetUp data={data} id={id} onCancel={() => setEditing(false)} onSaved={result => { setData(result); setEditing(false); window.scrollTo(0, 0) }} />
       : data.teams.length ? <Teams data={data} id={id} onChange={setData} onEdit={() => { setEditing(true); window.scrollTo(0, 0) }} />
         : <>

@@ -2,6 +2,20 @@
 import type { WorkspaceLanguage } from './workspaceLanguage'
 
 export const russianWorkspaceText: Readonly<Record<string, string>> = {
+  "Form": "Форма",
+  "Language": "Язык",
+  "Signing up": "Регистрация",
+  "This event also uses": "Для этого события также нужны",
+  "Each one you turn on gets its own tab beside Sign-ups in the church app. Turning one off hides it and keeps what is in it.": "Всё, что вы включите, появится отдельной вкладкой рядом с «Регистрациями» в приложении церкви. Если выключить, вкладка скроется, а данные сохранятся.",
+  "Put people in teams by age and gender, each team with its own leaders.": "Распределите людей по командам по возрасту и полу; у каждой команды свои лидеры.",
+  "Check-in": "Отметка прихода",
+  "Mark who is here each day, and who picked them up.": "Отмечайте, кто пришёл в каждый из дней и кто их забрал.",
+  "Messages": "Сообщения",
+  "Email everyone who signed up, one team, or those who haven’t paid.": "Пишите всем, кто зарегистрировался, одной команде или тем, кто ещё не оплатил.",
+  "Who signs up": "Кто регистрируется",
+  "Each person signs up on their own.": "Каждый регистрируется сам.",
+  "Let one sign-up include several people": "Разрешить регистрировать нескольких людей сразу",
+  "Add a price and ways to pay": "Добавить цену и способы оплаты",
   "Which screens will you use?": "Какие экраны будут использоваться?",
   "Audience screen": "Экран для зала",
   "Current slide + what’s next": "Текущий слайд и следующий",

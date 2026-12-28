@@ -8,6 +8,7 @@ import { useProfile } from './lib/profile.js'
 import { ChurchProvider, useChurchState } from './ChurchContext.jsx'
 import { CalendarPage, EventPage } from './pages/CalendarPage.jsx'
 import EventEditPage from './pages/EventEditPage.jsx'
+import FormPage from './pages/form/FormPage.jsx'
 import SignupsPage from './pages/SignupsPage.jsx'
 import SignupsExportPage from './pages/SignupsExportPage.jsx'
 import TeamsPage from './pages/TeamsPage.jsx'
@@ -104,6 +105,7 @@ function Shell() {
         <Route path="/" element={<Navigate to="/calendar" replace />} />
         <Route path="/events/new" element={<EventEditPage />} />
         <Route path="/events/:id/edit" element={<EventEditPage />} />
+        <Route path="/events/:id/form/:tab?" element={<FormPage />} />
         <Route path="/events/:id/sign-ups" element={<SignupsPage />} />
         <Route path="/events/:id/sign-ups/export" element={<SignupsExportPage />} />
         <Route path="/events/:id/teams" element={<TeamsPage />} />

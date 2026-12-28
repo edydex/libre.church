@@ -92,8 +92,25 @@ test('a leader checks a child in and out, and writes to the families', { timeout
 test('the administrator adds an event, gives access and refunds', { timeout: 90_000 }, async () => {
   const [admin, guest, leader] = await Promise.all([visit('admin', '/events/new'), visit('guest', '/calendar'), visit('lead2', `/events/${camp}`)])
   await admin.getByLabel('Title').fill('Picnic'); await admin.getByLabel('Who can see it').selectOption('public'); await admin.getByLabel('People sign up on the event page').check()
-  await admin.getByRole('button', { name: 'Add event' }).click()
+  // Its form, built in the app: one question of its own, and only the extra page it needs.
+  await admin.getByRole('button', { name: 'Next: the sign-up form' }).click()
+  await admin.getByRole('button', { name: /A simple form/ }).click()
+  await admin.getByRole('button', { name: '+ Add a question', exact: true }).click()
+  await admin.getByLabel('Question', { exact: true }).fill('What will you bring?')
+  await admin.getByRole('link', { name: 'Form settings' }).click()
+  for (const name of [/Teams/, /Check-in/, /Messages/]) assert.equal(await admin.getByRole('checkbox', { name }).isChecked(), false)
+  await admin.getByRole('checkbox', { name: /Messages/ }).check()
+  await admin.getByRole('link', { name: 'Preview' }).click()
+  await admin.getByLabel(/What will you bring/).waitFor()
+  await admin.getByRole('button', { name: 'Save', exact: true }).click(); await admin.getByText('Saved', { exact: true }).waitFor()
+  const picnic = /events\/(\d+)\/form/.exec(admin.url())[1]
+  await admin.goto(at('admin', `/events/${picnic}/sign-ups`))
+  const tabs = admin.getByRole('navigation', { name: 'People at this event' })
+  await tabs.waitFor()
+  assert.deepEqual(await tabs.getByRole('link').allTextContents(), ['Sign-ups', 'Messages'])
   await guest.getByText('Picnic').first().waitFor()
+  const form = await visit('guest', `/events/${picnic}`)
+  await form.getByLabel(/What will you bring/).waitFor(); await form.close()
 
   const work = await visit('admin', '/admin/people', 1)
   await work.getByLabel('Access for Galina Frost').selectOption('leader')

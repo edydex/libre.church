@@ -9,7 +9,8 @@ import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { deliverEventMessage, type MessageRecipient } from '@/lib/eventMessageEmail'
 import { eventAbilities } from '@/lib/eventOrganizers'
-import { asksForPayment, formatMoney, registrationReference, storedRegistrationSettings, type RegistrationSettings } from '@/lib/eventRegistration'
+import { peoplePages } from '@/lib/eventPages'
+import { asksForPayment, eventTools, formatMoney, registrationReference, storedRegistrationSettings, type FormTool, type RegistrationSettings } from '@/lib/eventRegistration'
 import { registrationEmailEnabled } from '@/lib/eventRegistrationEmail'
 import { ledEventTeams, upcomingLedTeams } from '@/lib/eventTeamAccess'
 import {
@@ -61,12 +62,14 @@ async function openEvent(req: PayloadRequest) {
     where: { and: [{ id: { equals: id } }, { community: { equals: signed.communityId } }] } })).docs[0] as Record<string, any> | undefined
   if (!event) throw new TeamsError(404, 'This event was not found.')
   const abilities = await eventAbilities(req.payload, signed.access, event.id, req)
-  const leads = await ledEventTeams(req.payload, signed.user.id, event.id)
+  const tools = eventTools(event)
+  // Teams turned off in Form settings: they are kept, and nobody leads one meanwhile.
+  const leads = tools.includes('teams') ? await ledEventTeams(req.payload, signed.user.id, event.id) : []
   if (!abilities.signups && !leads.length) throw new TeamsError(403, 'Only this event’s organizers and team leaders can see this.')
   const zone = canonicalTimeZone(event.timeZone) || 'UTC'
   // A whole-day event ends at the midnight after its last day; any other, at the minute it ends.
   const last = event.endsAt ? localDate(new Date(Date.parse(event.endsAt) - 1).toISOString(), zone) : localDate(event.startsAt, zone)
-  return { ...signed, event, abilities, leads, form: storedRegistrationSettings(event.registration), days: eventDays(localDate(event.startsAt, zone), last), zone }
+  return { ...signed, event, abilities, leads, tools, form: storedRegistrationSettings(event.registration), days: eventDays(localDate(event.startsAt, zone), last), zone }
 }
 type Opened = Awaited<ReturnType<typeof openEvent>>
 
@@ -78,6 +81,14 @@ function setsUp(opened: Opened) {
   if (!opened.abilities.organizers) throw new TeamsError(403, 'Only administrators, people with “All sign-ups” and this event’s organizers set up its teams.')
 }
 
+const TOOL_NAMES: Record<FormTool, string> = { teams: 'Teams are', 'check-in': 'Check-in is', messages: 'Messages are' }
+/** Teams, Check-in and Messages each work while the event uses them. */
+function uses(opened: Opened, tool: FormTool) {
+  if (!opened.tools.includes(tool)) throw new TeamsError(404, `${TOOL_NAMES[tool]} not turned on for this event.${opened.abilities.edit ? ' Turn it on in Form settings.' : ''}`)
+}
+/** The pages this person can go between. Whoever reads this has people to see, so the event has sign-ups. */
+const pagesOf = (opened: Opened) => peoplePages(opened.event, true, opened.abilities.signups)
+
 type State = {
   settings: TeamSettings; teams: EventTeam[]; leaders: Map<number, number[]>; placements: Placement[]
   rows: Map<number, SignupRow & { language?: string | null; amountDueCents?: number | null }>; people: Participant[]
@@ -88,7 +99,7 @@ async function readState(req: PayloadRequest, opened: Opened): Promise<State> {
   const stored = (await rowsOf(req, sql`SELECT "settings" FROM "event_team_settings" WHERE "event_id" = ${event}`))[0]?.settings
   const settings = normalizeTeamSettings(stored, opened.form)
   const nullable = (value: unknown) => value === null || value === undefined ? null : Number(value)
-  const teams = (await rowsOf(req, sql`SELECT * FROM "event_teams" WHERE "event_id" = ${event} ORDER BY "position", "id"`)).map(row => ({
+  const teams = !opened.tools.includes('teams') ? [] : (await rowsOf(req, sql`SELECT * FROM "event_teams" WHERE "event_id" = ${event} ORDER BY "position", "id"`)).map(row => ({
     id: Number(row.id), name: String(row.name), gender: row.gender === null ? null : String(row.gender), ageFrom: nullable(row.age_from), ageTo: nullable(row.age_to), size: nullable(row.size) }))
   const leaders = new Map<number, number[]>()
   for (const row of await rowsOf(req, sql`SELECT l."team_id", l."person_id" FROM "event_team_leaders" l JOIN "event_teams" t ON t."id" = l."team_id" WHERE t."event_id" = ${event} ORDER BY l."person_id"`)) {
@@ -140,7 +151,7 @@ async function organizerView(req: PayloadRequest, opened: Opened, state: State) 
   const listed = await churchPeople(req, opened.communityId)
   const cards = new Map(listed.map(person => [Number(person.id), person]))
   return {
-    event: { id: opened.event.id, title: opened.event.title }, canSetUp: opened.abilities.organizers, takesSignups: Boolean(opened.form),
+    event: { id: opened.event.id, title: opened.event.title }, pages: pagesOf(opened), canSetUp: opened.abilities.organizers, takesSignups: Boolean(opened.form),
     settings: state.settings,
     questions: (opened.form?.questions ?? []).map(({ id, label, type, options, perPerson }) => ({ id, label, type, options, perPerson })),
     teams: state.teams.map(team => ({ ...team, leaders: (state.leaders.get(team.id) ?? []).flatMap(id => cards.get(id) ?? []),
@@ -234,7 +245,7 @@ function audiences(opened: Opened, state: State): Audience[] {
 async function messagesView(req: PayloadRequest, opened: Opened, state: State) {
   const sent = await rowsOf(req, sql`SELECT * FROM "event_messages" WHERE "event_id" = ${Number(opened.event.id)} ORDER BY "created_at" DESC, "id" DESC LIMIT 100`)
   return {
-    event: { id: opened.event.id, title: opened.event.title }, all: opened.abilities.signups, emailEnabled: registrationEmailEnabled(), replyTo: opened.user.email || null,
+    event: { id: opened.event.id, title: opened.event.title }, pages: pagesOf(opened), all: opened.abilities.signups, emailEnabled: registrationEmailEnabled(), replyTo: opened.user.email || null,
     audiences: audiences(opened, state).map(({ kind, team, name, recipients }) => ({ kind, team, name, families: recipients.length,
       madeUp: recipients.filter(to => madeUpAddress(to.email)).length })),
     // Leaders see what was written to their own teams.
@@ -252,12 +263,14 @@ export const eventTeamEndpoints: Endpoint[] = [
   endpoint('/community/manage/events/:id/teams', 'get', 'Opening teams failed', async req => {
     const opened = await openEvent(req)
     organizer(opened)
+    uses(opened, 'teams')
     return json(req, await organizerView(req, opened, await settled(req, opened)))
   }),
 
   endpoint('/community/manage/events/:id/teams', 'put', 'Saving teams failed', async req => {
     const opened = await openEvent(req)
     setsUp(opened)
+    uses(opened, 'teams')
     const body = await readBody(req)
     const settings = normalizeTeamSettings(body.settings, opened.form)
     const genders = opened.form?.questions.find(question => question.id === settings.genderQuestion)?.options ?? []
@@ -293,6 +306,7 @@ export const eventTeamEndpoints: Endpoint[] = [
   endpoint('/community/manage/events/:id/teams/place', 'post', 'Moving someone failed', async req => {
     const opened = await openEvent(req)
     organizer(opened)
+    uses(opened, 'teams')
     const body = await readBody(req)
     const state = await settled(req, opened)
     const person = state.people.find(item => item.registration === Number(body.registration) && item.person === Number(body.person))
@@ -310,6 +324,7 @@ export const eventTeamEndpoints: Endpoint[] = [
   endpoint('/community/manage/events/:id/teams/again', 'post', 'Placing everyone again failed', async req => {
     const opened = await openEvent(req)
     organizer(opened)
+    uses(opened, 'teams')
     await transactionDatabase(req).execute(sql`DELETE FROM "event_team_members" m USING "event_registrations" r
       WHERE r."id" = m."registration_id" AND r."event_id" = ${Number(opened.event.id)} AND m."by_hand" = false`)
     return json(req, await organizerView(req, opened, await settled(req, opened)))
@@ -318,13 +333,14 @@ export const eventTeamEndpoints: Endpoint[] = [
   // A leader's own team. An organizer sees any team exactly as its leaders do (?team=…).
   endpoint('/community/events/:id/my-teams', 'get', 'Opening a team failed', async req => {
     const opened = await openEvent(req)
+    uses(opened, 'teams')
     const state = await settled(req, opened)
     const asked = query(req, 'team')
     const teams = visibleTeams(opened, state, asked)
     const placed = teamOf(state)
     const cards = new Map((await churchPeople(req, opened.communityId)).map(person => [Number(person.id), person]))
     return json(req, {
-      event: { id: opened.event.id, title: opened.event.title }, preview: teams.some(team => !opened.leads.includes(team.id)),
+      event: { id: opened.event.id, title: opened.event.title }, pages: peoplePages(opened.event, true, false), preview: teams.some(team => !opened.leads.includes(team.id)),
       teams: teams.map(team => ({ id: team.id, name: team.name, gender: team.gender, ageFrom: team.ageFrom, ageTo: team.ageTo,
         leaders: (state.leaders.get(team.id) ?? []).flatMap(id => cards.get(id)?.name ?? []),
         members: state.people.filter(person => placed.get(participantKey(person))?.team === team.id)
@@ -341,7 +357,7 @@ export const eventTeamEndpoints: Endpoint[] = [
       where: { id: { in: led.map(item => item.event) } } })).docs as unknown as Array<Record<string, any>> : []
     return json(req, { teams: led.flatMap(({ event, teams }) => {
       const found = events.find(item => Number(item.id) === event)
-      if (!found) return []
+      if (!found || !eventTools(found).includes('teams')) return []
       return [{ event: { id: event, title: found.title, date: localDate(found.startsAt, canonicalTimeZone(found.timeZone) || 'UTC') }, teams }]
     }) })
   }),
@@ -349,6 +365,7 @@ export const eventTeamEndpoints: Endpoint[] = [
   // Who is here on one day of the event.
   endpoint('/community/events/:id/check-in', 'get', 'Opening check-in failed', async req => {
     const opened = await openEvent(req)
+    uses(opened, 'check-in')
     const state = await settled(req, opened)
     const day = checkInDay(opened, query(req, 'day'))
     const marks = new Map((await rowsOf(req, sql`SELECT c.* FROM "event_check_ins" c JOIN "event_registrations" r ON r."id" = c."registration_id"
@@ -356,7 +373,7 @@ export const eventTeamEndpoints: Endpoint[] = [
     const names = new Map(state.teams.map(team => [team.id, team.name]))
     const phones = opened.abilities.signups || state.settings.leadersSee.includes(CONTACT_PHONE)
     return json(req, {
-      event: { id: opened.event.id, title: opened.event.title, timeZone: opened.zone }, day, days: opened.days, all: opened.abilities.signups,
+      event: { id: opened.event.id, title: opened.event.title, timeZone: opened.zone }, pages: pagesOf(opened), day, days: opened.days, all: opened.abilities.signups,
       asksPickup: state.settings.pickupQuestion !== null,
       people: checkInPeople(opened, state).map(({ person, team }) => {
         const row = state.rows.get(person.registration)!
@@ -370,6 +387,7 @@ export const eventTeamEndpoints: Endpoint[] = [
   // Checked in, picked up, or the last of those taken back.
   endpoint('/community/events/:id/check-in', 'post', 'Check-in failed', async req => {
     const opened = await openEvent(req)
+    uses(opened, 'check-in')
     const body = await readBody(req)
     const day = checkInDay(opened, body.day)
     const state = await settled(req, opened)
@@ -395,12 +413,14 @@ export const eventTeamEndpoints: Endpoint[] = [
 
   endpoint('/community/events/:id/messages', 'get', 'Opening messages failed', async req => {
     const opened = await openEvent(req)
+    uses(opened, 'messages')
     return json(req, await messagesView(req, opened, await settled(req, opened)))
   }),
 
   // Email families. The answer comes at once; the copies go out one by one after it.
   endpoint('/community/events/:id/messages', 'post', 'Sending a message failed', async req => {
     const opened = await openEvent(req)
+    uses(opened, 'messages')
     const body = await readBody(req)
     const clean = (value: unknown) => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() : ''
     const subject = clean(body.subject).replace(/\s+/g, ' '), text = clean(body.body)

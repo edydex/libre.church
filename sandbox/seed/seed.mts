@@ -122,7 +122,7 @@ async function camp() {
   const event = await create('events', { community: church.id, title: 'Детский лагерь · Kids Camp', allDay: true, startsAt: moment(monday), endsAt: moment(later(monday, 5)), timeZone: zone, visibility: 'public', recurrence: 'none',
     location: 'Church campus', coverPreset: 'summer', description: 'Пять дней игр, поделок и библейских историй для детей 6–12 лет.\nFive days of games, crafts and Bible stories for ages 6 to 12.',
     organizers: [{ person: await personOf('event'), role: 'organizer' }],
-    registration: { enabled: true, opensAt: null, closesAt: null, capacity: 40, waitlist: true, maxPartySize: 8, phone: 'required', priceCents: 15000, groupPricing: [80, 50], priceBy: null, currency: 'USD', paymentInstructions: '', paymentMethods,
+    registration: { enabled: true, tools: ['teams', 'check-in', 'messages'], opensAt: null, closesAt: null, capacity: 40, waitlist: true, maxPartySize: 8, phone: 'required', priceCents: 15000, groupPricing: [80, 50], priceBy: null, currency: 'USD', paymentInstructions: '', paymentMethods,
       sections: [
         { id: 'parent', kind: 'about', title: 'Parent', showIf: null, translations: { ru: { title: 'Родитель' } } }, { id: 'children', kind: 'people', title: 'Children', showIf: null, translations: { ru: { title: 'Дети' } } },
         { id: 'safety', kind: 'custom', title: 'Safety and permission', showIf: null, translations: { ru: { title: 'Безопасность и согласие' } } }, { id: 'payment', kind: 'payment', title: '', showIf: null }],
@@ -138,7 +138,7 @@ async function camp() {
       confirmationMessage: 'Thank you! We’ll send the packing list a week before camp.', language: 'en', translations: { ru: { confirmationMessage: 'Спасибо! За неделю до лагеря мы пришлём список вещей.' } } } })
   const retreatDay = next(6, later(today, 45))
   const retreat = await create('events', { community: church.id, title: 'Youth winter retreat', allDay: true, startsAt: moment(retreatDay), endsAt: moment(later(retreatDay, 3)), timeZone: zone, visibility: 'public', recurrence: 'none', location: 'Pine Lake Camp', coverPreset: 'winter', description: 'A weekend away for grades 7 to 12.',
-    registration: { enabled: true, capacity: 30, waitlist: true, maxPartySize: 1, phone: 'optional', priceCents: 9000, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods, language: 'en', confirmationMessage: '',
+    registration: { enabled: true, tools: ['messages'], capacity: 30, waitlist: true, maxPartySize: 1, phone: 'optional', priceCents: 9000, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods, language: 'en', confirmationMessage: '',
       sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'questions', kind: 'custom', title: '', showIf: null }, { id: 'payment', kind: 'payment', title: '', showIf: null }],
       questions: [{ id: 'shirt', section: 'questions', label: 'T-shirt size', type: 'choice', required: true, options: ['S', 'M', 'L', 'XL'], perPerson: false }] } })
   const gameDay = next(6, later(today, 3))
