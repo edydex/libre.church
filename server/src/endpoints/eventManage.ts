@@ -1,5 +1,5 @@
-// Events from the church app (libre.church): add an event, change it, choose its organizers, and
-// see who signed up. The app shows less than the workspace (no question editor, files or serving
+// Events from the church app (libre.church): add an event, change it, build its sign-up form, choose
+// its organizers, and see who signed up. The app shows less than the workspace (no files or serving
 // teams); everything here goes through the same access rules as the workspace, as the signed-in
 // person, so "Events", "All sign-ups" and each event's organizers mean the same in both places.
 import { headersWithCors, ValidationError, type Endpoint, type PayloadRequest } from 'payload'
@@ -7,7 +7,8 @@ import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { isCoverPreset } from '@/lib/coverPresets'
 import { eventAbilities, normalizeOrganizers, organizedEvents, type EventAbilities } from '@/lib/eventOrganizers'
-import { answerText, asksForPayment, emptyRegistrationSettings, publicForm, REGISTRATION_STATUSES, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
+import { answerText, asksForPayment, emptyRegistrationSettings, eventTools, normalizeRegistrationSettings, previewForm, publicForm, REGISTRATION_STATUSES, RegistrationError, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
+import { hasSignups, peoplePages } from '@/lib/eventPages'
 import { confirmCheckouts, stripeKeyFor } from '@/endpoints/stripe'
 import { relationId } from '@/lib/peopleProfiles'
 import { initials, photoUrl } from '@/lib/peoplePhotos'
@@ -25,7 +26,7 @@ function json(req: PayloadRequest, body: unknown, status = 200) {
 }
 
 function failure(req: PayloadRequest, error: unknown, what: string) {
-  if (error instanceof ManageError) return json(req, { error: error.message, field: error.field }, error.status)
+  if (error instanceof ManageError || error instanceof RegistrationError) return json(req, { error: error.message, field: error.field }, error.status)
   if (error instanceof ValidationError) {
     const first = (error.data as { errors?: Array<{ path?: string; message?: string }> } | undefined)?.errors?.[0]
     return json(req, { error: first?.message || 'Check the event’s details.', field: first?.path }, 400)
@@ -132,9 +133,15 @@ function changes(body: Record<string, unknown>, event: Record<string, any> | nul
     if (until !== null && until !== '' && !validDate(until)) throw new ManageError(400, 'Choose a valid last date.', 'repeatUntil')
     data.repeatUntil = until || null
   }
-  if ('signup' in body) {
-    // On, off, the number of places and when it closes. The questions and prices stay as the
-    // workspace's form builder left them; a new form asks for a name and email.
+  if ('form' in body) {
+    // The whole form, from the app's form builder. An event has one way to sign up: a form here takes the place of a Zeffy one.
+    const form = normalizeRegistrationSettings(body.form)
+    if (!form) throw new ManageError(400, 'The form is empty.', 'form')
+    data.registration = form
+    if (form.enabled && event?.zeffyUrl) data.zeffyUrl = null
+  } else if ('signup' in body) {
+    // From an app without the form builder: on, off, the number of places and when it closes. The
+    // questions and prices stay as they are; a new form asks for a name and email.
     const signup = body.signup && typeof body.signup === 'object' ? body.signup as Record<string, unknown> : null
     const current = storedRegistrationSettings(event?.registration)
     if (!signup || signup.enabled !== true) data.registration = current ? { ...current, enabled: false } : null
@@ -184,13 +191,18 @@ async function counts(req: PayloadRequest, eventId: number | string) {
 /** The full event as the app's editor needs it, with what this person may do. */
 async function manageView(req: PayloadRequest, signed: Awaited<ReturnType<typeof signedIn>>, event: Record<string, any>, abilities: EventAbilities) {
   const workspace = (await workspaceAccess(req)).permissions.has('events')
+  const settings = storedRegistrationSettings(event.registration)
   return {
+    // The sign-up form for the app's form builder, or null while the event has none.
+    form: abilities.edit ? settings : null, builds: true, zeffy: !settings?.enabled && Boolean(event.zeffyUrl),
+    onlinePayments: abilities.edit ? (await stripeKeyFor(req))?.mode ?? null : null,
+    pages: peoplePages(event, await hasSignups(req, event), abilities.signups),
     event: editable(event, canonicalTimeZone(signed.church.timeZone) || 'UTC'),
     can: { edit: abilities.edit, signups: abilities.signups, organizers: abilities.organizers, role: abilities.role },
     organizers: abilities.edit || abilities.signups ? await organizersOf(req, event) : [],
     // Counts only; names stay with those who may see sign-ups.
-    counts: storedRegistrationSettings(event.registration) ? await counts(req, event.id) : null,
-    // The question editor, payments and files are in the workspace.
+    counts: settings ? await counts(req, event.id) : null,
+    // Files and serving teams are in the workspace.
     workspaceUrl: workspace && abilities.edit ? `${publicUrl}/admin/collections/events/${encodeURIComponent(String(event.id))}` : null,
   }
 }
@@ -223,7 +235,7 @@ export const eventManageEndpoints: Endpoint[] = [
     try {
       const signed = await signedIn(req)
       const organized = await organizedEvents(req.payload, signed.access.user!.id, req)
-      return json(req, { canAdd: signed.access.can('events'), allSignups: signed.access.can('signups'),
+      return json(req, { canAdd: signed.access.can('events'), builds: true, allSignups: signed.access.can('signups'),
         organizing: [...organized].map(([event, role]) => ({ event, role })) })
     } catch (error) { return failure(req, error, 'Event management failed') }
   } },
@@ -273,6 +285,17 @@ export const eventManageEndpoints: Endpoint[] = [
     } catch (error) { return failure(req, error, 'Changing an event failed') }
   } },
 
+  // The form being built as visitors would see it, and what they would see after sending it. Nothing is saved.
+  { path: '/community/manage/form-preview', method: 'post', handler: async req => {
+    try {
+      const signed = await signedIn(req)
+      const organizes = [...(await organizedEvents(req.payload, signed.access.user!.id, req)).values()].includes('organizer')
+      if (!signed.access.can('events') && !organizes) throw new ManageError(403, 'Only people who organize events build sign-up forms.')
+      const body = await readBody(req)
+      return json(req, previewForm(body.form, body.submission))
+    } catch (error) { return failure(req, error, 'Previewing a form failed') }
+  } },
+
   // People who can be chosen as organizers.
   { path: '/community/manage/people', method: 'get', handler: async req => {
     try {
@@ -288,7 +311,8 @@ export const eventManageEndpoints: Endpoint[] = [
     try {
       const signed = await signedIn(req)
       const event = await eventOf(req, signed.communityId, req.routeParams?.id)
-      if (!(await eventAbilities(req.payload, signed.access, event.id, req)).signups) throw new ManageError(403, 'Only this event’s organizers can see its sign-ups.')
+      const abilities = await eventAbilities(req.payload, signed.access, event.id, req)
+      if (!abilities.signups) throw new ManageError(403, 'Only this event’s organizers can see its sign-ups.')
       const settings = storedRegistrationSettings(event.registration)
       const stripe = settings?.paymentMethods.some(method => method.kind === 'stripe') ? await stripeKeyFor(req) : null
       const list = () => req.payload.find({ collection: 'event-registrations', depth: 0, limit: 5000, pagination: false, overrideAccess: true, req,
@@ -302,8 +326,9 @@ export const eventManageEndpoints: Endpoint[] = [
       return json(req, {
         event: { id: event.id, title: event.title }, currency: settings?.currency || 'USD', capacity: settings?.capacity ?? null,
         form: settings ? publicForm(settings) : null,
-        // What this server offers for the event besides the list; an older one says nothing.
-        offers: ['teams', 'check-in', 'messages'], onlinePayments: stripe?.mode ?? null,
+        // The pages about the event's people, as its organizers chose in Form settings; an older server says nothing.
+        // (`offers` is for an app that was opened before `pages`.)
+        pages: peoplePages(event, rows.docs.length > 0, true), offers: eventTools(event), canBuild: abilities.edit, onlinePayments: stripe?.mode ?? null,
         signups: (rows.docs as Array<Record<string, any>>).map(row => ({
           id: row.id, status: row.status, name: row.name, email: row.email || null, phone: row.phone || null, partySize: Number(row.partySize) || 1,
           amountDueCents: row.amountDueCents ?? null, toPay: asksForPayment(settings, row), paid: Boolean(row.paid), paidNote: row.paidNote || '', createdAt: row.createdAt,

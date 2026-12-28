@@ -1,5 +1,7 @@
 import { eventAbilities } from '@/lib/eventOrganizers'
 import { ledEventTeams } from '@/lib/eventTeamAccess'
+import { hasSignups, takesSignups } from '@/lib/eventPages'
+import { eventTools, storedRegistrationSettings } from '@/lib/eventRegistration'
 import { eventFileLinks } from '@/endpoints/eventFiles'
 import { headersWithCors, type Endpoint, type PayloadRequest, type Where } from 'payload'
 import { sql } from 'drizzle-orm'
@@ -145,10 +147,11 @@ export const calendarEndpoints: Endpoint[] = [
       // Files the viewer may download on this date, each with its own expiring link.
       const files = await eventFileLinks(req, doc.id, access, doc.recurrence && doc.recurrence !== 'none' ? occurrenceDate : null)
       const can = access.authenticated ? await eventAbilities(req.payload, access, doc.id, req) : null
-      const team = access.authenticated && access.user ? (await ledEventTeams(req.payload, access.user.id, doc.id)).length > 0 : false
+      const team = access.authenticated && access.user && eventTools(doc).includes('teams') ? (await ledEventTeams(req.payload, access.user.id, doc.id)).length > 0 : false
+      const signups = Boolean(can?.signups) && takesSignups(doc, await hasSignups(req, doc))
       return json(req, { event: { ...event, files }, authenticated: access.authenticated, canManage: access.can('events'),
-        // What the app offers on this event: Edit, Sign-ups, and the team they lead.
-        can: can ? { edit: can.edit, signups: can.signups, team } : null })
+        // What the app offers on this event: Edit, the sign-up form ("add" while there is none), Sign-ups once there are any, and the team they lead.
+        can: can ? { edit: can.edit, form: !can.edit || (doc.recurrence && doc.recurrence !== 'none') ? null : storedRegistrationSettings(doc.registration) || doc.zeffyUrl ? 'change' : 'add', signups, team } : null })
     } catch (error) { req.payload.logger.error({ err: error }, 'Event details failed'); return json(req, { error: 'Could not load this event. Please try again.' }, 500) }
   } })),
   // Calendar subscriptions: public events for everyone, every event behind the members' private link.

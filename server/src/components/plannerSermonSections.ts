@@ -1,4 +1,4 @@
-import { isReadingGroup, isSongGroup } from './plannerReadingGroups'
+import { isOwnSection } from './plannerReadingGroups'
 
 type Project = Record<string, any>
 export const isSermonTitle = (item: any): boolean => item?.kind === 'sermon'
@@ -16,7 +16,7 @@ export function withinSermon(project:Project,selectedId:string|null):boolean {
 }
 
 function endsSermon(project: Project, item: any): boolean {
-  return item.kind === 'song' || isSongGroup(project, item) || isReadingGroup(project, item)
+  return item.kind === 'song' || isOwnSection(project, item)
     || item.presetId === 'wotbc-reading-title'
     || item.kind === 'bible' && !['wotbc-sermon-scripture','wotbc-sermon-verse'].includes(item.presetId)
     || item.kind === 'group' && (item.groupKind === 'sermon'
@@ -25,7 +25,7 @@ function endsSermon(project: Project, item: any): boolean {
 
 /** A section divider made by hand (the planner's "Section divider", libre.show's too). */
 export const isSectionDivider = (project: Project, item: any): boolean => item?.kind === 'group' && item.groupKind === 'section'
-  && String(item.id).startsWith('group-') && !isSongGroup(project, item) && !isReadingGroup(project, item)
+  && String(item.id).startsWith('group-') && !isOwnSection(project, item)
 
 /** The slide order defines sermon boundaries, represented by standard groups
  * understood by SyncShow. No cue, slide, source text or media is removed. */

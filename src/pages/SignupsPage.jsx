@@ -7,7 +7,7 @@ import { pays } from '../lib/signupExport.js'
 import { paymentTotals } from '../lib/teams.js'
 import { failureText, showToast } from '../lib/toast.js'
 import RowMenu from '../show/RowMenu.jsx'
-import EventPeopleNav from './EventPeopleNav.jsx'
+import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 import SignupEdit from './SignupEdit.jsx'
 
 // Who signed up for one event, for its organizers: find someone, see their answers, mark paid,
@@ -145,11 +145,14 @@ export default function SignupsPage() {
     <div className="signups__top">
       <div>
         <h1 className="signups__title">{data.event.title}</h1>
-        <p className="muted signups__summary">{data.signups.length ? signupSummary(data.signups, { ...data, owed: !paymentTotals(data.signups) }) : 'No one has signed up yet.'}</p>
+        <p className="muted signups__summary">{data.signups.length ? signupSummary(data.signups, { ...data, owed: !paymentTotals(data.signups) }) : data.pages?.length === 0 ? 'This event has no sign-up form.' : 'No one has signed up yet.'}</p>
       </div>
-      {data.signups.length > 0 && <Link className="button signups__export" to={`/events/${encodeURIComponent(id)}/sign-ups/export`}>Export</Link>}
+      <div className="signups__links">
+        {data.canBuild && data.pages.length > 0 && <Link className="button signups__export" to={`/events/${encodeURIComponent(id)}/form/settings`}>Form settings</Link>}
+        {data.signups.length > 0 && <Link className="button signups__export" to={`/events/${encodeURIComponent(id)}/sign-ups/export`}>Export</Link>}
+      </div>
     </div>
-    {data.offers?.includes('teams') && <EventPeopleNav id={id} organizer />}
+    <EventPeopleNav id={id} pages={data.pages ?? (data.offers?.includes('teams') ? EVERY_PAGE.organizer : [])} />
     {data.signups.length > 0 && <Payments data={data} />}
     {data.signups.length > 0 && <>
       <div className="segments signups__statuses" role="tablist" aria-label="Sign-ups">

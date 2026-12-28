@@ -45,5 +45,5 @@ export async function addFamily({ ask, eventId, stripe }) {
   const body = inventFamily(opened.form)
   const result = await ask('POST', `community/calendar/events/${eventId}/registration`, body)
   const checkout = /cs_test_[A-Za-z0-9]+/.exec(result.payment?.checkoutUrl || '')?.[0]
-  return { name: body.name, email: body.email, result, pay: checkout && Math.random() < 0.7 ? () => stripe.pay(checkout, { number: '4242424242424242', name: body.name, email: body.email }) : null }
+  return { name: body.name, email: body.email, result, pay: checkout && Math.random() < 0.7 ? () => stripe.pay(checkout, { number: '4242424242424242', expires: '12 / 34', cvc: '123', name: body.name, email: body.email }) : null }
 }

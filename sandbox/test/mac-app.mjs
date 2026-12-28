@@ -1,16 +1,15 @@
 // Opens the installed app as a person would and checks that it works and leaves nothing behind.
 //   node test/mac-app.mjs "/Applications/libre.church sandbox.app/Contents/MacOS/Electron" [picture.png] [more arguments for the program]
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
+import { left } from './left.mjs'
 
 const [executablePath, picture, ...args] = process.argv.slice(2), home = process.env.SANDBOX_HOME || join(homedir(), '.libre.church-sandbox')
 const step = text => console.log(`✔ ${text}`)
-const left = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter(line => line.includes(home) && !line.includes('mac-app.mjs') && !/^\s*\d+ (\/bin\/)?(ba|z)?sh /.test(line))
 
-const program = await _electron.launch({ executablePath, args, timeout: 60_000 })
+const program = await _electron.launch({ executablePath, args, timeout: 60_000, env: { ...process.env, SANDBOX_GITHUB: 'http://127.0.0.1:9' } }) // looking for updates: see mac-update.mjs
 const desk = await program.firstWindow()
 const problems = []
 desk.on('pageerror', error => problems.push(error.message)); desk.on('dialog', dialog => dialog.accept())
@@ -50,9 +49,9 @@ assert.doesNotMatch(agent, /Electron|sandbox/i)
 
 await desk.locator('button[data-view="4"]').click(); await desk.waitForTimeout(1500)
 if (picture) await desk.screenshot({ path: picture })
-assert.ok(left().length > 0)
+assert.ok(left(home).length > 0)
 await program.close()
-for (let tries = 0; tries < 20 && left().length; tries++) await new Promise(done => setTimeout(done, 500))
-assert.deepEqual(left(), [])
+for (let tries = 0; tries < 20 && left(home).length; tries++) await new Promise(done => setTimeout(done, 500))
+assert.deepEqual(left(home), [])
 step('quitting stops everything')
 assert.deepEqual(problems, [])

@@ -49,11 +49,11 @@ time, run `npm run sandbox`: nothing to set up. GitHub plays through it on every
 For a local church server, set `LIBRE_CHURCH_APP_URL=http://localhost:5173` on it so its
 sign-in emails open your dev app.
 
-The calendar components are shared with the church server. They live in
-`community-server/packages` of the Heritage repository and are copied into `vendor/`:
+The calendar, the sign-up form and the rules for changing one are shared with the church server. They
+live in `server/packages` and are copied into `vendor/`; after changing them there, run:
 
 ```bash
-npm run sync-shared -- ../heritage_study_bible
+npm run sync-shared
 ```
 
 ## Android app

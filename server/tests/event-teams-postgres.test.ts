@@ -6,6 +6,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, type PayloadRequest } from 'payload'
 import config from '../src/payload.config.ts'
 import { migrations } from '../src/migrations/index.ts'
+import * as eventTools from '../src/migrations/20261228_120000_event_tools.ts'
 import { eventManageEndpoints } from '../src/endpoints/eventManage.ts'
 import { eventRegistrationEndpoints } from '../src/endpoints/eventRegistration.ts'
 import { eventTeamEndpoints } from '../src/endpoints/eventTeams.ts'
@@ -74,7 +75,7 @@ test('event teams: people are placed as they sign up, and a leader reaches their
       const camp = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Детский лагерь',
         startsAt: '2027-07-31T07:00:00.000Z', endsAt: '2027-08-05T07:00:00.000Z', allDay: true, timeZone: 'America/Los_Angeles', visibility: 'public', recurrence: 'none',
         organizers: [{ person: organizer.person.id, role: 'organizer' }, { person: helper.person.id, role: 'signups' }],
-        registration: { enabled: true, maxPartySize: 10, priceCents: 10000, groupPricing: [80, 50], paymentMethods: [{ kind: 'zelle', handle: 'pay@example.invalid', label: '' }], questions: [
+        registration: { enabled: true, tools: ['teams', 'check-in', 'messages'], maxPartySize: 10, priceCents: 10000, groupPricing: [80, 50], paymentMethods: [{ kind: 'zelle', handle: 'pay@example.invalid', label: '' }], questions: [
           { id: 'child', label: 'Child’s name', type: 'text', required: true, perPerson: true },
           { id: 'age', label: 'Age', type: 'number', required: true, perPerson: true },
           { id: 'gender', label: 'Gender', type: 'choice', options: ['Boy', 'Girl'], required: true, perPerson: true },
@@ -140,7 +141,7 @@ test('event teams: people are placed as they sign up, and a leader reaches their
       assert.equal(preview.data.preview, true)
       assert.deepEqual(preview.data.teams, own.data.teams)
       // The event page and the Serving tab lead there.
-      assert.deepEqual((await call('/community/calendar/events/:id', 'get', 'Boris', id)).data.can, { edit: false, signups: false, team: true })
+      assert.deepEqual((await call('/community/calendar/events/:id', 'get', 'Boris', id)).data.can, { edit: false, form: null, signups: false, team: true })
       assert.deepEqual((await call('/community/my-teams', 'get', 'Boris')).data, { teams: [{ event: { id: camp.id, title: 'Детский лагерь', date: '2027-07-31' }, teams: ['Boys 6–9'] }] })
       assert.deepEqual((await call('/community/my-teams', 'get', 'Outsider')).data, { teams: [] })
 
@@ -222,6 +223,34 @@ test('event teams: people are placed as they sign up, and a leader reaches their
       assert.equal((await call('/community/events/:id/my-teams', 'get', 'Boris', id)).status, 403)
       assert.equal((await call('/community/manage/events/:id/teams', 'get', 'Organizer', id)).status, 200)
       await pool.query(`UPDATE events SET starts_at = $2, ends_at = $3 WHERE id = $1`, [camp.id, camp.startsAt, camp.endsAt])
+
+      // Teams, Check-in and Messages are there only while the event's Form settings have them; what is in them is kept.
+      const manage = '/community/manage/events/:id', sentBefore = mail.length
+      const form = (await call(manage, 'get', 'Organizer', id)).data.form
+      assert.deepEqual(form.tools, ['teams', 'check-in', 'messages'])
+      const without = await call(manage, 'patch', 'Organizer', id, { form: { ...form, tools: ['messages'] } })
+      assert.deepEqual(without.data.pages, ['sign-ups', 'messages'])
+      assert.equal((await call('/community/manage/events/:id/teams', 'get', 'Organizer', id)).status, 404)
+      assert.equal((await call('/community/events/:id/check-in', 'get', 'Organizer', id)).status, 404)
+      assert.equal((await call('/community/events/:id/messages', 'get', 'Organizer', id)).status, 200)
+      assert.deepEqual((await call('/community/my-teams', 'get', 'Boris')).data, { teams: [] })
+      for (const [path, method, body] of [['/community/events/:id/my-teams', 'get'], ['/community/events/:id/check-in', 'get'], ['/community/events/:id/messages', 'get'],
+        ['/community/events/:id/messages', 'post', { to: 'mine', subject: 'Hello', message: 'Hello' }]] as Array<[string, string, any?]>)
+        assert.ok([403, 404].includes((await call(path, method, 'Boris', id, body ?? null)).status), `${method} ${path} without teams`)
+      assert.equal(mail.length, sentBefore)
+      const withAll = await call(manage, 'patch', 'Organizer', id, { form })
+      assert.deepEqual(withAll.data.pages, ['sign-ups', 'teams', 'check-in', 'messages'])
+      const kept = (await call('/community/manage/events/:id/teams', 'get', 'Organizer', id)).data
+      assert.ok(kept.teams.some((team: any) => team.members.length), 'the teams are as they were')
+      assert.deepEqual((await call('/community/my-teams', 'get', 'Boris')).data.teams.length, 1)
+
+      // Events from before these were choices: with teams they keep all three; others keep what was used, or none.
+      const plain = await payload.create({ collection: 'events', overrideAccess: true, data: { community: church.id, title: 'Old picnic', startsAt: '2027-08-01T16:00:00.000Z', timeZone: 'America/Los_Angeles',
+        visibility: 'public', recurrence: 'none', registration: { enabled: true, questions: [] } } })
+      await pool.query(`UPDATE events SET registration = registration - 'tools' WHERE id = ANY($1)`, [[camp.id, plain.id]])
+      await eventTools.up({ db } as never)
+      const toolsOf = async (event: number) => (await pool.query('SELECT registration->$2 AS tools FROM events WHERE id = $1', [event, 'tools'])).rows[0].tools
+      assert.deepEqual([await toolsOf(camp.id), await toolsOf(plain.id)], [['teams', 'check-in', 'messages'], []])
 
       // A leader taken off the team, or out of the directory, sees it no more. A deleted team lets its people go.
       const off = await call('/community/manage/events/:id/teams', 'put', 'Organizer', id, { settings: setup.settings, teams: [{ ...setup.teams[0], id: boys, leaders: [] }, { ...setup.teams[1], id: girls }] })

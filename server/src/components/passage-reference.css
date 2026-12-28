@@ -7,4 +7,4 @@
 .heritage-passage-shortcut__choices button:disabled { opacity:.5; cursor:default; }
 .heritage-passage-manual { align-self:center; }
 .heritage-passage-manual summary { cursor:pointer; font-size:.8rem; }
-.heritage-passage-manual > div { position:fixed; bottom:8rem; right:1.5rem; z-index:40; display:grid; grid-template-columns:minmax(10rem,2fr) repeat(3,minmax(4rem,1fr)); gap:.65rem; max-width:calc(100vw - 3rem); padding:1rem; border:1px solid var(--theme-elevation-250,#bbb); border-radius:.5rem; background:var(--theme-bg,#fff); box-shadow:0 .5rem 2rem #0003; }
+.heritage-passage-manual > div { position:fixed; bottom:8rem; right:1.5rem; z-index:40; display:grid; grid-template-columns:minmax(10rem,2fr); grid-auto-flow:column; grid-auto-columns:minmax(4rem,1fr); gap:.65rem; max-width:calc(100vw - 3rem); padding:1rem; border:1px solid var(--theme-elevation-250,#bbb); border-radius:.5rem; background:var(--theme-bg,#fff); box-shadow:0 .5rem 2rem #0003; }

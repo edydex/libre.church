@@ -3,8 +3,9 @@
 import { useField, useFormFields } from '@payloadcms/ui'
 import type { JSONFieldClientProps } from 'payload'
 import { useMemo, useState } from 'react'
-import SignupFormBuilder, { explicitSettings } from './SignupFormBuilder'
+import SignupFormBuilder from './SignupFormBuilder'
 import ZeffyFormField from './ZeffyFormField'
+import { explicitForm } from '../../packages/calendar-ui/formEditing.js'
 import { emptyRegistrationSettings, validateRegistrationField, type RegistrationSettings } from '../lib/eventRegistration'
 import { useWorkspaceText } from './useWorkspaceText'
 
@@ -35,7 +36,7 @@ export default function RegistrationSettingsField({ path, readOnly }: JSONFieldC
   }
 
   const [building, setBuilding] = useState(false)
-  const shown = settings ? explicitSettings(settings) : null
+  const shown = settings ? explicitForm(settings) : null
   const money = (cents: number) => {
     try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: shown?.currency || 'USD' }).format(cents / 100) }
     catch { return (cents / 100).toFixed(2) }

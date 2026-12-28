@@ -9,6 +9,9 @@ page with tabs in which you are a guest, the administrator and two leaders **at 
 the real app, the real church server and libre.show, with a made-up church, so everything works and
 what one person does reaches the others within a second.
 
+A copy of the repository on `main` with no changes of its own gets the newest version first, each time
+it starts (`-- --no-update` skips that). Without a connection it starts as it is.
+
 Use Chrome, Edge or Firefox. It needs Node.js 22.13 or newer, and nothing else: the database comes with it.
 
 ## As a Mac app
@@ -20,8 +23,18 @@ Paste this in Terminal. It needs nothing installed first, takes a few minutes, a
 curl -fsSL https://raw.githubusercontent.com/edydex/libre.church/main/sandbox/mac/install.sh | bash
 ```
 
-Paste it again to update; the practice church stays as you left it. Quitting the app stops everything.
-To remove it, put the app and the folder `~/.libre.church-sandbox` in the Trash.
+Quitting the app stops everything. To remove it, put the app and the folder `~/.libre.church-sandbox`
+in the Trash.
+
+**It keeps itself up to date.** When it opens, and every few hours while it is open, it looks on GitHub
+for the newest version of `main` that passed the checks below. It prepares that one in the background,
+while the practice church stays open, and then says so in the corner of the window. "Restart now" uses
+it at once; otherwise it is used the next time the app opens. It never restarts by itself.
+
+- The practice church is kept, and its database is brought up to date.
+- If the new version does not start, the one before it comes back, with everything as it was.
+- "Check for Updates…" in the app's menu looks right away.
+- The Electron and Node.js it runs on are renewed by pasting the line again. That also repairs it.
 
 ## Online
 
@@ -39,7 +52,7 @@ To remove it, put the app and the folder `~/.libre.church-sandbox` in the Trash.
   yourself. "Keep" saves how it is now as one more point to come back to.
 - **Mail**: every email the church sends lands in that person's inbox here.
 - **Paying**: the card page stands in for Stripe. Press "Fill in the practice card".
-  `4000 0000 0000 0002` is declined. Refunds and bank payments are in the practice Stripe (**+** → Stripe).
+  `4000 0000 0000 0002` is declined. Only Stripe's published test cards are taken, with a future date and a code. Refunds and bank payments are in the practice Stripe (**+** → Stripe).
 
 Everything is kept in `sandbox/.data` for next time. `npm run sandbox -- --fresh` starts over,
 `-- --help` lists the rest.
@@ -79,4 +92,8 @@ Three things are worth a look when you add one:
 
 `npm --prefix sandbox test` plays through sign-up, payment, check-in, messages, permissions, refunds,
 invitations, phones and starting over in Chrome. GitHub runs it on every change to the app or the server,
-and also installs, opens, updates and quits the Mac app on real Macs (`test/mac-app.mjs`).
+and also installs, opens, updates and quits the Mac app on real Macs (`test/mac-app.mjs`, `test/mac-update.mjs`).
+
+The Mac app in Applications is only a small starter (`mac/main.cjs`). Each version is a folder of its own
+in `~/.libre.church-sandbox/versions`, with the window (`mac/window.cjs`) and the updater (`mac/update.mjs`)
+that belong to it; `mac/versions.cjs` keeps track of which one is in use.

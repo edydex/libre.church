@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { useOnPull } from '../lib/cache.js'
 import { failureText } from '../lib/toast.js'
-import EventPeopleNav from './EventPeopleNav.jsx'
+import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 
 // Email the families of an event: organizers write to everyone, one team, those who have not paid or
 // the waitlist; a team's leaders to their own team. Nobody sees the addresses here.
@@ -55,7 +55,7 @@ export default function MessagesPage() {
   return <section className="stack">
     {back}
     <h1 className="signups__title">{data.event.title}</h1>
-    <EventPeopleNav id={id} organizer={data.all} />
+    <EventPeopleNav id={id} pages={data.pages ?? EVERY_PAGE[data.all ? 'organizer' : 'leader']} />
     {!data.emailEnabled ? <p>This church’s server is not set up to send email.</p> : !data.audiences.some(item => item.families) ? <p>No one to write to yet.</p>
       : <form className="stack editor" onSubmit={send}>
         <label className="field"><span>To</span><select value={keyOf(to)} onChange={event => set({ to: event.target.value })}>

@@ -1,6 +1,7 @@
 // The sandbox's own parts, without starting anything.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import { describe } from '../lib/activity.mjs'
 import { inventFamily } from '../lib/families.mjs'
 import { readMessage, startMailServer } from '../lib/mail.mjs'
 import { fromHouse, HOUSE, isHere, PEOPLE, readHost, toHouse } from '../lib/places.mjs'
-import { feeOf, money } from '../lib/stripe.mjs'
+import { cardProblem, feeOf, money, TEST_CARDS } from '../lib/stripe.mjs'
 
 test('each address belongs to one person, and only this computer has names', () => {
   assert.equal(readHost('admin.sandbox.localhost:4400').person.key, 'admin')
@@ -81,4 +82,24 @@ test('the church server reaches nothing outside this computer', async () => {
   assert.equal(toStripe, 'stand-in /v1/x')
   assert.equal(toWeb, 'The sandbox does not contact example.com.')
   assert.equal(direct, 'The sandbox does not contact 1.1.1.1.')
+})
+
+test('the card page takes only test cards, with a date and a code', async () => {
+  const now = new Date(2026, 11, 28), good = { number: '4242 4242 4242 4242', expires: '12 / 34', cvc: '123' }
+  assert.equal(cardProblem(good, now), null)
+  assert.equal(cardProblem({ ...good, expires: '12 / 26' }, now), null, 'good through the end of its month')
+  assert.match(cardProblem({ ...good, expires: '11 / 26' }, now), /in the past/)
+  assert.match(cardProblem({ ...good, expires: '13 / 30' }, now), /incomplete/)
+  assert.match(cardProblem({ ...good, expires: '1' }, now), /incomplete/)
+  assert.match(cardProblem({ ...good, cvc: '12' }, now), /security code is incomplete/)
+  assert.match(cardProblem({ number: '3782 822463 10005', expires: '12 / 34', cvc: '123' }, now), /security code is incomplete/)
+  assert.equal(cardProblem({ number: '3782 822463 10005', expires: '12 / 34', cvc: '1234' }, now), null)
+  assert.match(cardProblem({ ...good, number: '4242 4242 4242 4241' }, now), /number is invalid/)
+  assert.match(cardProblem({ ...good, number: '4000 0000 0000 0002' }, now), /declined/)
+  // Passes the check digit as a real card would, and is still not taken.
+  assert.match(cardProblem({ ...good, number: '4111 1111 1111 1111' }, now), /only test cards/)
+  for (const number of TEST_CARDS) assert.doesNotMatch(cardProblem({ ...good, number, cvc: /^3[47]/.test(number) ? '1234' : '123' }, now) ?? '', /invalid|only test|incomplete/, number)
+  // The page keeps any other number to itself, so its list must be this one.
+  const page = await readFile(new URL('../pages/checkout.html', import.meta.url), 'utf8')
+  assert.deepEqual(/TEST_CARDS = '([\d ]+)'/.exec(page)[1].split(' '), TEST_CARDS)
 })

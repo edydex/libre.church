@@ -24,7 +24,7 @@
       <label>Card number<input name="number" inputmode="numeric" autocomplete="off" placeholder="4242 4242 4242 4242"></label>
       <div class="two"><label>Expires<input name="expires" autocomplete="off" placeholder="12 / 34"></label><label>CVC<input name="cvc" inputmode="numeric" autocomplete="off" placeholder="123"></label></div>
       <button type="button" id="fill">Fill in the practice card</button>
-      <p class="soft"><small>Another number to try: 4000 0000 0000 0002 is declined.</small></p>
+      <p class="soft"><small>Stripe’s other test cards work too: 4000 0000 0000 0002 is declined. Any future date and any three digits will do.</small></p>
     </div>
     <p class="soft" id="bank" hidden><small>Bank payments take a few days. In the practice Stripe you decide when it arrives, or that it fails.</small></p>
     <label>Name<input name="name" autocomplete="off"></label>
@@ -48,14 +48,19 @@ $('lines').append(...V.lines.map(line => {
 form.email.value = V.email || ''
 $('pay').textContent = (V.gift ? 'Give ' : 'Pay ') + money(V.total)
 form.method.forEach(choice => { choice.onchange = () => { const bank = form.method.value === 'bank'; $('card').style.display = bank ? 'none' : 'grid'; $('bank').hidden = !bank } })
+// The same list as TEST_CARDS in lib/stripe.mjs. A number that is not on it stays in this page: it may be someone's real card.
+const TEST_CARDS = '4242424242424242 4000056655665556 5555555555554444 2223003122003222 5200828282828210 5105105105105100 378282246310005 371449635398431 6011111111111117 6011000990139424 3056930009020004 36227206271667 3566002020360505 6200000000000005 4000000000000002 4000000000009995 4000000000009987 4000000000000069 4000000000000127 4000000000000119'.split(' ')
+form.expires.oninput = event => { const digits = form.expires.value.replace(/\D/g, '').slice(0, 4); form.expires.value = digits.length > 2 || digits.length === 2 && !event.inputType?.startsWith('delete') ? digits.slice(0, 2) + ' / ' + digits.slice(2) : digits }
+form.cvc.oninput = () => { form.cvc.value = form.cvc.value.replace(/\D/g, '').slice(0, 4) }
 form.number.oninput = () => { form.number.value = form.number.value.replace(/\D/g, '').slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ') }
 $('fill').onclick = () => { form.number.value = '4242 4242 4242 4242'; form.expires.value = '12 / 34'; form.cvc.value = '123'; form.name.value ||= 'Practice Payer'; problem('') }
 if (V.status !== 'open') { form.replaceChildren(Object.assign(document.createElement('p'), { textContent: V.status === 'complete' ? 'This was already paid.' : 'This payment page has expired.' })) }
 form.onsubmit = async event => {
   event.preventDefault(); problem('')
   if (form.method.value === 'card' && (!form.number.value || !form.expires.value || !form.cvc.value)) return problem('Fill in the card’s number, date and CVC. The button above does it for you.')
+  if (form.method.value === 'card' && !TEST_CARDS.includes(form.number.value.replace(/\D/g, ''))) { form.number.value = ''; return problem('Your card was declined. This page takes only test cards, never a real one. Press “Fill in the practice card”.') }
   $('pay').disabled = true
-  const answer = await fetch(location.pathname + '/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: form.method.value, number: form.number.value, name: form.name.value, email: form.email.value }) }).then(async result => ({ ok: result.ok, ...await result.json() })).catch(() => ({ error: 'The sandbox did not answer. Try again.' }))
+  const answer = await fetch(location.pathname + '/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: form.method.value, number: form.number.value, expires: form.expires.value, cvc: form.cvc.value, name: form.name.value, email: form.email.value }) }).then(async result => ({ ok: result.ok, ...await result.json() })).catch(() => ({ error: 'The sandbox did not answer. Try again.' }))
   if (answer.ok) location.replace(answer.to); else { problem(answer.error); $('pay').disabled = false }
 }
 </script>

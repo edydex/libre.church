@@ -9,6 +9,7 @@ import { migrations } from '../src/migrations/index.ts'
 import { eventManageEndpoints } from '../src/endpoints/eventManage.ts'
 import { eventRegistrationEndpoints } from '../src/endpoints/eventRegistration.ts'
 import { calendarEndpoints } from '../src/endpoints/calendar.ts'
+import { emptyForm } from '../packages/calendar-ui/formEditing.js'
 import { assertDisposableLiveDatabase } from './lib/disposableLiveDatabase.ts'
 
 const url = process.env.EVENT_REGISTRATION_TEST_DATABASE_URL
@@ -148,14 +149,51 @@ test('event organizers: "Events" without "All sign-ups" sees only the sign-ups o
       assert.deepEqual((await paid.json()).signup, { id: youthSignup.id, status: 'confirmed', paid: true, paidNote: 'Cash' })
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Helper', null, { id: String(camp.id) })).status, 403)
       const helperPage = await (await call('/community/calendar/events/:id', 'get', 'Helper', null, { id: String(youth.id) })).json()
-      assert.deepEqual(helperPage.can, { edit: false, signups: true, team: false })
+      assert.deepEqual(helperPage.can, { edit: false, form: null, signups: true, team: false })
       await assert.rejects(payload.update({ collection: 'events', id: youth.id, overrideAccess: false, user: helper.user, data: { title: 'x' } }))
+
+      // An event starts without a sign-up form: no list of sign-ups, only a form to add.
+      const picnic = (await (await call('/community/manage/events', 'post', 'Planner', { title: 'Picnic', starts: '2027-06-05T12:00', visibility: 'public' })).json()).event
+      const of = { id: String(picnic.id) }
+      const page = async () => (await (await call('/community/calendar/events/:id', 'get', 'Planner', null, of)).json()).can
+      assert.deepEqual(await page(), { edit: true, form: 'add', signups: false, team: false })
+      const empty = await (await call('/community/manage/events/:id', 'get', 'Planner', null, of)).json()
+      assert.deepEqual([empty.form, empty.pages, empty.builds, empty.zeffy], [null, [], true, false])
+      // The planner builds one in the app and tries it: nothing is saved by trying.
+      const form = { ...emptyForm(), tools: ['messages'], priceCents: 1500, questions: [{ id: 'food', section: 'about', label: 'What will you bring?', type: 'choice', options: ['Salad', 'Bread'], required: true, help: '', perPerson: false, showIf: null }] }
+      const shown = await (await call('/community/manage/form-preview', 'post', 'Planner', { form })).json()
+      assert.equal(shown.form.questions[0].label, 'What will you bring?')
+      const unanswered = await call('/community/manage/form-preview', 'post', 'Planner', { form, submission: { name: 'Ann', email: 'ann@example.invalid', partySize: 1, answers: {}, people: [] } })
+      assert.equal(unanswered.status, 400)
+      const tried = await call('/community/manage/form-preview', 'post', 'Planner', { form, submission: { name: 'Ann', email: 'ann@example.invalid', partySize: 1, answers: { food: 'Salad' }, people: [] } })
+      assert.equal(tried.status, 200, JSON.stringify(await tried.clone().json()))
+      assert.equal((await call('/community/manage/form-preview', 'post', 'Outsider', { form })).status, 403)
+      assert.equal((await call('/community/manage/form-preview', 'post', null, { form })).status, 401)
+      assert.equal((await payload.count({ collection: 'event-registrations', overrideAccess: true, where: { event: { equals: picnic.id } } })).totalDocs, 0)
+      // Saved: Sign-ups appears, with the one extra page that was turned on.
+      const built = await (await call('/community/manage/events/:id', 'patch', 'Planner', { form }, of)).json()
+      assert.deepEqual(built.pages, ['sign-ups', 'messages'])
+      assert.deepEqual([built.form.questions[0].options, built.form.priceCents], [['Salad', 'Bread'], 1500])
+      assert.deepEqual(await page(), { edit: true, form: 'change', signups: true, team: false })
+      assert.equal((await (await call('/community/calendar/events/:id/registration', 'get', null, null, of)).json()).form.questions[0].label, 'What will you bring?')
+      // A form with a mistake says which, and the saved one stays.
+      const wrong = await call('/community/manage/events/:id', 'patch', 'Planner', { form: { ...form, questions: [{ ...form.questions[0], label: '' }] } }, of)
+      assert.equal(wrong.status, 400)
+      assert.match((await wrong.json()).error, /question/i)
+      assert.equal((await call('/community/manage/events/:id', 'patch', 'Helper', { form }, of)).status, 403)
+      // An app opened before the form builder still turns sign-up off and on, keeping the questions and the pages.
+      await call('/community/manage/events/:id', 'patch', 'Planner', { signup: { enabled: false } }, of)
+      const old = await (await call('/community/manage/events/:id', 'patch', 'Planner', { signup: { enabled: true, capacity: 30 } }, of)).json()
+      assert.deepEqual([old.form.capacity, old.form.tools, old.form.questions.length], [30, ['messages'], 1])
+      // Turned off with nobody signed up, there is no list to show.
+      const off = await (await call('/community/manage/events/:id', 'patch', 'Planner', { form: { ...form, enabled: false } }, of)).json()
+      assert.deepEqual(off.pages, [])
 
       // Someone else in the church sees neither.
       assert.equal((await call('/community/manage/events/:id', 'get', 'Outsider', null, { id: String(youth.id) })).status, 403)
       assert.equal((await call('/community/manage/people', 'get', 'Outsider')).status, 403)
       const outsiderPage = await (await call('/community/calendar/events/:id', 'get', 'Outsider', null, { id: String(youth.id) })).json()
-      assert.deepEqual(outsiderPage.can, { edit: false, signups: false, team: false })
+      assert.deepEqual(outsiderPage.can, { edit: false, form: null, signups: false, team: false })
 
       // "All sign-ups" without "Events": every list, and chooses organizers, but changes no event.
       assert.equal((await call('/community/manage/events/:id/registrations', 'get', 'Registrar', null, { id: String(camp.id) })).status, 200)
