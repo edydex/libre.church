@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
+import { campOf } from './camp.mjs'
 import { left } from './left.mjs'
 
 const [executablePath, picture, ...args] = process.argv.slice(2), home = process.env.SANDBOX_HOME || join(homedir(), '.libre.church-sandbox')
@@ -19,7 +20,7 @@ step('it opens the practice church')
 for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['lead1', 'ST'], ['lead2', 'GF']]) await desk.frameLocator(`iframe[src^="http://${who}."]`).getByText(letters, { exact: true }).first().waitFor({ state: 'attached', timeout: 30_000 })
 step('everyone’s tab is signed in')
 
-const { forms } = await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json())), camp = forms.find(form => /camp/i.test(form.title)).id
+const camp = await campOf(desk)
 await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), camp)
 await desk.locator('.feed li').first().waitFor({ timeout: 10_000 })
 step('a sign-up shows in Activity')

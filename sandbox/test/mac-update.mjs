@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
+import { campOf } from './camp.mjs'
 import { commands, left } from './left.mjs'
 
 const versions = createRequire(import.meta.url)('../mac/versions.cjs')
@@ -73,8 +74,8 @@ try {
   offered = NEW
   const before = Date.now()
   open(); app = await desk()
-  const { run, forms } = await state(app.page)
-  await app.page.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), forms.find(form => /camp/i.test(form.title)).id)
+  const camp = await campOf(app.page), { run } = await state(app.page)
+  await app.page.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), camp)
   const line = await app.page.locator('.feed li').first().innerText({ timeout: 15_000 })
   await until('a new version is ready', () => versions.read(home).next, 900)
   await app.notice.getByText('A new version is ready.').waitFor({ timeout: 10_000 })
