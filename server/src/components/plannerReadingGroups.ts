@@ -17,11 +17,24 @@ export function isSongGroup(project: Project, item: any): boolean {
     && first?.kind === 'song' && first.showTitle !== false && first.title === item.title
 }
 
+const READING_PRESETS = new Set(['wotbc-reading', 'scripture-large', 'scripture-text'])
+
+/** The section made for one reading or one song. It stays that reading's or song's section when its
+ * title slide is deleted (or its slide renamed): whatever is added next goes after it, never into it. */
+export function isOwnSection(project: Project, item: any): boolean {
+  if (isReadingGroup(project, item) || isSongGroup(project, item)) return true
+  if (item?.kind !== 'group' || item.groupKind !== 'section') return false
+  const first = project.items[item.childIds?.[0]]
+  if (first?.kind === 'song') return first.title === item.title || /^song-.+-section(?:-\d+)?$/.test(item.id)
+  return first?.kind === 'bible' && READING_PRESETS.has(first.presetId)
+    && (first.title === item.title || item.id.endsWith('-reading') || / · [^·]+ \/ [^·]+$/.test(item.title))
+}
+
 export function sectionOwner(project: Project, selectedId: string | null): string | null {
   let current = selectedId
   while (current) {
     const item = project.items[current]
-    if (isReadingGroup(project, item) || isSongGroup(project, item) || isScripturePageGroup(project, item)) return current
+    if (isOwnSection(project, item) || isScripturePageGroup(project, item)) return current
     current = (Object.values(project.items) as any[]).find(
       value => value.kind === 'group' && value.childIds.includes(current))?.id || null
   }
@@ -78,6 +91,28 @@ export function flattenReadingGroups(project: Project): boolean {
       const siblings = parent ? parent.childIds : project.rootItemIds
       siblings.splice(siblings.indexOf(group.id) + 1, 0, ...following)
     }
+  }
+  return changed
+}
+
+/** Repair a reading or song that lost its title slide and then took in what was added after it (a
+ * sermon, songs, a divider): those go back after it, in the same order. No slide moves or changes. */
+export function releaseFollowingSections(project: Project): boolean {
+  let changed = false
+  for (const group of Object.values(project.items) as any[]) {
+    if (!isOwnSection(project, group) || isReadingGroup(project, group) || isSongGroup(project, group)) continue
+    const kind = project.items[group.childIds[0]].kind
+    const pages = (item: any) => kind === 'bible' && isScripturePageGroup(project, item) && READING_PRESETS.has(project.items[item.childIds[0]].presetId)
+    const own = (item: any) => item.kind === kind && (kind === 'song' || READING_PRESETS.has(item.presetId)) || item.kind === 'blank' || pages(item)
+    const items = group.childIds.map((id: string) => project.items[id])
+    // Another section ends this one; so do loose slides after its last own slide.
+    const next = items.findIndex((item: any) => item.kind === 'group' && !pages(item))
+    const end = items.slice(0, next < 0 ? items.length : next).findLastIndex(own) + 1
+    if (end >= items.length) continue
+    const parent = (Object.values(project.items) as any[]).find(item => item.kind === 'group' && item.childIds.includes(group.id))
+    const siblings = parent ? parent.childIds : project.rootItemIds
+    siblings.splice(siblings.indexOf(group.id) + 1, 0, ...group.childIds.splice(end))
+    changed = true
   }
   return changed
 }
