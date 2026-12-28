@@ -35,7 +35,9 @@ const ask = (address, { method = 'GET', headers = {}, body } = {}) => new Promis
 })
 const state = desk => desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
 const addressOf = (all, who, site = 'app') => all.sites[site].replace('*', all.names[who])
-const openChurch = async page => { await page.goto(HOME); await page.getByRole('button', { name: 'Open a practice church' }).click(); await page.locator('.tab').first().waitFor({ timeout: 120_000 }) }
+const openChurch = async page => { await page.goto(HOME); await page.getByRole('button', { name: 'Open a practice church' }).click(); await opened(page) }
+/** The desk with its tabs. If it does not come, says what the page and the Worker said instead. */
+const opened = page => page.locator('.tab').first().waitFor({ timeout: 90_000 }).catch(async error => { throw new Error(`${error.message}\nThe page: ${await page.locator('body').innerText().catch(() => 'closed')}\nThe Worker:\n${said.split('\n').filter(line => !/wrangler:info/.test(line)).slice(-15).join('\n')}`) })
 
 before(async () => { folder = await mkdtemp(join(tmpdir(), 'sandbox-online-')); await serve() }, { timeout: 1_000_000 })
 async function stop() {
@@ -258,4 +260,16 @@ test('switched off, it stops what is awake and keeps it; switched on, it is all 
   await serve({ KEEP_DAYS: 1, IDLE_MINUTES: 30 })
   await desk.goto(HOME); await desk.locator('.tab').first().waitFor({ timeout: 90_000 })
   assert.deepEqual((await state(desk)).activity.map(item => item.text), before)
+})
+test('when Cloudflare switches off the computer under it, it carries on in another container', { timeout: 180_000 }, async () => {
+  await serve({ KEEP_DAYS: 1, IDLE_MINUTES: 30, SAVE_MINUTES: 30 })
+  const mine = await browser(); await openChurch(mine)
+  const event = (await state(mine)).forms.find(form => /camp/i.test(form.title)).id
+  await mine.evaluate(id => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: id, count: 1 }) }), event)
+  const before = await state(mine), docker = async (...args) => (await promisify(execFile)('docker', args)).stdout.trim(), [name] = await containers(), first = await docker('inspect', '-f', '{{.Id}}', name)
+  assert.ok(before.activity.length > 0)
+  await docker('kill', '--signal', 'TERM', name)
+  await until('another container', () => docker('inspect', '-f', '{{.Id}}', name).then(id => id !== first, () => false), 90)
+  const after = await until('open again', () => state(mine).then(now => now.run && now, () => null), 90)
+  assert.equal(after.run, before.run); assert.deepEqual(after.activity.map(item => item.text), before.activity.map(item => item.text), 'nothing was lost, though it had not been saved before')
 })

@@ -53,6 +53,24 @@ Cloudflare says that they are not exact either.
 
 More hours cost about 2.8 cents each at the most (1 GiB, ¼ processor); see `HOURS_A_MONTH`.
 
+### Why a quarter of a processor
+
+Measured on a fast desktop computer (Ryzen 9 9950X), with the container held to 1 GiB and to that share of
+one core. Cloudflare's processors are likely slower, so ⅛ stands in for a quarter of a core half as fast.
+The most memory used was 420 MB.
+
+| From the click until | ½ | ¼ | ⅛ |
+| --- | --- | --- | --- |
+| the desk with its tabs | 3.4 s | 6.4 s | 9.9 s |
+| both visible tabs are signed in and filled | 4.6 s | 9.6 s | 17.5 s |
+| the workspace opens, first time / again | 1.8 / 0.5 s | 4.1 / 1.5 s | 8.4 / 2.4 s |
+| a sign-up shows on the other tab | 0.7 s | 3.4 s | 8.9 s |
+| it has started over | 3.3 s | 8.1 s | 15.8 s |
+
+Cloudflare bills the processor only while it works, so ½ would cost no more for the same clicks. But
+then the most it could use in 24 hours is 720 vCPU-minutes, and only 375 are included. If ¼ turns out to be
+too slow, set `VCPU` to 0.5 and `HOURS_A_MONTH` to 12.
+
 ## How it fits together
 
 - `worker.mjs`: the Worker finds the church an address belongs to. `Church` (a Durable Object for each)
@@ -63,7 +81,8 @@ More hours cost about 2.8 cents each at the most (1 GiB, ¼ processor); see `HOU
   has no internet, and `lib/outbound.mjs` is in force inside it as everywhere.
 - `archive.mjs`: the database, the points people kept and their files, as one archive. A container's disk
   is empty after every sleep, so this is made when it goes to sleep and every five minutes while something
-  changes. If a container breaks, what was done since the last one is lost.
+  changes. When Cloudflare switches off the computer under it, it is saved and carries on in another
+  container. If a container breaks, what was done since the last archive is lost.
 - `prepare.mjs`: runs while the image is made. It builds everything and fills in both starting points, so
   opening a church takes seconds. `dates.mjs` moves their dates when the image is older, and `own.mjs`
   seals them with each church's own secret.

@@ -98,5 +98,7 @@ control.listen(CONTROL, '0.0.0.0', () => say('Waiting to be opened.'))
 
 // The computer this runs on is about to stop. The Worker looks every minute, fetches what was saved
 // last, and starts the church somewhere else; until then it keeps running.
+// The database package would stop everything at this signal, before the Worker came.
+process.removeAllListeners('SIGTERM')
 process.on('SIGTERM', () => { if (!sandbox) process.exit(0); leaving = true })
 process.on('SIGINT', () => process.exit(0))
