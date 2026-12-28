@@ -23,7 +23,7 @@ Use Chrome, Edge or Firefox. It needs Node.js 22.13 or newer, and nothing else: 
   yourself. "Keep" saves how it is now as one more point to come back to.
 - **Mail**: every email the church sends lands in that person's inbox here.
 - **Paying**: the card page stands in for Stripe. Press "Fill in the practice card".
-  `4000 0000 0000 0002` is declined. Refunds and bank payments are in the practice Stripe (**+** → Stripe).
+  `4000 0000 0000 0002` is declined. Only Stripe's published test cards are taken, with a future date and a code. Refunds and bank payments are in the practice Stripe (**+** → Stripe).
 
 Everything is kept in `sandbox/.data` for next time. `npm run sandbox -- --fresh` starts over,
 `-- --help` lists the rest.

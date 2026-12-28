@@ -63,6 +63,8 @@ test('a guest signs up and pays while the others watch', { timeout: 90_000 }, as
   await admin.getByText('Vera Test').waitFor()
 
   const [card] = await Promise.all([guest.context().waitForEvent('page'), guest.getByRole('link', { name: /^Pay \$/ }).or(guest.getByRole('button', { name: /^Pay \$/ })).click()])
+  await card.click('#fill'); await card.fill('[name=number]', '4111 1111 1111 1111'); await card.click('#pay')
+  await card.getByText(/takes only test cards/).waitFor(); assert.equal(await card.inputValue('[name=number]'), '')
   await card.click('#fill'); await card.fill('[name=number]', '4000 0000 0000 0002'); await card.click('#pay')
   await card.getByText('Your card was declined.').waitFor()
   await card.click('#fill'); await card.click('#pay')

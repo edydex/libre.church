@@ -25,8 +25,21 @@ export function readForm(text) {
   return result
 }
 
-/** What each practice card does, as Stripe's own test cards do. */
-const CARDS = { 4000000000000002: 'Your card was declined.', 4000000000009995: 'Your card has insufficient funds.', 4000000000000069: 'Your card has expired.' }
+/** Stripe's own test cards: these pay, and each of the others fails in its own way. No other number is taken, so a real card never is. */
+const PAYING = ['4242424242424242', '4000056655665556', '5555555555554444', '2223003122003222', '5200828282828210', '5105105105105100', '378282246310005', '371449635398431', '6011111111111117', '6011000990139424', '3056930009020004', '36227206271667', '3566002020360505', '6200000000000005']
+const FAILING = { 4000000000000002: 'Your card was declined.', 4000000000009995: 'Your card has insufficient funds.', 4000000000009987: 'Your card was declined.', 4000000000000069: 'Your card has expired.', 4000000000000127: 'Your card’s security code is incorrect.', 4000000000000119: 'An error occurred while processing your card. Try again in a little bit.' }
+export const TEST_CARDS = [...PAYING, ...Object.keys(FAILING)]
+/** What is wrong with a card, in the order Stripe's page says it, or null. */
+export function cardProblem({ number, expires, cvc }, now = new Date()) {
+  const card = String(number ?? '').replace(/\D/g, ''), date = String(expires ?? '').replace(/\D/g, ''), code = String(cvc ?? '').replace(/\D/g, '')
+  if (!validNumber(card)) return 'Your card number is invalid.'
+  if (!TEST_CARDS.includes(card)) return 'Your card was declined. This page takes only test cards, never a real one. Press “Fill in the practice card”.'
+  const month = Number(date.slice(0, 2)), year = 2000 + Number(date.slice(2))
+  if (date.length !== 4 || month < 1 || month > 12) return 'Your card’s expiration date is incomplete.'
+  if (year * 12 + month < now.getFullYear() * 12 + now.getMonth() + 1) return 'Your card’s expiration date is in the past.'
+  if (code.length !== (/^3[47]/.test(card) ? 4 : 3)) return 'Your card’s security code is incomplete.'
+  return FAILING[card] ?? null
+}
 const validNumber = number => /^\d{14,19}$/.test(number) && [...number].reverse().reduce((sum, digit, index) => { let value = Number(digit); if (index % 2) { value *= 2; if (value > 9) value -= 9 } return sum + value }, 0) % 10 === 0
 
 export function createStripe({ query, deliver, checkoutUrl, onPayment = () => {} }) {
@@ -79,14 +92,14 @@ export function createStripe({ query, deliver, checkoutUrl, onPayment = () => {}
     async session(id) { const found = await get(id); return found?.kind === 'session' ? found : null },
 
     /** Someone pressed Pay on the card page. */
-    async pay(id, { method = 'card', number = '', name = '', email = '' }) {
+    async pay(id, { method = 'card', number = '', expires = '', cvc = '', name = '', email = '' }) {
       const session = await this.session(id)
       if (!session) throw new Error('This payment page does not exist.')
       if (session.status !== 'open') throw new Error(session.status === 'complete' ? 'This was already paid.' : 'This payment page has expired. Go back and start again.')
       const card = String(number).replace(/\D/g, '')
       if (method === 'card') {
-        if (!validNumber(card)) throw new Error('Your card number is invalid.')
-        if (CARDS[card]) throw new Error(CARDS[card])
+        const wrong = cardProblem({ number, expires, cvc })
+        if (wrong) throw new Error(wrong)
       }
       const payer = String(name).trim() || 'Practice payer', address = String(email || session.customer_email || '').trim(), monthly = session.mode === 'subscription'
       const payment = { id: `pi_test_${letters(24)}`, amount: session.amount_total, refunded: 0, currency: session.currency, description: session.description, name: payer, email: address, method, last4: method === 'card' ? card.slice(-4) : '6789',
