@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Opening…</title>
+<meta name="robots" content="noindex"><link rel="stylesheet" href="/look.css"></head>
+<body>
+<main class="narrow">
+  <h1 id="title">Opening the practice church…</h1>
+  <p id="text" class="soft" role="status">This can take half a minute.</p>
+  <p id="again" hidden><button type="button" class="main">Try again</button></p>
+</main>
+<script>
+document.querySelector('#again button').onclick = () => location.reload()
+let looked = 0
+async function look() {
+  const answer = await fetch('/__sandbox/awake', { cache: 'no-store' }).then(got => got.json(), () => ({}))
+  // Not a plain reload: that would send a form again.
+  if (answer.ready) return location.href.includes('#') ? location.reload() : location.replace(location.href)
+  if (!answer.error && ++looked > 90) answer.error = 'It takes longer than it should.'
+  if (answer.error) { document.querySelector('#title').textContent = 'It did not open'; document.querySelector('#text').textContent = answer.error; document.querySelector('#again').hidden = false; return }
+  setTimeout(look, 1000)
+}
+look()
+</script>
+</body>
+</html>

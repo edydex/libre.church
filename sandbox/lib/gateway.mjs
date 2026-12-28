@@ -8,7 +8,7 @@ import { extname, join, normalize, sep } from 'node:path'
 import { describe, lookUp, paidLine } from './activity.mjs'
 import { BUILT_FOR } from './build.mjs'
 import { addFamily } from './families.mjs'
-import { DESK, fromHouse, HOUSE, isHere, PEOPLE, personOf, readHost, toHouse } from './places.mjs'
+import { DESK, HOUSE, isHere, localPlaces, PEOPLE, personOf } from './places.mjs'
 import { createStripe, money } from './stripe.mjs'
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm' }
@@ -20,7 +20,8 @@ const hash = text => createHash('sha256').update(text).digest('hex')
 /** The password the seed gave this person: known only to this sandbox. */
 export const passwordFor = (secret, email) => createHmac('sha256', secret).update(`password:${email}`).digest('base64url')
 
-export function createGateway({ ports, folders, church, secret, controls }) {
+export function createGateway({ ports, places = localPlaces(ports), folders, church, secret, controls }) {
+  const { fromHouse, toHouse } = places
   let db = null, run = '', isOpen = () => {}, opened = new Promise(resolve => { isOpen = resolve })
   const events = []
   let count = 0
@@ -41,10 +42,10 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     tell({ type: 'activity', item: { id: row.id, at: row.at, who, label, text } })
   }
 
-  const stripe = createStripe({ query, checkoutUrl: id => `http://${HOUSE}:${ports.site}/__sandbox/checkout/${id}`,
+  const stripe = createStripe({ query, checkoutUrl: id => `${places.house('church')}/__sandbox/checkout/${id}`,
     async deliver(url, body, signature) {
       const address = new URL(url)
-      if (!/(^|\.)sandbox\.localhost$|^\d+\.\d+\.\d+\.\d+$/.test(address.hostname)) return 0
+      if (!places.ours(address.hostname)) return 0
       const answer = await fetch(church.address + address.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': signature }, body, signal: AbortSignal.timeout(20_000) })
       return answer.status
     } })
@@ -56,6 +57,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
   /** The person this browser belongs to: by its address here, or by the invitation it joined with. */
   function browserOf(req, host) {
     if (host.kind === 'person') return { ...host.person, here: true }
+    if (host.kind === 'phone') return { ...host.person, here: false }
     const [as, key] = decodeURIComponent(readCookies(req.headers.cookie).sandbox_as || '').split('.')
     if (as && personOf(as)?.email && keyFits(as, key)) return { ...personOf(as), here: false }
     const address = req.socket.remoteAddress || '?'
@@ -92,8 +94,8 @@ export function createGateway({ ports, folders, church, secret, controls }) {
   }
   const readJSON = async req => { const text = String(await readBody(req, 1024 * 1024)); return text ? JSON.parse(text) : {} }
 
-  const setup = (site, host, browser) => JSON.stringify({ run, site, who: browser.key, here: browser.here, desk: `http://${DESK}:${ports.app}`,
-    sites: { app: `http://${host.hostname}:${ports.app}`, church: `http://${host.hostname}:${ports.site}`, show: `http://${host.hostname}:${ports.show}` } }).replace(/</g, '\\u003c')
+  const setup = (site, host, browser) => JSON.stringify({ run, site, ...(places.online ? { online: true } : {}), who: browser.key, here: browser.here, desk: places.desk,
+    sites: { app: places.at(host, 'app'), church: places.at(host, 'church'), show: places.at(host, 'show') } }).replace(/</g, '\\u003c')
   const dress = (html, site, host, browser) => html.replace(/<head(?:\s[^>]*)?>/i, tag => `${tag}<script>window.__SANDBOX__=${setup(site, host, browser)}</script><script src="/__sandbox/page.js"></script>`)
   /** One of the sandbox's own pages, with what it needs to know. */
   async function ownPage(res, name, site, host, browser, values = {}) {
@@ -110,7 +112,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     let body = await readFile(wanted)
     const type = TYPES[extname(wanted).toLowerCase()] ?? 'application/octet-stream'
     if (whole && TEXTUAL.test(type)) body = whole(String(body), type)
-    send(res, 200, body, { 'Content-Type': type, 'Cache-Control': 'no-cache' })
+    send(res, 200, body, { 'Content-Type': type, 'Cache-Control': places.online && path.startsWith('/assets/') ? 'private, max-age=604800, immutable' : 'no-cache' })
     return true
   }
 
@@ -135,8 +137,8 @@ export function createGateway({ ports, folders, church, secret, controls }) {
       cookies.push(person.email ? `sandbox_as=${encodeURIComponent(`${as}.${joinKey(as)}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` : 'sandbox_as=; Path=/; Max-Age=0')
       browser = person.email ? { ...person, here: false } : browserOf({ headers: {}, socket: req.socket }, host)
     }
-    const manifest = JSON.parse(fromHouse(await (await fetch(`${church.address}/.well-known/heritage-community.json`)).text(), host.hostname))
-    const origin = `http://${host.hostname}:${ports.site}`
+    const manifest = JSON.parse(fromHouse(await (await fetch(`${church.address}/.well-known/heritage-community.json`)).text(), host))
+    const origin = places.at(host, 'church')
     const values = { run, to, church: { id: manifest.id, name: manifest.name, description: manifest.description || '', origin, apiBaseUrl: String(manifest.apiBaseUrl).replace(/\/+$/, ''), contentServerUrl: `${origin}/heritage-content.json` }, session: null }
     const session = await appSession(browser)
     if (session) values.session = { origin, ...session }
@@ -147,7 +149,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
   async function workspaceCookies(req, browser) {
     const cookies = readCookies(req.headers.cookie)
     if (!browser.email || cookies.sandbox_out === run || (cookies.sandbox_run === run && cookies['payload-token'])) return null
-    const answer = await fetch(`${church.address}/api/users/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://${HOUSE}:${ports.site}`, Host: `${HOUSE}:${ports.site}` }, body: JSON.stringify({ email: browser.email, password: passwordFor(secret, browser.email) }) })
+    const answer = await fetch(`${church.address}/api/users/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: places.house('church'), Host: new URL(places.house('church')).host }, body: JSON.stringify({ email: browser.email, password: passwordFor(secret, browser.email) }) })
     return [`sandbox_run=${run}; Path=/; HttpOnly; SameSite=Lax`, ...(answer.ok ? answer.headers.getSetCookie() : [])]
   }
 
@@ -181,7 +183,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
       if (!message || (!all && !addresses.includes(message.to))) return json(res, { error: 'This message is gone.' }, 404)
       await query('UPDATE sandbox.mail SET read = true WHERE id = $1 AND NOT read', [id])
       tell({ type: 'read' })
-      for (const part of ['html', 'text', 'subject']) message[part] = fromHouse(message[part] || '', host.hostname)
+      for (const part of ['html', 'text', 'subject']) message[part] = fromHouse(message[part] || '', host)
       return json(res, message)
     }
     const list = (await query(`SELECT id, at, "to", sender, subject, read, left(regexp_replace(COALESCE(NULLIF(text, ''), regexp_replace(html, '<[^>]+>', ' ', 'g')), '\\s+', ' ', 'g'), 140) AS start FROM sandbox.mail ${all ? '' : 'WHERE "to" = ANY($1)'} ORDER BY id DESC LIMIT 200`, all ? [] : [addresses])).rows
@@ -214,10 +216,10 @@ export function createGateway({ ports, folders, church, secret, controls }) {
       try { result = await stripe.pay(id, body) } catch (error) { return json(res, { error: error.message }, 402) }
       const payment = (await stripe.dashboard()).payments.find(item => item.session === id)
       await note(browser.key, browser.email || browser.key.startsWith('g') ? browser.label : `${browser.label} (${payment.name})`, paidLine({ session: result, payment }))
-      return json(res, { to: fromHouse(result.success_url, host.hostname) })
+      return json(res, { to: fromHouse(result.success_url, host) })
     }
     await ownPage(res, 'checkout.html', 'pay', host, browser, { id, status: session.status, lines: session.lines, total: session.amount_total, currency: session.currency, email: session.customer_email, gift: session.submit_type === 'donate',
-      monthly: session.mode === 'subscription', church: 'Practice Church', back: fromHouse(session.cancel_url || '/', host.hostname), done: fromHouse(session.success_url || '/', host.hostname) })
+      monthly: session.mode === 'subscription', church: 'Practice Church', back: fromHouse(session.cancel_url || '/', host), done: fromHouse(session.success_url || '/', host) })
   }
   async function stripePages(req, res, url, host, browser) {
     if (!browser.here && !['admin', 'money'].includes(browser.key)) return plain(res, 403, 'Only the church’s administrators open Stripe.')
@@ -228,7 +230,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
         if (action === 'refund') { const { payment, cents } = await stripe.refund(body.id, body.amount); await note(browser.key, browser.label, `refunded ${money(cents, payment.currency)} to ${payment.name} in Stripe`) }
         else if (action === 'settle') { const payment = await stripe.settle(body.id, body.works === true); await note(null, 'The bank', `${body.works ? 'completed' : 'refused'} the payment of ${money(payment.amount, payment.currency)} from ${payment.name}`) }
         else if (action === 'key') await stripe.createKey(body)
-        else if (action === 'endpoint') await stripe.createEndpoint({ url: toHouse(String(body.url || ''), host.hostname) })
+        else if (action === 'endpoint') await stripe.createEndpoint({ url: toHouse(String(body.url || ''), host) })
         else if (action === 'remove') await stripe.remove(String(body.id))
         else return json(res, { error: 'Unknown.' }, 400)
       } catch (error) { return json(res, { error: error.message }, 400) }
@@ -236,7 +238,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     }
     if (req.method === 'POST' || url.searchParams.has('data')) {
       const view = await stripe.dashboard()
-      return json(res, { ...view, endpoints: view.endpoints.map(endpoint => ({ ...endpoint, url: fromHouse(endpoint.url, host.hostname) })) })
+      return json(res, { ...view, endpoints: view.endpoints.map(endpoint => ({ ...endpoint, url: fromHouse(endpoint.url, host) })) })
     }
     await ownPage(res, 'stripe.html', 'stripe', host, browser)
   }
@@ -269,14 +271,27 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     } finally { adding-- }
   }
   const openForms = async () => (await query(`SELECT id, title FROM events WHERE (registration->>'enabled')::boolean AND COALESCE(cancelled, false) = false AND COALESCE(ends_at, starts_at) > now() AND COALESCE(visibility::text, 'inherit') IN ('public', 'inherit') ORDER BY starts_at`)).rows
+  /** The Phones code leads here: first what this is, then the app, with an address for this phone alone. */
+  async function joinPhone(req, res, path, who) {
+    if (!controls.phones.open) return closed(res)
+    if (req.method !== 'POST') return page(res, (await readFile(join(folders.pages, 'join.html'), 'utf8')).replace('<!--AS-->', who === 'guest' ? '' : `You join as ${PEOPLE[who].name} (${PEOPLE[who].label.toLowerCase()}).`))
+    if (who !== 'guest') return send(res, 303, '', { Location: `${places.phone(who)}/` })
+    // Scanning again brings the same phone back to its own place.
+    const mine = places.kept(readCookies(req.headers.cookie).sandbox_phone) ?? await controls.phones.next()
+    send(res, 303, '', { Location: `${places.phone(mine)}/`, 'Set-Cookie': `sandbox_phone=${places.keep(mine)}; Path=${path}; HttpOnly; Secure; SameSite=Lax; Max-Age=1209600` })
+  }
+  const closed = async res => send(res, 403, await readFile(join(folders.pages, 'closed.html')), { 'Content-Type': TYPES['.html'] })
   async function desk(req, res, url, host) {
-    const path = url.pathname
+    const path = url.pathname, invited = places.online && places.invited(path)
+    if (invited) return joinPhone(req, res, path, invited)
+    // The Worker says so when the browser brought the key to this church.
+    if (places.online && req.headers['x-sandbox-owner'] !== '1') return plain(res, 404, 'Not here.')
     if (req.method === 'GET') {
       if (path === '/__sandbox/live') return live(req, res, url, () => true)
       if (path === '/__sandbox/state') {
         const [state, activity, forms] = await Promise.all([controls.state(), query('SELECT id, at, who, label, text FROM sandbox.activity ORDER BY id DESC LIMIT 150'), openForms()])
-        return json(res, { n: count, run, ports: { app: ports.app, site: ports.site, show: ports.show }, people: Object.entries(PEOPLE).map(([key, person]) => ({ key, label: person.label, name: person.name ?? null, about: person.about, member: Boolean(person.email) })),
-          activity: activity.rows, unread: await unread(), forms, hasShow: Boolean(folders.show), invitations: Object.fromEntries(Object.keys(PEOPLE).map(key => [key, key === 'guest' ? '/__sandbox/enter?as=guest' : `/__sandbox/enter?as=${key}&k=${joinKey(key)}`])), ...state })
+        return json(res, { n: count, run, sites: places.everyone, ...(places.online ? { online: true, names: places.names(Object.keys(PEOPLE)) } : {}), people: Object.entries(PEOPLE).map(([key, person]) => ({ key, label: person.label, name: person.name ?? null, about: person.about, member: Boolean(person.email) })),
+          activity: activity.rows, unread: await unread(), forms, hasShow: Boolean(folders.show), invitations: Object.fromEntries(Object.keys(PEOPLE).map(key => [key, places.online ? places.invitation(key) : key === 'guest' ? '/__sandbox/enter?as=guest' : `/__sandbox/enter?as=${key}&k=${joinKey(key)}`])), ...state })
       }
       if (path === '/__sandbox/unread') return json(res, await unread())
       if (path === '/__sandbox/qrcode.js') return file(res, folders.qrcode, 'qrcode.js')
@@ -308,17 +323,18 @@ export function createGateway({ ports, folders, church, secret, controls }) {
       const cookies = await workspaceCookies(req, browser)
       if (cookies) return send(res, 302, '', { Location: req.url, 'Set-Cookie': cookies })
     }
+    if (changing && /multipart/.test(req.headers['content-type'] || '') && await controls.roomLeft?.(Number(req.headers['content-length']) || 0) === false) return json(res, { errors: [{ message: 'This practice church has no room for more files. Start over, or delete some.' }] }, 507)
     let body = changing ? await readBody(req) : null, sent = null
     if (changing) {
       const type = req.headers['content-type'] || ''
-      if (/json/.test(type)) { const text = toHouse(String(body), host.hostname); body = Buffer.from(text); try { sent = JSON.parse(text) } catch { /* the server will say so */ } }
+      if (/json/.test(type)) { const text = toHouse(String(body), host); body = Buffer.from(text); try { sent = JSON.parse(text) } catch { /* the server will say so */ } }
       else if (/multipart/.test(type)) { const part = /name="_payload"\r\n\r\n([\s\S]*?)\r\n--/.exec(String(body.subarray(0, 2_000_000)))?.[1]; try { sent = JSON.parse(part) } catch { /* a plain upload */ } }
       // Playing as many families must not run into the limits meant for strangers.
       await query('DELETE FROM community_auth_rate_limits').catch(() => {})
       if (sent?.email && /\/registration$|\/magic-link$|\/giving\/checkout$/.test(url.pathname)) await ownsAddress(sent.email, browser)
     }
-    const headers = { ...req.headers, host: `${HOUSE}:${ports.site}`, 'accept-encoding': 'identity', 'x-forwarded-for': req.socket.remoteAddress, 'x-forwarded-proto': 'http', 'x-forwarded-host': `${HOUSE}:${ports.site}` }
-    for (const name of ['origin', 'referer']) if (headers[name]) headers[name] = toHouse(headers[name], host.hostname)
+    const house = new URL(places.house('church')), headers = { ...req.headers, host: house.host, 'accept-encoding': 'identity', 'x-forwarded-for': req.socket.remoteAddress, 'x-forwarded-proto': house.protocol.slice(0, -1), 'x-forwarded-host': house.host }
+    for (const name of ['origin', 'referer']) if (headers[name]) headers[name] = toHouse(headers[name], host)
     for (const name of ['connection', 'keep-alive', 'transfer-encoding', 'upgrade-insecure-requests']) delete headers[name]
     if (body) headers['content-length'] = String(body.length); else delete headers['content-length']
     const actor = changing ? await actorOf(req, browser).catch(() => browser) : null
@@ -328,13 +344,13 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     res.on('close', () => { if (!res.writableEnded) upstream.destroy() })
     upstream.on('response', async answer => {
       const type = answer.headers['content-type'] || '', back = { ...answer.headers }
-      for (const [name, value] of Object.entries(back)) if (typeof value === 'string') back[name] = fromHouse(value, host.hostname)
+      for (const [name, value] of Object.entries(back)) if (typeof value === 'string') back[name] = fromHouse(value, host)
       delete back['x-frame-options']; delete back.connection; delete back['keep-alive']
       if (!TEXTUAL.test(type)) { res.writeHead(answer.statusCode, back); return answer.pipe(res) }
       const parts = []
       try { for await (const part of answer) parts.push(part) } catch { return res.destroy() }
       let content = Buffer.concat(parts), text = null
-      if (content.includes(HOUSE) || /html/.test(type)) { text = fromHouse(String(content), host.hostname); if (/html/.test(type) && !back['content-security-policy']) text = dress(text, 'church', host, browser); content = Buffer.from(text) }
+      if (content.includes(house.hostname) || /html/.test(type)) { text = fromHouse(String(content), host); if (/html/.test(type) && !back['content-security-policy']) text = dress(text, 'church', host, browser); content = Buffer.from(text) }
       delete back['transfer-encoding']; back['content-length'] = String(content.length)
       if (req.method === 'POST' && url.pathname === '/api/users/logout' && answer.statusCode < 300) back['set-cookie'] = [...(answer.headers['set-cookie'] ?? []), `sandbox_out=${run}; Path=/; HttpOnly; SameSite=Lax`]
       res.writeHead(answer.statusCode, back); res.end(req.method === 'HEAD' ? undefined : content)
@@ -350,16 +366,19 @@ export function createGateway({ ports, folders, church, secret, controls }) {
 
   // ── One request ───────────────────────────────────────────────────────────────────────────────
   async function answer(site, req, res) {
-    const host = readHost(req.headers.host), here = isHere(req.socket.remoteAddress)
+    const host = places.read(req.headers.host), here = places.online || isHere(req.socket.remoteAddress)
     // Names ending in localhost belong to this computer alone; from the network, only its address is used.
     if (!host || (!here && host.kind !== 'network')) return plain(res, 421, 'This address is not for you.')
     const url = new URL(req.url, `http://${req.headers.host}`)
+    // Online, one door serves every site, and the name says which it is.
+    if (places.online) site = host.site ?? 'app'
+    if (host.kind === 'phone' && !controls.phones.open) return closed(res)
     if (host.kind === 'desk') {
-      if (site !== 'app') return send(res, 302, '', { Location: `http://${DESK}:${ports.app}/` })
-      if (host.hostname !== DESK && req.method === 'GET') return send(res, 302, '', { Location: `http://${DESK}:${ports.app}${req.url}` })
+      if (site !== 'app') return send(res, 302, '', { Location: `${places.desk}/` })
+      if (!places.online && host.hostname !== DESK && req.method === 'GET') return send(res, 302, '', { Location: places.desk + req.url })
       return desk(req, res, url, host)
     }
-    if (host.kind === 'house') return send(res, 302, '', { Location: `http://${DESK}:${ports.app}/` })
+    if (host.kind === 'house') return send(res, 302, '', { Location: `${places.desk}/` })
     if (['/__sandbox/page.js', '/__sandbox/plain.css'].includes(url.pathname)) return file(res, folders.pages, url.pathname.slice('/__sandbox/'.length))
     const browser = browserOf(req, host)
     if (url.pathname === '/__sandbox/live') return live(req, res, url, event => event.type === 'changed' || (event.type === 'mail' && event.who === browser.key) || (event.type === 'stripe' && url.searchParams.has('stripe')))
@@ -381,7 +400,7 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     if (url.pathname.startsWith('/__sandbox/')) return plain(res, 404, 'Not here.')
     // The church app and libre.show: files, and their one page for every other address.
     const folder = site === 'show' ? folders.show : folders.app
-    const mine = text => fromHouse(text.replaceAll(`${HOUSE}:${BUILT_FOR.app}`, `${HOUSE}:${ports.app}`).replaceAll(`${HOUSE}:${BUILT_FOR.show}`, `${HOUSE}:${ports.show}`), host.hostname)
+    const mine = text => fromHouse(text.replaceAll(`http://${HOUSE}:${BUILT_FOR.app}`, places.house('app')).replaceAll(`http://${HOUSE}:${BUILT_FOR.show}`, places.house('show')), host)
     const adapt = (text, type) => /html/.test(type) ? dress(mine(text), site, host, browser) : mine(text)
     if (!folder) return plain(res, 404, 'libre.show was not built.')
     const fresh = readCookies(req.headers.cookie)[`sandbox_${site}`] !== run
@@ -398,18 +417,22 @@ export function createGateway({ ports, folders, church, secret, controls }) {
     json(res, result.body, result.status)
   }
 
-  const listening = []
-  const listen = (handle, port, address) => new Promise((resolve, reject) => { const server = http.createServer(handle); server.once('error', reject); server.listen(port, address, () => resolve(server)) })
+  const listening = [], sockets = new Set()
+  let sent = 0
+  const listen = (handle, port, address) => new Promise((resolve, reject) => { const server = http.createServer(handle); server.once('error', reject); server.on('connection', socket => { sockets.add(socket); socket.once('close', () => { sockets.delete(socket); sent += socket.bytesWritten }) }); server.listen(port, address, () => resolve(server)) })
   const sites = [['app', ports.app], ['church', ports.site], ['show', ports.show]]
   let shared = []
   return {
     tell, receiveMail, stripe,
     get run() { return run },
+    /** Bytes answered since the start. */
+    get sent() { return [...sockets].reduce((sum, socket) => sum + socket.bytesWritten, sent) },
     /** The church is open (again): this is its database, and every page belongs to this run. */
     open(database, id) { db = database; run = id; names.clear(); isOpen(); tell({ type: 'run' }) },
     close() { if (!db) return; db = null; agent.destroy(); opened = new Promise(resolve => { isOpen = resolve }) },
     async start() {
-      for (const [site, port] of sites) {
+      if (places.online) listening.push(await listen(handler('app'), ports.app, '0.0.0.0'))
+      for (const [site, port] of places.online ? [] : sites) {
         listening.push(await listen(handler(site), port, '127.0.0.1'))
         await listen(handler(site), port, '::1').then(server => listening.push(server), () => {})
       }

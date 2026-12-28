@@ -21,6 +21,7 @@
       <button type="button" id="help" aria-haspopup="dialog">Help</button>
     </div>
   </header>
+  <p class="practice online">Practice church. Everyone in it is made up. Please don’t enter real people’s details.</p>
   <div class="floor">
     <main class="stage"></main>
     <aside class="feed" aria-label="Activity"><h2>Activity</h2><ol></ol></aside>
@@ -31,15 +32,16 @@
     <table><tbody></tbody></table>
     <p class="soft">Each person has their own sign-in here, as if on their own computer.</p></dialog>
 
-  <dialog id="d-phones" aria-labelledby="t-phones"><h2 id="t-phones">Phones on your network</h2>
-    <label class="switch"><input type="checkbox" id="share"> Let phones on this network join</label>
-    <p class="soft" id="share-off">While this is on, anyone on the same Wi-Fi can open the practice church. Everything in it is made up.</p>
+  <dialog id="d-phones" aria-labelledby="t-phones"><h2 id="t-phones"><span class="here">Phones on your network</span><span class="online">Phones</span></h2>
+    <label class="switch"><input type="checkbox" id="share"> <span class="here">Let phones on this network join</span><span class="online">Let phones join</span></label>
+    <p class="soft" id="share-off"><span class="here">While this is on, anyone on the same Wi-Fi can open the practice church. Everything in it is made up.</span><span class="online">While this is on, anyone with the code can open this practice church, from anywhere.</span></p>
     <div id="share-on" hidden>
       <label>They join as<select id="join-as"></select></label>
       <div class="qr"></div>
       <p class="address"><span></span> <button type="button" id="copy">Copy</button></p>
       <label id="which" hidden>This computer’s address<select id="which-address"></select></label>
-      <p class="soft">Scan with a phone’s camera. The phone must be on the same Wi-Fi as this computer. If it can’t open the page, the Wi-Fi may keep devices apart: turn on a phone’s hotspot and connect both to that.</p>
+      <p class="soft online">Scan with a phone’s camera. Any phone with internet works. Each one gets its own place as a guest.</p>
+      <p class="soft here">Scan with a phone’s camera. The phone must be on the same Wi-Fi as this computer. If it can’t open the page, the Wi-Fi may keep devices apart: turn on a phone’s hotspot and connect both to that.</p>
     </div></dialog>
 
   <dialog id="d-families" aria-labelledby="t-families"><h2 id="t-families">Add families</h2>
@@ -63,7 +65,14 @@
       <li>The administrator sets up events, forms and permissions in the Church workspace: open it from +.</li>
       <li>↗ opens a tab in a window of its own, for recording.</li>
       <li>Nothing here reaches the real church, real Stripe or anyone’s inbox.</li>
-    </ul></dialog>
+      <li class="online">This is for practice. Please don’t enter real people’s names, emails, health details or cards.</li>
+      <li class="online">It goes to sleep when nobody uses it, and wakes as you left it. It is deleted two weeks after the last visit, and at the latest 30 days after it was opened.</li>
+    </ul>
+    <p class="online"><button type="button" id="elsewhere">Copy a link to this desk</button> <button type="button" id="remove">Delete this practice church</button></p></dialog>
+
+  <dialog id="d-asleep" class="online" aria-labelledby="t-asleep"><h2 id="t-asleep">The practice church is asleep</h2>
+    <p id="why"></p>
+    <p><button type="button" class="main" id="wake">Wake it up</button></p></dialog>
   <script src="/__sandbox/qrcode.js"></script>
   <script type="module" src="/__sandbox/desk.js"></script>
 </body>

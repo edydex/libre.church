@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Practice church · libre.church</title>
+<meta name="robots" content="noindex"><link rel="stylesheet" href="/look.css"></head>
+<body>
+<main>
+  <h1>Try libre.church in a practice church</h1>
+  <p>The real app and the real church server, with made-up people. Be a parent signing up for camp, the administrator who made the form, and a team leader, all side by side in one window.</p>
+  <form method="post" action="/new"><button class="main">Open a practice church</button></form>
+  <p class="soft" id="wait" role="status" hidden>Opening. This can take half a minute.</p>
+  <h2>What to know</h2>
+  <ul>
+    <li>It is yours alone. Others get in only with your code or link.</li>
+    <li>Please don’t enter real people’s names, emails, health details or cards. It is for practice.</li>
+    <li>Nothing leaves it: emails stay in a practice inbox, and card payments are pretend.</li>
+    <li>It goes to sleep when you stop using it and comes back as you left it. It is deleted two weeks after your last visit, and at the latest 30 days after you opened it.</li>
+    <li>Best on a computer. Phones can join by scanning a code.</li>
+  </ul>
+</main>
+<script>document.querySelector('form').addEventListener('submit', event => { event.submitter.disabled = true; document.querySelector('#wait').hidden = false })</script>
+</body>
+</html>

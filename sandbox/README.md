@@ -23,6 +23,10 @@ curl -fsSL https://raw.githubusercontent.com/edydex/libre.church/main/sandbox/ma
 Paste it again to update; the practice church stays as you left it. Quitting the app stops everything.
 To remove it, put the app and the folder `~/.libre.church-sandbox` in the Trash.
 
+## Online
+
+`online/` runs the same sandbox at sandbox.libre.church, one for each visitor: see [online/README.md](online/README.md).
+
 ## What you can do
 
 - **+** opens more tabs: any person's App, Workspace (events, forms, permissions, songs) or Website,

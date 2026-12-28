@@ -4,6 +4,7 @@ const make = (tag, props = {}, ...children) => { const element = Object.assign(d
 const ask = async (path, body) => {
   const answer = await fetch(`/__sandbox/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const result = await answer.json().catch(() => ({}))
+  if (result.asleep) throw Object.assign(new Error('The practice church is asleep.'), { asleep: result.asleep })
   if (!answer.ok) throw new Error(result.error || 'The sandbox did not answer. Is it still running?')
   return result
 }
@@ -12,9 +13,10 @@ function toast(text) { const box = $('.toast'); box.textContent = text; box.hidd
 const guard = work => async (...args) => { try { return await work(...args) } catch (error) { toast(error.message) } }
 
 let state = await ask('state')
-const { ports } = state
-const HOST = 'sandbox.localhost'
-const origins = key => ({ app: `http://${key}.${HOST}:${ports.app}`, church: `http://${key}.${HOST}:${ports.site}`, show: `http://${key}.${HOST}:${ports.show}` })
+document.body.classList.toggle('online', Boolean(state.online))
+/** Everyone's own addresses: `state.sites` has a star where the person's name goes. */
+const origins = key => Object.fromEntries(Object.entries(state.sites).map(([site, address]) => [site, address.replace('*', state.names?.[key] ?? key)]))
+const siteOf = href => { const { origin } = new URL(href); return Object.keys(state.sites).find(site => { const [start, end] = state.sites[site].split('*'); return origin.startsWith(start) && origin.endsWith(end) }) }
 const personOf = key => state.people.find(person => person.key === key) ?? { key, label: `Guest ${Number(key.slice(3))}`, member: false, about: '' }
 
 // ── Tabs ───────────────────────────────────────────────────────────────────────────────────────
@@ -25,7 +27,7 @@ let view = 2, slots = [], slot = 0, feedShown = true, made = 0
 /** The addresses people know, for the address bar. */
 const NAMES = { app: 'libre.church', church: 'practice.church', show: 'libre.show' }
 function shownAddress(href) {
-  const url = new URL(href), site = Object.entries({ app: ports.app, church: ports.site, show: ports.show }).find(([, port]) => String(port) === url.port)?.[0]
+  const url = new URL(href), site = siteOf(href)
   if (url.pathname === '/__sandbox/mail') return 'Mail'
   if (url.pathname.startsWith('/__sandbox/checkout')) return 'Card payment (practice Stripe)'
   if (url.pathname === '/__sandbox/stripe') return 'Stripe (practice)'
@@ -37,15 +39,15 @@ function typedAddress(text, tab) {
   const clean = text.trim(), sites = origins(tab.who)
   const known = Object.entries(NAMES).find(([, name]) => clean.replace(/^https?:\/\//, '').startsWith(name))
   if (known) return sites[known[0]] + (clean.replace(/^https?:\/\//, '').slice(known[1].length) || '/')
-  try { const url = new URL(clean); const site = Object.entries({ app: ports.app, church: ports.site, show: ports.show }).find(([, port]) => String(port) === url.port); if (site) return sites[site[0]] + url.pathname + url.search + url.hash } catch { /* a path */ }
+  try { const url = new URL(clean), site = siteOf(clean); if (site) return sites[site] + url.pathname + url.search + url.hash } catch { /* a path */ }
   return new URL(clean.startsWith('/') ? clean : `/${clean}`, tab.href).href
 }
 /** Pages made for a computer get at least this width, and shrink to fit. */
-const comfortable = href => { const url = new URL(href); return url.port === String(ports.app) ? 0 : /^\/(admin|__sandbox\/stripe)/.test(url.pathname) || url.port === String(ports.show) ? 1080 : 0 }
+const comfortable = href => { const site = siteOf(href); return site === 'app' ? 0 : /^\/(admin|__sandbox\/stripe)/.test(new URL(href).pathname) || site === 'show' ? 1080 : 0 }
 
 function addTab({ who, href, size = null, slotIndex = slot, quiet = false }) {
   const person = personOf(who), id = `t${Date.now().toString(36)}${made++}`
-  const tab = { id, who, href, title: '', size: size ?? (new URL(href).port === String(ports.app) && !href.includes('__sandbox') && who !== 'admin' ? 'phone' : 'computer'), back: false, forward: false, pages: [], page: -1, moving: false }
+  const tab = { id, who, href, title: '', size: size ?? (siteOf(href) === 'app' && !href.includes('__sandbox') && who !== 'admin' ? 'phone' : 'computer'), back: false, forward: false, pages: [], page: -1, moving: false }
   const button = (text, label, click) => make('button', { type: 'button', textContent: text, title: label, ariaLabel: label, onclick: click })
   tab.backButton = button('←', 'Back', () => tell(tab, { kind: 'back' }))
   tab.forwardButton = button('→', 'Forward', () => tell(tab, { kind: 'forward' })); tab.forwardButton.className = 'forward'
@@ -180,12 +182,35 @@ async function follow() {
       }
       tabs.forEach(tab => tell(tab, { kind: 'news', events: news.events.filter(event => event.type !== 'mail' || event.who === tab.who || tab.href.includes('/__sandbox/mail')) }))
       if (news.events.some(event => event.type === 'mail' || event.type === 'read')) { state.unread = await ask('unread'); tabs.forEach(draw) }
-    } catch { await new Promise(resolve => setTimeout(resolve, 1500)) }
+    } catch (error) { if (error.asleep) await asleep(error.asleep); else await new Promise(resolve => setTimeout(resolve, 1500)) }
   }
+}
+// ── Only at sandbox.libre.church: a church nobody uses goes to sleep ───────────────────────────
+/** Says so over the whole desk, until someone wakes it. Every tab is then as it was. */
+function asleep(why) {
+  const box = $('#d-asleep'), button = $('#wake'), said = $('#why')
+  said.textContent = why; button.disabled = false; button.textContent = 'Wake it up'
+  if (!box.open) box.showModal()
+  return new Promise(resolve => {
+    button.onclick = async () => {
+      button.disabled = true; button.textContent = 'Waking up…'
+      const answer = await fetch('/__sandbox/wake', { method: 'POST' }).then(got => got.json(), () => ({ error: 'There was no answer. Try again.' }))
+      if (answer.error) { said.textContent = answer.error; button.disabled = false; button.textContent = 'Try again'; return }
+      box.close(); resolve()
+    }
+  })
+}
+if (state.online) {
+  $('#d-asleep').addEventListener('cancel', event => event.preventDefault())
+  let told = Date.now()
+  const here = () => { if (Date.now() - told > 60_000) { told = Date.now(); fetch('/__sandbox/here', { method: 'POST', keepalive: true }).catch(() => {}) } }
+  for (const kind of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(kind, here, { capture: true, passive: true })
+  $('#remove').onclick = guard(async () => { if (confirm('Delete this practice church and everything in it?')) { await ask('delete', {}); location.assign('/') } })
+  $('#elsewhere').onclick = guard(async () => { await navigator.clipboard.writeText((await ask('link')).link); toast('Copied. Whoever opens this link gets this desk, with every tab.') })
 }
 
 // ── Dialogs ────────────────────────────────────────────────────────────────────────────────────
-for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close() })
+for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', event => { if (event.target === dialog && dialog.id !== 'd-asleep') dialog.close() })
 $('#new').onclick = () => {
   const open = (who, href) => () => { $('#d-new').close(); addTab({ who, href }) }
   const guests = tabs.flatMap(tab => /^gst\d\d$/.exec(tab.who) ? [Number(tab.who.slice(3))] : []), next = `gst${String(Math.max(1, ...guests) + 1).padStart(2, '0')}`
@@ -209,13 +234,17 @@ function drawPhones() {
   if (!open) return
   if (!$('#join-as').options.length) $('#join-as').append(...state.people.map(person => make('option', { value: person.key, textContent: person.name ? `${person.label}: ${person.name}` : person.label })))
   const which = $('#which-address')
+  if (state.online) return drawCode(state.invitations[$('#join-as').value])
   if (which.options.length !== addresses.length) which.replaceChildren(...addresses.map(address => make('option', { value: address, textContent: address })))
   $('#which').hidden = addresses.length < 2
   const who = $('#join-as').value, base = `http://${which.value}:${ports.app}`, address = who === 'guest' ? base : base + state.invitations[who]
-  const code = window.qrcode(0, 'M'); code.addData(who === 'guest' ? base + state.invitations.guest : address); code.make()
+  drawCode(who === 'guest' ? base + state.invitations.guest : address, address, who === 'guest' ? address : `${base}/… (${personOf(who).label})`)
+}
+function drawCode(content, address = content, shown = address) {
+  const code = window.qrcode(0, 'M'); code.addData(content); code.make()
   $('.qr').innerHTML = code.createSvgTag({ cellSize: 6, margin: 12, scalable: true })
   $('.qr svg').setAttribute('aria-label', `Code for ${address}`)
-  $('.address span').textContent = who === 'guest' ? address : `${base}/… (${personOf(who).label})`
+  $('.address span').textContent = shown
   $('#copy').onclick = guard(async () => { await navigator.clipboard.writeText(address); $('#copy').textContent = 'Copied'; setTimeout(() => { $('#copy').textContent = 'Copy' }, 1500) })
 }
 $('#phones').onclick = () => { drawPhones(); $('#d-phones').showModal() }

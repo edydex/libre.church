@@ -49,3 +49,23 @@ export const isHere = address => address === '::1' || /^(::ffff:)?127\./.test(ad
 export const fromHouse = (text, hostname) => text.replace(/https:\/\/house\.sandbox\.localhost/gi, `http://${hostname}`).replace(/house\.sandbox\.localhost(?=:|%3A|\b)/gi, hostname)
 /** And back, for what a visitor sends. */
 export const toHouse = (text, hostname) => text.replaceAll(hostname, HOUSE)
+
+/**
+ * The addresses of a sandbox on this computer: one name per person, one port per site ("app", "church"
+ * and "show"). online/places.mjs has the same functions for sandbox.libre.church.
+ */
+export function localPlaces(ports) {
+  const port = { app: ports.app, church: ports.site, show: ports.show }
+  return {
+    online: false,
+    desk: `http://${DESK}:${ports.app}`,
+    house: site => `http://${HOUSE}:${port[site]}`,
+    at: (host, site) => `http://${host.hostname}:${port[site]}`,
+    /** Every person's address, for the page with the tabs: their key goes in place of the star. */
+    everyone: { app: `http://*.${DESK}:${port.app}`, church: `http://*.${DESK}:${port.church}`, show: `http://*.${DESK}:${port.show}` },
+    read: readHost,
+    fromHouse: (text, host) => fromHouse(text, host.hostname),
+    toHouse: (text, host) => toHouse(text, host.hostname),
+    ours: hostname => /(^|\.)sandbox\.localhost$|^\d+\.\d+\.\d+\.\d+$/.test(hostname),
+  }
+}
