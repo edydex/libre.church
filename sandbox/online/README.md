@@ -96,6 +96,14 @@ the new version, with its database brought up to date by the server's own migrat
 npm --prefix sandbox run test:online
 ```
 
+That takes about 8 minutes. The limits can run beside the rest, with a port of their own:
+
+```bash
+cd sandbox && LIMITS='^(one practice church|when the month|switched off|when Cloudflare)'
+node --test --test-skip-pattern="$LIMITS" online/test/online.mjs &
+SANDBOX_ONLINE_PORT=5490 node --test --test-name-pattern="$LIMITS" online/test/online.mjs & wait
+```
+
 It needs Docker and Chrome, and nothing at Cloudflare: the Worker runs in `wrangler dev`, the containers in
 Docker, and Chrome is told that every `*.libre.church` name is this computer. It opens churches, joins with a
 phone by the code, signs up and pays, tries to get into someone else's place, lets them sleep and wake,

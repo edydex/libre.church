@@ -13,11 +13,13 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 
 const PORT = Number(process.env.SANDBOX_ONLINE_PORT ?? 5480), ONLINE = resolve(import.meta.dirname, '..'), HOME = 'https://sandbox.libre.church'
+// With a port and a name of its own, one half of these tests can run beside the other: see online/README.md.
+const NAME = `libre-church-sandbox-${PORT}`, CONFIG = join(ONLINE, `.wrangler-test-${PORT}.jsonc`)
 const LIMITS = { AWAKE_AT_ONCE: 2, HOURS_A_DAY: 1, IDLE_MINUTES: 0.75, SAVE_MINUTES: 0.1, LOOK_SECONDS: 5, KEEP_DAYS: 0.003, NEW_PER_VISITOR_A_DAY: 9 }
 let folder, worker, said = ''
 const browsers = [], problems = []
 const until = async (what, work, seconds = 60) => { for (const end = Date.now() + seconds * 1000; ;) { const got = await work(); if (got) return got; if (Date.now() > end) throw new Error(`Waited too long: ${what}\n${said.slice(-3000)}`); await new Promise(done => setTimeout(done, 400)) } }
-const containers = async () => (await promisify(execFile)('docker', ['ps', '--filter', 'name=libre-church-sandbox-Church', '--format', '{{.Names}}'])).stdout.trim().split('\n').filter(name => name && !/proxy/.test(name))
+const containers = async () => (await promisify(execFile)('docker', ['ps', '--filter', `name=${NAME}-Church`, '--format', '{{.Names}}'])).stdout.trim().split('\n').filter(name => name && !/proxy/.test(name))
 
 /** A browser of its own, as on another computer or phone. */
 async function browser(options = {}) {
@@ -45,18 +47,17 @@ const opened = page => page.locator('.tab').first().waitFor({ timeout: 90_000 })
 before(async () => { folder = await mkdtemp(join(tmpdir(), 'sandbox-online-')); await serve() }, { timeout: 1_000_000 })
 async function stop() {
   if (worker?.pid) { const ending = worker; worker = null; const ended = new Promise(done => ending.once('exit', done)); try { process.kill(-ending.pid, 'SIGINT') } catch { /* ended already */ } await Promise.race([ended, new Promise(done => setTimeout(done, 20_000))]) }
-  await rm(join(ONLINE, '.wrangler-test.jsonc'), { force: true })
+  await rm(CONFIG, { force: true })
 }
 /** Starts the Worker, or starts it again with other limits; what it keeps stays. */
 async function serve(limits = {}) {
   await stop(); said = ''
   // Wrangler answers for the routes of a real deployment only; here every name must reach the Worker.
   const settings = JSON.parse((await readFile(join(ONLINE, 'wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, ''))
-  delete settings.routes; Object.assign(settings.vars, LIMITS, limits)
-  const config = join(ONLINE, '.wrangler-test.jsonc')
-  await writeFile(config, JSON.stringify(settings))
+  settings.name = NAME; delete settings.routes; Object.assign(settings.vars, LIMITS, limits)
+  await writeFile(CONFIG, JSON.stringify(settings))
   const [program, ...args] = (process.env.WRANGLER ?? 'npx --yes wrangler@4.177.0').split(' ')
-  worker = spawn(program, [...args, 'dev', '--config', config, '--port', PORT, '--ip', '127.0.0.1', '--local-protocol', 'https', '--persist-to', folder, '--show-interactive-dev-session=false', '--inspector-port', '0'], { cwd: ONLINE, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_DOCKER_BIN: join(ONLINE, 'docker.sh'), WRANGLER_SEND_METRICS: 'false', CI: '1' } })
+  worker = spawn(program, [...args, 'dev', '--config', CONFIG, '--port', PORT, '--ip', '127.0.0.1', '--local-protocol', 'https', '--persist-to', folder, '--show-interactive-dev-session=false', '--inspector-port', '0'], { cwd: ONLINE, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_DOCKER_BIN: join(ONLINE, 'docker.sh'), WRANGLER_SEND_METRICS: 'false', CI: '1' } })
   for (const stream of [worker.stdout, worker.stderr]) stream.on('data', data => { said += data; if (process.env.SHOW) process.stdout.write(data) })
   await until('wrangler dev', () => Promise.race([ask(`${HOME}/robots.txt`), new Promise((_, failed) => setTimeout(failed, 5000))]).then(answer => answer.status === 200, () => { if (worker.exitCode !== null || /Build failed/.test(said)) throw new Error(`Wrangler stopped.\n${said.slice(-4000)}`) }), 900)
 }
