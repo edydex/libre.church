@@ -1,10 +1,17 @@
+import { publicText } from '../../../vendor/calendar-ui/registrationText.js'
 import { money } from '../../lib/format.js'
 
 export const TYPES = [['text', 'Short answer'], ['paragraph', 'Long answer'], ['choice', 'One choice'], ['choices', 'Several choices'], ['checkbox', 'Checkbox (yes or no)'], ['number', 'Number']]
 const typeName = type => TYPES.find(([key]) => key === type)[1]
 export const costs = form => Boolean(form.priceCents || form.priceBy?.prices.some(price => price.priceCents > 0))
-export const priceLine = form => form.priceCents ? `${money(form.priceCents, form.currency)} per person${form.priceBy?.prices.length ? ', or a price that depends on an answer' : ''}.`
-  : costs(form) ? 'The price depends on an answer.' : 'Free.'
+/** The price in one line, worded as visitors read it. */
+export function priceLine(form) {
+  if (!costs(form)) return 'Free.'
+  if (!form.priceCents) return 'The price depends on an answer.'
+  const depends = Boolean(form.priceBy?.prices.length), each = percent => ({ amount: money(Math.round(form.priceCents * percent / 100), form.currency), free: percent === 0 })
+  if (form.groupPricing.length) return `${publicText('en').priceSteps([100, ...form.groupPricing].map(each)).replace(/^Price: /, '')}${depends ? ' It can depend on an answer.' : ''}`
+  return `${money(form.priceCents, form.currency)} per person${depends ? ', or a price that depends on an answer' : ''}.`
+}
 
 const quoted = text => `“${text || '…'}”`
 /** "Only if “Will you need lodging?” is “Yes”": for a question. */

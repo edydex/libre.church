@@ -51,15 +51,11 @@ function FamilyPrices({ form, change }) {
   </>
 }
 
-export default function FormPayment({ form, change, language, stripe, close }) {
-  const methods = form.paymentMethods, translating = language !== form.language
-  const set = (paymentMethods, key) => change({ ...form, paymentMethods }, key)
+/** The price of a sign-up, and the ways to pay it: on the Form settings page and in the form's Payment section. */
+export function PriceAndWays({ form, change, stripe }) {
+  const methods = form.paymentMethods, set = (paymentMethods, key) => change({ ...form, paymentMethods }, key)
   const update = (index, patch, key) => set(methods.map((method, at) => at === index ? { ...method, ...patch } : method), key)
-  const instructions = <label className="field"><span>How to pay, in your words (optional)</span><textarea rows={3} maxLength={FORM_LIMITS.instructions} value={formText(form, 'paymentInstructions', language)}
-    placeholder={translating ? form.paymentInstructions : undefined} onChange={event => change(setFormText(form, 'paymentInstructions', event.target.value, language), `instructions:${language}`)} /></label>
-  const done = <div className="form-question__actions"><button type="button" className="button" onClick={close}>Done</button></div>
-  if (translating) return <div className="form-question__editor">{instructions}{done}</div>
-  return <div className="form-question__editor">
+  return <>
     <label className="field form-short"><span>Price per person ({form.currency})</span><input type="number" inputMode="decimal" min="0" step="0.01" placeholder="Free" value={amount(form.priceCents)}
       onChange={event => change({ ...form, priceCents: cents(event.target.value) || null }, 'price')} /></label>
     <PriceByAnswer form={form} change={change} />
@@ -75,7 +71,19 @@ export default function FormPayment({ form, change, language, stripe, close }) {
       <button type="button" className="export__link form-danger" onClick={() => set(methods.filter((_, at) => at !== index))}>Remove</button>
     </div>)}
     {methods.length < FORM_LIMITS.paymentMethods && <button type="button" className="button form-add" onClick={() => set([...methods, { kind: methods.length || !stripe ? 'zelle' : 'stripe', handle: '', label: '' }])}>Add a way to pay</button>}
-    {instructions}
-    {done}
+  </>
+}
+
+/** How to pay in the organizer's own words, in either language of the form. */
+export function PayInstructions({ form, change, language }) {
+  return <label className="field"><span>How to pay, in your words (optional)</span><textarea rows={3} maxLength={FORM_LIMITS.instructions} value={formText(form, 'paymentInstructions', language)}
+    placeholder={language === form.language ? undefined : form.paymentInstructions} onChange={event => change(setFormText(form, 'paymentInstructions', event.target.value, language), `instructions:${language}`)} /></label>
+}
+
+export default function FormPayment({ form, change, language, stripe, close }) {
+  return <div className="form-question__editor">
+    {language === form.language && <PriceAndWays form={form} change={change} stripe={stripe} />}
+    <PayInstructions form={form} change={change} language={language} />
+    <div className="form-question__actions"><button type="button" className="button" onClick={close}>Done</button></div>
   </div>
 }

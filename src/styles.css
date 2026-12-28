@@ -231,7 +231,7 @@ div.order__open { padding-right: 1rem; }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
 /* An event on a page theme: the page itself is see-through so the theme shows behind it. */
-body:has(.church-event--themed) { background: transparent; }
+body:has(.church-event--themed):not(:has(.form-preview)) { background: transparent; }
 /* Organizers: add and change events, and see who signed up. Plain fields, sections split by a thin line. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* The calendar's own styles make its links inherit the text color; New event keeps its button colors. */
@@ -354,7 +354,7 @@ body:has(.church-event--themed) { background: transparent; }
 .form-question > button:hover strong { color: var(--accent); }
 .form-question__editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: .9rem; margin: .3rem 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
 .form-question--open { border-top-color: transparent; }
-.form-question__editor h3 { margin: .3rem 0 -.3rem; font-size: 1.05rem; }
+.form-question__editor h3, .editor__group h3 { margin: .3rem 0 -.3rem; font-size: 1.05rem; }
 .form-question__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; }
 .form-danger { color: var(--danger-text); }
 .form-icon { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
@@ -379,7 +379,18 @@ body:has(.church-event--themed) { background: transparent; }
 .form-sections { display: grid; gap: .8rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .form-sections > .button { justify-self: start; }
 .form-preview { display: grid; gap: .8rem; }
-.form-preview .export__link { min-height: 0; }
+.form-preview > p .export__link { min-height: 0; }
+/* The event page inside its own frame: its theme fills the frame, not the app. */
+.form-preview__page { position: relative; isolation: isolate; overflow: hidden; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; }
+.form-preview__page .church-event__theme { position: absolute; }
+.form-preview__page .church-event__back { display: none; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .8rem; }
+.themes__item { position: relative; display: grid; gap: .3rem; font-size: .92rem; cursor: pointer; }
+.themes__item input { position: absolute; opacity: 0; }
+.themes__picture { aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 10px; background: var(--surface) center / cover no-repeat; }
+.themes__item input:checked + .themes__picture { outline: 3px solid var(--accent); outline-offset: 1px; }
+.themes__item input:focus-visible + .themes__picture { outline: 3px solid var(--text); outline-offset: 2px; }
+.themes__item input:checked ~ span:last-child { font-weight: 700; }
 /* Above the app's own tabs at the bottom of the screen. */
 .form-bar { position: sticky; bottom: calc(4.4rem + env(safe-area-inset-bottom)); z-index: 4; display: grid; gap: .4rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .form-bar p { margin: 0; }
