@@ -37,7 +37,7 @@ step('a tab opens in a window of its own')
 const agent = await desk.evaluate(() => navigator.userAgent)
 assert.doesNotMatch(agent, /Electron|sandbox/i)
 
-await desk.locator('[data-view="4"]').click(); await desk.waitForTimeout(1500)
+await desk.locator('button[data-view="4"]').click(); await desk.waitForTimeout(1500)
 if (picture) await desk.screenshot({ path: picture })
 assert.ok(left().length > 0)
 await program.close()
