@@ -26,7 +26,7 @@ const activity = () => desk.locator('.feed li')
 
 before(async () => {
   data = await mkdtemp(join(tmpdir(), 'libre-sandbox-'))
-  sandbox = await startSandbox({ port: PORT, data, builds: process.env.SANDBOX_BUILDS || undefined, tell: text => console.log(`# ${text}`) })
+  sandbox = await startSandbox({ port: PORT, data, from: 'camp', builds: process.env.SANDBOX_BUILDS || undefined, tell: text => console.log(`# ${text}`) })
   browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME_PATH || undefined })
   desk = await (await browser.newContext({ viewport: { width: 1500, height: 900 } })).newPage()
   desk.on('pageerror', error => problems.push(`desk: ${error.message}`))
@@ -36,7 +36,7 @@ after(async () => { await browser?.close(); await sandbox?.stop(); if (data) awa
 
 let camp
 test('the desk opens everyone’s tab, signed in as themselves', { timeout: 60_000 }, async () => {
-  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['lead1', 'ST'], ['lead2', 'GF']]) {
+  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['event', 'AM'], ['lead1', 'ST'], ['lead2', 'GF']]) {
     await desk.waitForFunction(host => [...document.querySelectorAll('iframe')].some(frame => frame.src.includes(host)), `//${who}.`)
     const frame = desk.frameLocator(`iframe[src^="http://${who}."]`)
     await frame.getByText(letters, { exact: true }).first().waitFor({ state: 'attached' })
@@ -160,11 +160,23 @@ test('the network gets in only when it is let in, and only as a guest', { timeou
   await assert.rejects(ask(address, PORT, '/'))
 })
 
-test('keeping a point, a new church, and coming back', { timeout: 60_000 }, async () => {
+test('keeping a point, an empty church, and coming back', { timeout: 120_000 }, async () => {
   const over = async name => { await desk.click('#over'); await desk.getByRole('button', { name: `Start over from ${name}` }).click(); await desk.locator('.toast', { hasText: `Started over: ${name}` }).waitFor({ timeout: 30_000 }) }
   await desk.click('#over'); await desk.fill('#keep input', 'Checked'); await desk.click('#keep button'); await desk.locator('.points b', { hasText: 'Checked' }).waitFor(); await desk.keyboard.press('Escape')
-  await over('New church')
+  await over('Empty church')
   await desk.getByText('What people do shows here').waitFor()
+  // Nothing in it but the people with tabs, and what they need to set it up: the organizer adds an event, and cards can be taken.
+  const client = new pg.Client({ connectionString: sandbox.database.url('church') }); await client.connect()
+  const { rows: [has] } = await client.query(`SELECT ${['people', 'events', 'songs', 'teams', 'home_groups', 'event_registrations', 'serving_assignments', 'gifts'].map(table => `(SELECT count(*)::int FROM ${table}) AS ${table}`).join(', ')}`); await client.end()
+  assert.deepEqual(has, { people: 6, events: 0, songs: 0, teams: 0, home_groups: 0, event_registrations: 0, serving_assignments: 0, gifts: 0 })
+  const organizer = await visit('event', '/events/new')
+  await organizer.getByLabel('Title').fill('Spring Camp'); await organizer.getByLabel('Who can see it').selectOption('public'); await organizer.getByLabel('People sign up on the event page').check()
+  await organizer.getByRole('button', { name: 'Next: the sign-up form' }).click(); await organizer.getByRole('button', { name: /A children’s event/ }).click()
+  await organizer.getByRole('link', { name: 'Form settings' }).click(); await organizer.getByRole('button', { name: 'Set a price' }).click(); await organizer.getByLabel(/^Price per person \(/).fill('150')
+  await organizer.getByRole('button', { name: 'Add a way to pay' }).click(); assert.equal(await organizer.getByLabel('Way to pay 1').inputValue(), 'stripe')
+  await organizer.getByRole('button', { name: 'Save', exact: true }).click(); await organizer.getByText('Saved', { exact: true }).waitFor(); await organizer.close()
+  assert.equal((await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))).forms.length, 1)
+  await over('Songs and weekly services')
   const guest = await visit('guest', '/songs')
   await guest.getByText('Amazing Grace').first().waitFor()
   await over('Checked')

@@ -83,7 +83,7 @@ too slow, set `VCPU` to 0.5 and `HOURS_A_MONTH` to 12.
   is empty after every sleep, so this is made when it goes to sleep and every five minutes while something
   changes. When Cloudflare switches off the computer under it, it is saved and carries on in another
   container. If a container breaks, what was done since the last archive is lost.
-- `prepare.mjs`: runs while the image is made. It builds everything and fills in both starting points, so
+- `prepare.mjs`: runs while the image is made. It builds everything and fills in the starting points, so
   opening a church takes seconds. `dates.mjs` moves their dates when the image is older, and `own.mjs`
   seals them with each church's own secret.
 

@@ -7,8 +7,9 @@ import { installed, updateCheckout } from './lib/checkout.mjs'
 const HELP = `A practice church in your browser: the real app and church server with made-up people.
 
   npm run sandbox                    start it, as you left it last time
-  npm run sandbox -- --fresh         start over with Kids Camp filled in
-  npm run sandbox -- --fresh=new     start over with a new church to set up yourself
+  npm run sandbox -- --fresh         start over with an empty church: only its people
+  npm run sandbox -- --fresh=new     start over with songs and weekly services
+  npm run sandbox -- --fresh=camp    start over with Kids Camp filled in
   npm run sandbox -- --port=5400     use other ports (it needs seven in a row)
   npm run sandbox -- --no-open       do not open the browser
   npm run sandbox -- --no-update     stay on this version (otherwise a copy on main gets the newest one first)
@@ -80,7 +81,7 @@ try {
     if (process.connected) process.disconnect()
     // It ends by itself: process.exit() would cut off the database package, which then complains.
   } else {
-    const sandbox = await startSandbox({ port, data, builds, from: options.fresh === true ? 'camp' : options.fresh || null, show: !options['no-show'], tell: say })
+    const sandbox = await startSandbox({ port, data, builds, from: options.fresh === true ? 'empty' : options.fresh || null, show: !options['no-show'], tell: say })
     console.log(`\n  Open ${sandbox.address}\n  Press Ctrl+C to stop. Everything is kept for next time.\n`)
     openBrowser(sandbox.address)
     app({ type: 'open', address: sandbox.address })

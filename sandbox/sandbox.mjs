@@ -10,7 +10,7 @@ import { createGateway } from './lib/gateway.mjs'
 import { startMailServer } from './lib/mail.mjs'
 import { networkAddresses } from './lib/network.mjs'
 import { localPlaces } from './lib/places.mjs'
-import { databaseFor, forgetPoint, keepPoint, prepareStarts, savedPoints, STARTS } from './lib/starts.mjs'
+import { databaseFor, FIRST, forgetPoint, keepPoint, prepareStarts, savedPoints, STARTS } from './lib/starts.mjs'
 
 export const portsFrom = first => ({ app: first, site: first + 1, show: first + 2, church: first + 3, mail: first + 4, database: first + 5, stripe: first + 6 })
 
@@ -90,7 +90,7 @@ export async function startSandbox({ port = 4400, data = join(import.meta.dirnam
   } })
   const post = await startMailServer({ port: ports.mail, onMessage: message => gateway.receiveMail(message) })
   await gateway.start()
-  const first = from ?? (!state.run || !names.includes(WORKING) ? 'camp' : null)
+  const first = from ?? (!state.run || !names.includes(WORKING) ? FIRST : null)
   if (first) await refresh(first)
   tell('Opening the practice church…')
   await change(async () => { if (first) await fresh(first) })

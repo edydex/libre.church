@@ -5,7 +5,7 @@ npm run sandbox
 ```
 
 The first start installs and builds everything (a few minutes); later starts take seconds. It opens a
-page with tabs in which you are a guest, the administrator and two leaders **at the same time**. It is
+page with tabs in which you are a guest, the administrator, an organizer and two leaders **at the same time**. It is
 the real app, the real church server and libre.show, with a made-up church, so everything works and
 what one person does reaches the others within a second.
 
@@ -48,8 +48,8 @@ it at once; otherwise it is used the next time the app opens. It never restarts 
 - **Phones** lets phones on the same Wi-Fi join by scanning a code: as guests, or as a person you pick.
   It is off until you turn it on.
 - **Add families** signs up made-up families, one after another, for any event with a form.
-- **Start over** goes back to "Kids Camp, filled in" or to an empty "New church", for setting it all up
-  yourself. "Keep" saves how it is now as one more point to come back to.
+- **Start over**: a church starts empty, with only the people who have tabs. Go back to that, or start
+  with "Songs and weekly services" or "Kids Camp, filled in". "Keep" saves how it is now as one more point to come back to.
 - **Mail**: every email the church sends lands in that person's inbox here.
 - **Paying**: the card page stands in for Stripe. Press "Fill in the practice card".
   `4000 0000 0000 0002` is declined. Only Stripe's published test cards are taken, with a future date and a code. Refunds and bank payments are in the practice Stripe (**+** → Stripe).

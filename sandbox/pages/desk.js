@@ -279,7 +279,7 @@ if (left?.tabs?.length) {
   for (const tab of left.tabs) { try { if (Object.values(origins(tab.who)).includes(new URL(tab.href).origin)) addTab({ ...tab, quiet: true }) } catch { /* another version's */ } }
   slots = (left.slots ?? []).map(index => tabs[index]?.id ?? null); slot = left.slot ?? 0
 } else {
-  for (const who of ['guest', 'admin', 'lead1', 'lead2']) addTab({ who, href: `${origins(who).app}/`, quiet: true })
+  for (const who of ['guest', 'admin', 'event', 'lead1', 'lead2']) addTab({ who, href: `${origins(who).app}/`, quiet: true })
   slots = [tabs[0].id, tabs[1].id]; slot = 1
 }
 arrange(); drawFeed(); tabs.forEach(draw)

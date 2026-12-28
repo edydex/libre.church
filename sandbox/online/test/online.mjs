@@ -73,11 +73,16 @@ test('a visitor gets a practice church of their own', { timeout: 180_000 }, asyn
   all = await state(desk)
   assert.equal(all.online, true)
   await desk.getByText('Practice church. Everyone in it is made up.').waitFor()
-  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['lead1', 'ST'], ['lead2', 'GF']]) {
+  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['event', 'AM'], ['lead1', 'ST'], ['lead2', 'GF']]) {
     const address = addressOf(all, who)
     assert.match(address, /^https:\/\/[a-z0-9-]{1,63}\.libre\.church$/, 'one level under libre.church')
     await desk.frameLocator(`iframe[src^="${address}"]`).getByText(letters, { exact: true }).first().waitFor({ state: 'attached' })
   }
+  // It starts empty; the camp is one choice away.
+  assert.deepEqual([all.start.from, all.forms, all.activity], ['empty', [], []])
+  await desk.getByRole('button', { name: 'Start over' }).click(); await desk.getByRole('button', { name: 'Start over from Kids Camp, filled in' }).click()
+  await desk.locator('.toast', { hasText: 'Started over: Kids Camp' }).waitFor({ timeout: 60_000 })
+  all = await state(desk)
   camp = all.forms.find(form => /camp/i.test(form.title)).id
   if (process.env.PICTURES) await desk.screenshot({ path: join(process.env.PICTURES, 'desk.png') })
 })

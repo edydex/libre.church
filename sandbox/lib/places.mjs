@@ -14,9 +14,9 @@ export const CHURCH = { id: 'practice-church', name: 'Practice Church', timeZone
 export const PEOPLE = {
   guest: { label: 'Guest', about: 'A visitor or parent. Not signed in.', email: null },
   admin: { label: 'Administrator', name: 'Peter Walker', about: 'Sees and changes everything.', email: 'peter@practice.test' },
-  lead1: { label: 'Leader 1', name: 'Sam Turner', about: 'Leads two camp teams and plays guitar.', email: 'sam@practice.test' },
-  lead2: { label: 'Leader 2', name: 'Galina Frost', about: 'Leads one camp team and greets.', email: 'galina@practice.test' },
-  event: { label: 'Camp organizer', name: 'Alex Morgan', about: 'Runs the camp, and nothing else.', email: 'alex@practice.test' },
+  lead1: { label: 'Leader 1', name: 'Sam Turner', about: 'Sees only the teams they lead.', email: 'sam@practice.test' },
+  lead2: { label: 'Leader 2', name: 'Galina Frost', about: 'Sees only the teams they lead.', email: 'galina@practice.test' },
+  event: { label: 'Organizer', name: 'Alex Morgan', about: 'Organizes events, and sees sign-ups only for their own.', email: 'alex@practice.test' },
   money: { label: 'Treasurer', name: 'Nina Cole', about: 'Sees every sign-up and payment.', email: 'nina@practice.test' },
   basic: { label: 'Member', name: 'Omar Field', about: 'An ordinary member.', email: 'omar@practice.test' },
 }
