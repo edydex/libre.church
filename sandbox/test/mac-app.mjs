@@ -25,6 +25,17 @@ await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', head
 await desk.locator('.feed li').first().waitFor({ timeout: 10_000 })
 step('a sign-up shows in Activity')
 
+// As a phone on the same network: let in while Phones is on, and only then.
+const { network: { addresses: [address] } } = await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
+if (address) {
+  const phones = open => desk.evaluate(open => fetch('/__sandbox/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ open }) }).then(answer => answer.json()), open)
+  const visit = () => fetch(`http://${address}:${new URL(desk.url()).port}/calendar`, { headers: { Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then(answer => answer.status)
+  await assert.rejects(visit()); await phones(true)
+  assert.equal(await visit(), 302); await phones(false)
+  await assert.rejects(visit())
+  step('phones get in while Phones is on, and only then')
+} else console.log('- no network here, so phones were not tried')
+
 const [box] = await Promise.all([program.waitForEvent('window'), desk.evaluate(() => { setTimeout(() => { window.answered = prompt('A note?', 'first') }, 50) })])
 await box.locator('#answer').fill('On vacation'); await box.getByRole('button', { name: 'OK' }).click()
 await desk.waitForFunction(() => window.answered === 'On vacation', null, { timeout: 10_000 })
