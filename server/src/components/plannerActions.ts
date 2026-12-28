@@ -3,6 +3,7 @@
 import serviceCore from '../../packages/service-core/index.js'
 import { insertionPoint } from './plannerTemplates'
 import { addReadingTitle } from './plannerPresentation'
+import { joinChapters } from './plannerPassageChapters'
 import { appendBlankSlide } from './plannerReadingGroups'
 import { applySongSectionLanguages, songDocumentSectionLanguages } from './plannerSongLanguages'
 import { parsePlannerLibrarySongDocument } from './serviceDocumentPlannerModel'
@@ -108,14 +109,18 @@ export function addLibrarySongToProject(draft: any, librarySong: any, { selected
 /**
  * Adds a looked-up Bible passage (POST library/bible-passage → passage). A reading gets its title
  * slide and a blank after it; a passage inside the sermon is a single sermon-scripture item.
+ * A passage across chapters is given as one looked-up passage for each chapter, in order (see
+ * passageChapters), and becomes one passage: its slides run on from one chapter into the next.
  */
-export function addPassageToProject(draft: any, passage: any, options: {
+export function addPassageToProject(draft: any, found: any, options: {
   selectedId: string | null; uuid: () => string; sermonPassage: boolean
   translationNames: { english: string; russian: string }; readingTemplate?: string
 }) {
   const { selectedId, uuid, sermonPassage } = options
   const itemId = `bible-${uuid()}`
-  let project = serviceCore.addBibleItem(draft, {
+  const place = insertionPoint(draft, selectedId, false, !sermonPassage)
+  const passage = joinChapters(Array.isArray(found) ? found : [found])
+  const item = {
     id: itemId,
     title: `${passage.title} · ${passage.passagesByChannel.english.translationId} / ${passage.passagesByChannel.russian.translationId}`,
     range: passage.range,
@@ -123,9 +128,11 @@ export function addPassageToProject(draft: any, passage: any, options: {
     passagesByChannel: passage.passagesByChannel,
     presetId: sermonPassage ? 'wotbc-sermon-scripture' : 'wotbc-reading',
     operatorNotes: `Exact Bible text and attribution pinned from the selected editions.\nEnglish source: ${passage.sources.english}\nRussian source: ${passage.sources.russian}`,
-    ...insertionPoint(draft, selectedId, false, !sermonPassage),
-    now: new Date().toISOString(),
-  })
+  }
+  const at = { parentId: place.parentId, index: place.index, now: new Date().toISOString() }
+  // addBibleItem checks the verses of one chapter; joinChapters has checked a longer passage's.
+  let project = passage.range.start.chapter === passage.range.end.chapter ? serviceCore.addBibleItem(draft, { ...item, ...at })
+    : serviceCore.addProjectItem(draft, { ...item, kind: 'bible' }, at)
   if (!sermonPassage) project = addReadingTitle(project, itemId, options.translationNames)
   if (!sermonPassage && options.readingTemplate === 'pre-sermon') project = setReadingTemplate(project, `${itemId}-title`, 'pre-sermon')
   if (!sermonPassage) project = appendBlankSlide(project, `${itemId}-reading`)

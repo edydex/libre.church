@@ -16,7 +16,7 @@ import sermonContext from '../../packages/service-core/node/services/project/Ser
 import NumberDraftInput from './NumberDraftInput'
 import { groupSermonSections, withinSermon } from './plannerSermonSections'
 import { reflowScripture } from './plannerScriptureReflow'
-import { scriptureTranslationScope, scriptureTranslationRequest, hasScriptureEdits, replaceScriptureTranslation } from './plannerScriptureTranslations'
+import { scriptureTranslationScope, scriptureTranslationRequests, hasScriptureEdits, replaceScriptureTranslation } from './plannerScriptureTranslations'
 import BibleSourceNotice from './BibleSourceNotice'
 import OnlineBibleNotice from './OnlineBibleNotice'
 import { bibleTranslationOptionLabel } from '../lib/bible/OnlineBibleSources'
@@ -55,6 +55,7 @@ import typography from '../../packages/service-core/node/services/project/SlideT
 import { SERMON_TEMPLATES, createTemplateDraft, editTemplateField, editCanvasObjects, insertionPoint, type SermonTemplateId } from './plannerTemplates'
 import { addReadingTitle, preparePlannerPresentation } from './plannerPresentation'
 import { addLibrarySongToProject, addPassageToProject } from './plannerActions'
+import { passageChapters } from './plannerPassageChapters'
 import { editablePreviewBlock, editPlannerSlide, isSongTitleSlide, plannerSlides, setSlideTranslationCue, translationActionForSlide, type PlannerSlide } from './plannerSlides'
 import { changePlannerSelection, plannerClickSelection, selectedPlannerSlides, type SelectionResult } from './plannerSelection'
 import {
@@ -409,6 +410,7 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
   const [referenceKey, setReferenceKey] = useState(0)
   const [referenceValid, setReferenceValid] = useState(true)
   const [bibleVerseNumbers, setBibleVerseNumbers] = useState<number[] | undefined>()
+  const [bibleEndChapter, setBibleEndChapter] = useState<number | null>(null) // null: the same chapter
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [resourceTab, setResourceTab] = useState<ResourceTab>(sermonSyncId ? 'templates' : 'songs')
   const paletteRef = useRef<HTMLElement>(null)
@@ -1017,13 +1019,17 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
     const original = draft, scope = scriptureScope
     setBusy(true); setError(null); setNotice('Fetching the selected Bible translation…')
     try {
-      const response = await jsonRequest(`${ENDPOINT}/library/bible-passage`, {
-        method:'POST', body:JSON.stringify(scriptureTranslationRequest(original, scope, translationId)),
-      })
+      const passages: Record<number, any> = {}
+      let sourceUrl = ''
+      for (const lookup of scriptureTranslationRequests(original, scope, translationId)) {
+        const response = await jsonRequest(`${ENDPOINT}/library/bible-passage`, { method:'POST', body:JSON.stringify(lookup) })
+        passages[lookup.chapter] = response.passage.passagesByChannel.english
+        sourceUrl ||= response.passage.sources.english
+      }
       if (latestDraft.current !== original) throw new Error('The service changed while the translation was loading. Please choose the translation again.')
       const next = replaceScriptureTranslation(original, scope, {channel, translationId,
         translationName:bibleTranslations.find(value=>value.id===translationId)?.name || translationId,
-        passage:response.passage.passagesByChannel.english, sourceUrl:response.passage.sources.english})
+        passages, sourceUrl})
       slideMutation(() => next)
       setNotice('Translation updated for this passage. Verse selection and slide breaks are preserved. Save when ready; Undo restores the previous text.')
     } catch (caught) { setError(errorText(caught)); setNotice('Translation unchanged.') }
@@ -1053,23 +1059,27 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
     const visibleBibleChapter = Number(bibleChapterInput.current?.value || bibleChapter)
     const visibleBibleStartVerse = Number(bibleStartVerseInput.current?.value || bibleStartVerse)
     const visibleBibleEndVerse = Number(bibleEndVerseInput.current?.value || bibleEndVerse)
+    const { chapters, problem } = passageChapters({ book: bibleBooks.find(book => book.id === visibleBibleBookId)?.name || '', startChapter: visibleBibleChapter,
+      startVerse: visibleBibleStartVerse, endChapter: bibleEndChapter ?? visibleBibleChapter, endVerse: visibleBibleEndVerse })
+    if (problem) { setError(t(problem)); return }
     setBusy(true)
     setError(null)
     try {
-      const response = await jsonRequest(`${ENDPOINT}/library/bible-passage`, {
-        method: 'POST',
-        body: JSON.stringify({
-          schemaVersion: 1,
-          bookId: visibleBibleBookId,
-          chapter: visibleBibleChapter,
-          startVerse: visibleBibleStartVerse,
-          endVerse: visibleBibleEndVerse,
-          ...(bibleVerseNumbers ? {verseNumbers: bibleVerseNumbers} : {}),
-          translations: { english: bibleEnglish, russian: bibleRussian },
-        }),
-      })
-      const passage = response.passage
-      const { project, itemId } = addPassageToProject(draft, passage, { selectedId, uuid, sermonPassage, readingTemplate,
+      const passages: any[] = []
+      for (const part of chapters) {
+        const response = await jsonRequest(`${ENDPOINT}/library/bible-passage`, {
+          method: 'POST',
+          body: JSON.stringify({
+            schemaVersion: 1,
+            bookId: visibleBibleBookId,
+            ...part,
+            ...(bibleVerseNumbers ? {verseNumbers: bibleVerseNumbers} : {}),
+            translations: { english: bibleEnglish, russian: bibleRussian },
+          }),
+        })
+        passages.push(response.passage)
+      }
+      const { project, itemId } = addPassageToProject(draft, passages, { selectedId, uuid, sermonPassage, readingTemplate,
         translationNames: { english: bibleTranslations.find(value=>value.id===bibleEnglish)?.name || bibleEnglish, russian: bibleTranslations.find(value=>value.id===bibleRussian)?.name || bibleRussian } })
       acceptCoreProject(
         project,
@@ -1814,11 +1824,12 @@ export default function PlanServiceClient({ sermonSyncId, activeServiceId, onDir
               <label><span>{t("Russian / stage screen translation")}</span><select aria-label={t("Russian / stage screen translation")} value={bibleRussian} onChange={event => setBibleRussian(event.target.value)}>{bibleTranslations.map(translation => <option key={translation.id} value={translation.id}>{bibleTranslationOptionLabel(translation)}</option>)}</select></label>
               <OnlineBibleNotice translations={bibleTranslations} />
               <BibleSourceNotice translationIds={[bibleEnglish,bibleRussian]} />
-              <PassageReferenceInput key={referenceKey} books={bibleBooks} singleChapter allowVerseList onValidityChange={setReferenceValid} onResolve={passage => { setBibleBookId(passage.bookId); setBibleChapter(passage.startChapter); setBibleStartVerse(passage.startVerse); setBibleEndVerse(passage.endVerse); setBibleVerseNumbers(passage.verseNumbers) }} />
+              <PassageReferenceInput key={referenceKey} books={bibleBooks} allowVerseList lookedUp onValidityChange={setReferenceValid} onResolve={passage => { setBibleBookId(passage.bookId); setBibleChapter(passage.startChapter); setBibleStartVerse(passage.startVerse); setBibleEndVerse(passage.endVerse); setBibleEndChapter(passage.endChapter === passage.startChapter ? null : passage.endChapter); setBibleVerseNumbers(passage.verseNumbers) }} />
               <details className="heritage-passage-manual"><summary>{t("Choose book and verses")}</summary><div>
-              <label><span>{t("Book")}</span><select ref={bibleBookInput} value={bibleBookId} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleVerseNumbers(undefined); setBibleBookId(event.target.value); const chapters = bibleBooks.find(book => book.id === event.target.value)?.chapters || 1; setBibleChapter(current => Math.min(current, chapters)) }}>{bibleBooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}</select></label>
-              <label><span>{t("Chapter")}</span><input ref={bibleChapterInput} type="number" min={1} max={bibleBooks.find(book => book.id === bibleBookId)?.chapters || 200} value={bibleChapter} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleVerseNumbers(undefined); setBibleChapter(Number(event.target.value)) } } /></label>
+              <label><span>{t("Book")}</span><select ref={bibleBookInput} value={bibleBookId} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleVerseNumbers(undefined); setBibleBookId(event.target.value); const chapters = bibleBooks.find(book => book.id === event.target.value)?.chapters || 1; setBibleChapter(current => Math.min(current, chapters)); setBibleEndChapter(null) }}>{bibleBooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}</select></label>
+              <label><span>{t("Chapter")}</span><input ref={bibleChapterInput} type="number" min={1} max={bibleBooks.find(book => book.id === bibleBookId)?.chapters || 200} value={bibleChapter} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleVerseNumbers(undefined); setBibleEndChapter(null); setBibleChapter(Number(event.target.value)) } } /></label>
               <label><span>{t("From")}</span><input ref={bibleStartVerseInput} type="number" min={1} max={999} value={bibleStartVerse} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleVerseNumbers(undefined); setBibleStartVerse(Number(event.target.value)) } } /></label>
+              {bibleEndChapter !== null && <label><span>{t("To chapter")}</span><input type="number" min={bibleChapter} max={bibleBooks.find(book => book.id === bibleBookId)?.chapters || 200} value={bibleEndChapter} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleEndChapter(Number(event.target.value)) } } /></label>}
               <label><span>{t("To")}</span><input ref={bibleEndVerseInput} type="number" min={1} max={999} value={bibleEndVerse} onChange={event => { setReferenceKey(key => key + 1); setReferenceValid(true); setBibleVerseNumbers(undefined); setBibleEndVerse(Number(event.target.value)) } } /></label>
               </div></details>
               <button className="heritage-add-primary" type="button" disabled={!draft||busy||!bibleBookId||!referenceValid} onClick={addBiblePassage}>{busy?t("Fetching passage…"):sermonPassage?t("Add sermon passage →"):t("Add reading →")}</button>

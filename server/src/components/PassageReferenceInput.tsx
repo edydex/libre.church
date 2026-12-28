@@ -2,12 +2,15 @@
 import { useWorkspaceText } from './useWorkspaceText'
 import { useId, useState } from 'react'
 import { passageReferenceChoices, passageSelectionChoices, type PassageReference } from '../../packages/bible-reference/range.js'
+import { passageChapters } from './plannerPassageChapters'
 import './passage-reference.css'
 
 export type ResolvedPassage = PassageReference & { bookId: string }
-export default function PassageReferenceInput({ books, onResolve, onValidityChange, singleChapter = false, allowVerseList = false, label = 'Passage shortcut' }: {
+export default function PassageReferenceInput({ books, onResolve, onValidityChange, allowVerseList = false, lookedUp = false, label = 'Passage shortcut' }: {
   books: readonly { id: string; name: string }[]; onResolve: (passage: ResolvedPassage) => void
-  onValidityChange?: (valid: boolean) => void; singleChapter?: boolean; allowVerseList?: boolean; label?: string
+  onValidityChange?: (valid: boolean) => void; allowVerseList?: boolean
+  /** The verses will be fetched, a chapter at a time: more than a passage can hold is refused. */
+  lookedUp?: boolean; label?: string
 }) {
   const t = useWorkspaceText()
   const parse = allowVerseList ? passageSelectionChoices : passageReferenceChoices
@@ -16,7 +19,7 @@ export default function PassageReferenceInput({ books, onResolve, onValidityChan
   const [selected, setSelected] = useState('')
   const choices = parse(value).map(choice => ({ ...choice,
     bookId: books.find(book => book.name === choice.book)?.id || '',
-    invalidReason: choice.invalidReason || (singleChapter && choice.startChapter !== choice.endChapter ? 'Add each chapter as a separate reading.' : ''),
+    invalidReason: choice.invalidReason || (lookedUp ? passageChapters(choice).problem : ''),
   }))
   function resolve(choice: ResolvedPassage) {
     if (!choice.bookId || choice.invalidReason) return
@@ -30,7 +33,7 @@ export default function PassageReferenceInput({ books, onResolve, onValidityChan
       const candidates = parse(next)
       if (candidates.length === 1) {
         const choice = candidates[0], bookId = books.find(book => book.name === choice.book)?.id
-        if (bookId && !choice.invalidReason && (!singleChapter || choice.startChapter === choice.endChapter)) resolve({ ...choice, bookId })
+        if (bookId && !choice.invalidReason && !(lookedUp && passageChapters(choice).problem)) resolve({ ...choice, bookId })
       }
     }} />
     <small id={`${id}-hint`} role="status">{current?.verseNumbers ? `${current.book} ${current.startChapter}:${current.verseNumbers.join(',')}` : current ? `${current.book} ${current.startChapter}:${current.startVerse}${current.endVerse === current.startVerse && current.endChapter === current.startChapter ? '' : `–${current.endChapter !== current.startChapter ? `${current.endChapter}:` : ''}${current.endVerse}`}`
