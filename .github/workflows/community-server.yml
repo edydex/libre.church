@@ -149,7 +149,10 @@ jobs:
           done
           test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
             --data '{"token":"invalid"}' http://127.0.0.1:3300/api/community/auth/session)" = 429
-          test -z "$(docker compose --env-file .env.production -f docker-compose.production.yml port postgres 5432)"
+          # The database must not be reachable from outside. (Newer Compose versions answer ":0" to
+          # "port" for a port that is not published, so ask the container itself.)
+          docker inspect "$(docker compose --env-file .env.production -f docker-compose.production.yml ps -q postgres)" \
+            | jq -e '.[0].NetworkSettings.Ports["5432/tcp"] == null'
           HERITAGE_BACKUP_DIR=/tmp/heritage-ci-backups deploy/backup.sh --online --label ci
           HERITAGE_BACKUP_DIR=/tmp/heritage-ci-backups deploy/status.sh --verify-backup
 
