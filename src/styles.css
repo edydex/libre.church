@@ -325,6 +325,7 @@ body:has(.church-event--themed) { background: transparent; }
 /* Building a sign-up form: sections in order, a line per question that opens in place, and Save at the bottom. */
 .form-builder { grid-template-columns: minmax(0, 1fr); padding-bottom: 5rem; }
 .form-builder textarea { min-height: 5rem; }
+.form-builder .people-nav { grid-auto-columns: auto; }
 .form-off { margin: 0; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; }
 .form-off .export__link { min-height: 0; }
 .form-writing { display: grid; gap: .5rem; }
@@ -388,7 +389,7 @@ body:has(.church-event--themed) { background: transparent; }
 .form-bar__steps .button { width: 2.75rem; padding: 0; }
 .form-bar__steps .export__link { margin-right: .4rem; }
 @media (max-width: 380px) { .form-bar { padding: .6rem; } .form-bar__row { column-gap: .45rem; } .form-bar__row .button--primary { padding-inline: .9rem; } .form-bar__steps { gap: .25rem; } .form-bar__steps .button { width: 2.5rem; } .form-bar__steps .export__link { margin-right: .1rem; } }
-.people-nav .segments__item { display: grid; place-items: center; text-decoration: none; font-size: .92rem; padding: .3rem .25rem; }
+.people-nav .segments__item { display: grid; place-items: center; text-decoration: none; text-align: center; font-size: .92rem; padding: .3rem .25rem; }
 .team { display: grid; gap: .3rem; padding-top: .9rem; border-top: 1px solid var(--line); }
 .team h2 { margin: 0; }
 .team h2 .muted { margin-left: .3rem; font-weight: 400; font-size: 1rem; }
