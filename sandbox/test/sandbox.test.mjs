@@ -161,6 +161,13 @@ test('a practice church from an older version is brought up to date', { timeout:
   await sandbox.startOver(point.id)
   assert.deepEqual(await ask('church', `SELECT count(*)::int AS teams FROM event_teams`), [{ teams: 0 }])
   assert.equal((await ask('church', `SELECT 1 FROM payload_migrations WHERE name = '20261227_120000_event_teams'`)).length, 1)
+
+  // One that cannot be brought up to date (here: the tables are there already) is not opened as if it were fine.
+  await ask(point.id, `DELETE FROM payload_migrations WHERE name = '20261227_120000_event_teams'`)
+  await ask(point.id, `CREATE TABLE event_teams (id int)`).catch(() => {})
+  await assert.rejects(sandbox.startOver(point.id), /church server/)
+  await sandbox.startOver('camp')
+  assert.ok((await ask('church', `SELECT count(*)::int AS teams FROM event_teams`))[0].teams > 0)
 })
 
 test('nothing went wrong on any page', () => assert.deepEqual(problems, []))

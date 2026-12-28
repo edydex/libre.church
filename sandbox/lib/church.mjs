@@ -43,7 +43,9 @@ export function createChurch({ folder, logFile, environment, port }) {
       started.once('exit', () => { ended = true; if (child === started) child = null; log.end() })
       for (const until = Date.now() + 90_000; Date.now() < until; await new Promise(resolve => setTimeout(resolve, 200))) {
         if (ended) throw new Error(`The church server stopped while starting. See ${logFile}.`)
-        const answer = await fetch(`${address}/.well-known/heritage-community.json`, { signal: AbortSignal.timeout(20_000) }).catch(() => null)
+        // Not a page that works without the database: the first question that needs it is when the server
+        // brings an older database up to date, and one that cannot be is no church to open.
+        const answer = await fetch(`${address}/api/access`, { signal: AbortSignal.timeout(60_000) }).catch(() => null)
         if (answer?.ok) return
       }
       throw new Error(`The church server did not start. See ${logFile}.`)

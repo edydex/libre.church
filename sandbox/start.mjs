@@ -85,8 +85,9 @@ try {
     openBrowser(sandbox.address)
     app({ type: 'open', address: sandbox.address })
     let stopping = false
-    stop = async () => { if (stopping) return; stopping = true; console.log('  Closing…'); await sandbox.stop().catch(() => {}); process.exit(0) }
+    stop = async () => { if (stopping) return; stopping = true; console.log('  Closing…'); await sandbox.stop().then(() => process.removeAllListeners('exit'), () => {}); process.exit(0) }
     // The database package would answer these too, and end the program before the church server has stopped.
+    // (Once everything has stopped, above, it has nothing left to do or to say.)
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.removeAllListeners(signal).on(signal, stop)
   }
 } catch (error) {

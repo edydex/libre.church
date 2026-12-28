@@ -9,8 +9,8 @@ if (window === window.top) ipcRenderer.on('sandbox:notice', (_event, { text, but
   shown.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647'
   const box = document.createElement('div'), words = document.createElement('span')
   box.setAttribute('role', 'status'); words.textContent = text
-  box.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;max-width:380px;padding:12px 14px;border:1px solid #c9d0cb;border-radius:8px;background:#fff;color:#1d2320;font:14px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12)'
-  words.style.cssText = 'flex:1 1 220px'
+  box.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;max-width:340px;padding:12px 14px;border:1px solid #c9d0cb;border-radius:8px;background:#fff;color:#1d2320;font:14px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12)'
+  words.style.cssText = 'flex:1 1 100%'
   const add = (label, answer) => {
     const item = document.createElement('button')
     item.type = 'button'; item.textContent = label; item.style.cssText = 'padding:6px 10px;border:1px solid #9aa59e;border-radius:6px;background:#fff;color:inherit;font:inherit;cursor:pointer'
