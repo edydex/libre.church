@@ -40,7 +40,7 @@ export const BUILT_FOR = { app: 4400, show: 4402 }
  * `builds` keeps what was built, which several sandboxes can share. The church server runs from a copy
  * in `data`, so building again never disturbs one that is running.
  */
-export async function build({ root, data, builds, show = true, log, tell }) {
+export async function build({ root, data, builds, places, show = true, log, tell }) {
   await mkdir(builds, { recursive: true })
   const file = join(builds, 'built.json'), before = await readFile(file, 'utf8').then(JSON.parse).catch(() => ({})), now = { ...before }
   const outputs = { app: join(builds, 'app'), show: join(builds, 'show'), server: join(builds, 'server') }, running = join(data, 'server')
@@ -70,7 +70,7 @@ export async function build({ root, data, builds, show = true, log, tell }) {
     // Next.js rewrites this file when it builds. It is part of the source, so it goes back as it was.
     const types = join(folder, 'next-env.d.ts'), kept = await readFile(types)
     await runNode([join(folder, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build', '--webpack'], { cwd: folder, log,
-      env: { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PAYLOAD_SECRET: 'only-for-building-0123456789abcdef', DATABASE_URL: 'postgresql://127.0.0.1:9/none', COMMUNITY_PUBLIC_URL: `http://${HOUSE}:4401`, TRANSLATION_PROCESSOR_URL: 'http://127.0.0.1:9' } }).finally(() => writeFile(types, kept))
+      env: { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PAYLOAD_SECRET: 'only-for-building-0123456789abcdef', DATABASE_URL: 'postgresql://127.0.0.1:9/none', COMMUNITY_PUBLIC_URL: places?.house('church') ?? `http://${HOUSE}:4401`, TRANSLATION_PROCESSOR_URL: 'http://127.0.0.1:9' } }).finally(() => writeFile(types, kept))
     await rm(outputs.server, { recursive: true, force: true })
     await cp(made, outputs.server, { recursive: true, verbatimSymlinks: true })
     await cp(join(folder, '.next', 'static'), join(outputs.server, '.next', 'static'), { recursive: true })

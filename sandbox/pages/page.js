@@ -40,13 +40,36 @@
       if (document.hidden) { await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true })); continue }
       try {
         const answer = await fetch(`/__sandbox/live?run=${S.run}${since === null ? '' : `&since=${since}`}${S.site === 'stripe' ? '&stripe=1' : ''}`, { cache: 'no-store' })
-        if (!answer.ok) throw new Error('not yet')
+        if (!answer.ok) { const { asleep } = await answer.json().catch(() => ({})); if (asleep) { await wake(asleep); continue } throw new Error('not yet') }
         const news = await answer.json()
         if (news.run !== S.run) { location.reload(); return }
         since = news.n
         news.events.forEach(hear)
       } catch { await new Promise(resolve => setTimeout(resolve, 2000)) }
     }
+  }
+  // At sandbox.libre.church a church that nobody uses goes to sleep. People using it say so.
+  function wake(why) {
+    const box = document.createElement('dialog'), said = document.createElement('p'), button = document.createElement('button')
+    box.style.cssText = 'border:0;border-radius:10px;padding:24px;max-width:340px;color:#1d2320;background:#fff;font:16px/1.5 system-ui,sans-serif'
+    said.style.cssText = 'margin:0 0 16px'; said.textContent = why
+    button.style.cssText = 'padding:10px 16px;border:0;border-radius:6px;background:#2f5d50;color:#fff;font:inherit'
+    button.type = 'button'; button.textContent = 'Wake it up'
+    box.append(said, button); box.addEventListener('cancel', event => event.preventDefault())
+    document.body.append(box); box.showModal()
+    return new Promise(resolve => {
+      button.onclick = async () => {
+        button.disabled = true; button.textContent = 'Waking up…'
+        const answer = await fetch('/__sandbox/wake', { method: 'POST' }).then(got => got.json(), () => ({ error: 'There was no answer. Try again.' }))
+        if (answer.error) { said.textContent = answer.error; button.disabled = false; button.textContent = 'Try again'; return }
+        box.remove(); resolve()
+      }
+    })
+  }
+  if (S.online) {
+    let told = Date.now()
+    const here = () => { if (Date.now() - told > 60_000) { told = Date.now(); fetch('/__sandbox/here', { method: 'POST', keepalive: true }).catch(() => {}) } }
+    for (const kind of ['pointerdown', 'keydown', 'wheel', 'touchmove']) window.addEventListener(kind, here, { capture: true, passive: true })
   }
   /** On a phone there is no desk with an inbox button, so new mail says so itself. */
   function mailArrived({ subject }) {

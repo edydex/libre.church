@@ -1,0 +1,49 @@
+// sandbox.libre.church. Read README.md before the first deploy: it needs the Workers Paid plan.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "libre-church-sandbox",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "sandbox.libre.church/*", "zone_name": "libre.church" },
+    { "pattern": "*-sandbox.libre.church/*", "zone_name": "libre.church" }
+  ],
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css"], "fallthrough": true }],
+  "containers": [
+    { "class_name": "Church", "scheduling_policy": "durable_object", "images": { "base": { "dockerfile": "./Dockerfile", "build_context": "../.." } } }
+  ],
+  "durable_objects": { "bindings": [{ "name": "CHURCH", "class_name": "Church" }, { "name": "FRONT_DESK", "class_name": "FrontDesk" }] },
+  // Requests from one address in a minute, before they reach a Durable Object. A church's Wi-Fi is one address.
+  "ratelimits": [{ "name": "PACE", "namespace_id": "4401", "simple": { "limit": 3000, "period": 60 } }],
+  "exports": { "Church": { "type": "durable-object", "storage": "sqlite" }, "FrontDesk": { "type": "durable-object", "storage": "sqlite" } },
+  // Addresses are keys here, so requests are not logged, only what the Worker itself says.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "vars": {
+    // "no" closes it: everything goes to sleep and is kept. "manage.mjs off" does that.
+    "OPEN": "yes",
+    // Together these stay within what the $5 plan includes each month (see README.md for the sum):
+    // 24 hours x 1 GiB of memory (25 included), x 1/4 processor (375 minutes included), x 3 GB of disk (200 included).
+    // Raising one of the first four costs money.
+    "HOURS_A_MONTH": 24,
+    "VCPU": 0.25,
+    "MEMORY_MIB": 1024,
+    "DISK_MB": 3000,
+    "GIGABYTES_A_MONTH": 400,
+    // 40 churches x 60 MB (40 of files, 20 of data), twice while saving: less than the 5 GB of storage included.
+    "KEPT_AT_MOST": 40,
+    "MEGABYTES_EACH": 40,
+    "AWAKE_AT_ONCE": 3,
+    "HOURS_A_DAY_TOGETHER": 6,
+    "HOURS_A_DAY": 2,
+    "IDLE_MINUTES": 10,
+    "KEEP_DAYS": 14,
+    "LIFE_DAYS": 30,
+    "NEW_PER_VISITOR_A_DAY": 3,
+    "NEW_A_DAY": 10,
+    "SAVE_MINUTES": 5,
+    "LOOK_SECONDS": 60
+  }
+}

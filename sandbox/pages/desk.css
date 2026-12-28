@@ -59,3 +59,8 @@ dialog label.switch { display: flex; gap: .55rem; align-items: center; font-weig
 .toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); max-width: min(520px, 90vw); padding: .7rem 1rem; border-radius: 8px; background: var(--ink); color: #fff; z-index: 10 }
 @media (max-width: 1180px) { .tools { gap: .2rem } .tools > button { padding: .35rem .5rem } .feed { width: 220px } }
 [hidden] { display: none !important }
+
+/* What is only said at sandbox.libre.church, and what only on this computer. */
+body:not(.online) .online, body.online .here { display: none !important }
+.practice { margin: 0; padding: .3rem .75rem; background: #fff; border-bottom: 1px solid var(--line); font-size: .85rem; color: var(--soft) }
+#d-asleep { margin: 20vh auto auto } #d-asleep::backdrop { background: rgba(236, 238, 234, .85) }

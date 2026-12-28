@@ -36,6 +36,10 @@ it at once; otherwise it is used the next time the app opens. It never restarts 
 - "Check for Updates…" in the app's menu looks right away.
 - The Electron and Node.js it runs on are renewed by pasting the line again. That also repairs it.
 
+## Online
+
+`online/` runs the same sandbox at sandbox.libre.church, one for each visitor: see [online/README.md](online/README.md).
+
 ## What you can do
 
 - **+** opens more tabs: any person's App, Workspace (events, forms, permissions, songs) or Website,

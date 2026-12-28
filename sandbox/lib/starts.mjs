@@ -26,12 +26,12 @@ function runSeed(step, { root, environment, log }) {
  * Builds both starting points when the server, the seed or the day changed (dates count from today).
  * Takes about half a minute; afterwards starting over is a quick copy.
  */
-export async function prepareStarts({ database, root, data, ports, secret, fingerprint, log, tell }) {
+export async function prepareStarts({ database, root, data, ports, places, secret, fingerprint, log, tell }) {
   const file = join(data, 'starts.json'), key = `${fingerprint}:${today()}:${ports.site}`
   const [names, before] = await Promise.all([database.names(), readFile(file, 'utf8').then(JSON.parse).catch(() => ({}))])
   if (before.key === key && names.includes('start_new') && names.includes('start_camp')) return false
   tell('Filling in the practice church…')
-  const environment = name => ({ ...churchEnvironment({ ports, databaseUrl: database.url(name), secret, files: join(data, 'files'), emails: false }), SEED: '1' })
+  const environment = name => ({ ...churchEnvironment({ ports, places, databaseUrl: database.url(name), secret, files: join(data, 'files'), emails: false }), SEED: '1' })
   await database.drop('start_new')
   await database.create('start_new')
   await addSandboxTables(database.url('start_new'))

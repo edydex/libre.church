@@ -172,6 +172,20 @@ test('keeping a point, a new church, and coming back', { timeout: 60_000 }, asyn
   await guest.close()
 })
 
+test('a tab that signs in while the church is exchanged tries again by itself', { timeout: 60_000 }, async () => {
+  const real = globalThis.fetch
+  let asked = 0
+  globalThis.fetch = (address, ...rest) => /heritage-community\.json$/.test(String(address)) && !asked++ ? Promise.reject(new Error('The church server is gone for a moment.')) : real(address, ...rest)
+  // A browser that was never here, so it signs in.
+  const fresh = await browser.newContext()
+  try {
+    const page = await fresh.newPage()
+    await page.goto(at('guest', '/songs'))
+    await page.getByText('Amazing Grace').first().waitFor()
+    assert.equal(asked, 2, 'the first time failed, the second did not')
+  } finally { globalThis.fetch = real; await fresh.close() }
+})
+
 test('a practice church from an older version is brought up to date', { timeout: 60_000 }, async () => {
   const ask = async (database, text) => { const client = new pg.Client({ connectionString: sandbox.database.url(database) }); await client.connect(); try { return (await client.query(text)).rows } finally { await client.end() } }
   const { saved: [point] } = await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))

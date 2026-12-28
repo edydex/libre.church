@@ -3,22 +3,24 @@ import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CHURCH, HOUSE } from './places.mjs'
+import { CHURCH, localPlaces } from './places.mjs'
+
+const secure = address => address.replace(/^http:/, 'https:')
 
 /**
  * The server's settings. Only these and what a program needs to run at all: nothing from the
  * developer's own environment (a real database, real keys) can reach the practice church.
  */
-export function churchEnvironment({ ports, databaseUrl, secret, files, emails = true }) {
+export function churchEnvironment({ ports, places = localPlaces(ports), databaseUrl, secret, files, emails = true }) {
   const kept = Object.fromEntries(['PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'TMPDIR', 'TEMP', 'TMP', 'LANG'].flatMap(key => process.env[key] ? [[key, process.env[key]]] : []))
   return {
     ...kept, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PORT: String(ports.church), HOSTNAME: '127.0.0.1',
     DATABASE_URL: databaseUrl, PAYLOAD_SECRET: secret,
     COMMUNITY_ID: CHURCH.id, COMMUNITY_NAME: CHURCH.name, COMMUNITY_DESCRIPTION: 'A made-up church for trying things out.', COMMUNITY_TIME_ZONE: CHURCH.timeZone,
-    COMMUNITY_PUBLIC_URL: `http://${HOUSE}:${ports.site}`, COMMUNITY_AUTH_ENABLED: 'true',
+    COMMUNITY_PUBLIC_URL: places.house('church'), COMMUNITY_AUTH_ENABLED: 'true',
     // The server puts only https links in sign-in emails; the gateway turns them into this computer's.
-    LIBRE_CHURCH_APP_URL: `https://${HOUSE}:${ports.app}`, HERITAGE_APP_URL: `https://${HOUSE}:${ports.app}`, LIBRE_SHOW_URL: `http://${HOUSE}:${ports.show}`, LIBRE_SHOW_APP_URL: `http://${HOUSE}:${ports.show}`,
-    HERITAGE_APP_ORIGINS: `http://${HOUSE}:${ports.app}`, HERITAGE_SERMON_MEDIA_PATH: join(files, 'sermon-media'),
+    LIBRE_CHURCH_APP_URL: secure(places.house('app')), HERITAGE_APP_URL: secure(places.house('app')), LIBRE_SHOW_URL: places.house('show'), LIBRE_SHOW_APP_URL: places.house('show'),
+    HERITAGE_APP_ORIGINS: places.house('app'), HERITAGE_SERMON_MEDIA_PATH: join(files, 'sermon-media'),
     TRANSLATION_PROCESSOR_URL: 'http://127.0.0.1:9',
     ...(emails ? { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(ports.mail) } : {}), SMTP_FROM: 'church@practice.test', SMTP_FROM_NAME: CHURCH.name,
     SANDBOX_STRIPE: `http://127.0.0.1:${ports.stripe}`,
