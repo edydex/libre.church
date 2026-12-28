@@ -33,12 +33,6 @@ export async function newer({ commit, api, skip = () => false }) {
   return (await ask(`compare/${commit}...${found}?per_page=1`)).status === 'ahead' ? found : null
 }
 
-/** The commit an archive from GitHub was made from; it is written at its start. */
-export async function commitOf(archive) {
-  const { stdout } = await run('/bin/sh', ['-c', 'gzip -dc "$1" 2>/dev/null | head -c 1024', 'sh', archive], { encoding: 'latin1' })
-  return /comment=([0-9a-f]{40})/.exec(stdout)?.[1] ?? null
-}
-
 /** Puts `source` in a folder of its own and builds it there, starting from what the last version has. */
 export async function prepare({ home, source, commit, tell = () => {} }) {
   const { current, next } = versions.read(home), last = [next, current].find(name => versions.usable(home, name))
