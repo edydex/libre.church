@@ -14,28 +14,6 @@ it starts (`-- --no-update` skips that). Without a connection it starts as it is
 
 Use Chrome, Edge or Firefox. It needs Node.js 22.13 or newer, and nothing else: the database comes with it.
 
-## As a Mac app
-
-Paste this in Terminal. It needs nothing installed first, takes a few minutes, and puts
-"libre.church sandbox" in Applications with a window of its own:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/edydex/libre.church/main/sandbox/mac/install.sh | bash
-```
-
-Quitting the app stops everything. To remove it, put the app and the folder `~/.libre.church-sandbox`
-in the Trash.
-
-**It keeps itself up to date.** When it opens, and every few hours while it is open, it looks on GitHub
-for the newest version of `main` that passed the checks below. It prepares that one in the background,
-while the practice church stays open, and then says so in the corner of the window. "Restart now" uses
-it at once; otherwise it is used the next time the app opens. It never restarts by itself.
-
-- The practice church is kept, and its database is brought up to date.
-- If the new version does not start, the one before it comes back, with everything as it was.
-- "Check for Updates…" in the app's menu looks right away.
-- The Electron and Node.js it runs on are renewed by pasting the line again. That also repairs it.
-
 ## Online
 
 `online/` runs the same sandbox at sandbox.libre.church, one for each visitor: see [online/README.md](online/README.md).
@@ -92,9 +70,4 @@ Three things are worth a look when you add one:
 - **It should read well in Activity**: add a line to `lib/activity.mjs`. Without one it says something general.
 
 `npm --prefix sandbox test` plays through sign-up, payment, check-in, messages, permissions, refunds,
-invitations, phones and starting over in Chrome. GitHub runs it on every change to the app or the server,
-and also installs, opens, updates and quits the Mac app on real Macs (`test/mac-app.mjs`, `test/mac-update.mjs`).
-
-The Mac app in Applications is only a small starter (`mac/main.cjs`). Each version is a folder of its own
-in `~/.libre.church-sandbox/versions`, with the window (`mac/window.cjs`) and the updater (`mac/update.mjs`)
-that belong to it; `mac/versions.cjs` keeps track of which one is in use.
+invitations, phones and starting over in Chrome. GitHub runs it on every change to the app or the server.
