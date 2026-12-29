@@ -3,7 +3,7 @@ import { COVER_PRESETS, COVER_PRESET_LABELS } from '@/lib/coverPresets'
 import { prepareCalendarEvent } from '@/lib/calendar'
 import { TURN_EVERY_LIMIT } from '@/lib/serving'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
-import { eventTools, normalizeRegistrationSettings, validateRegistrationField } from '@/lib/eventRegistration'
+import { normalizeRegistrationSettings, validateRegistrationField, withUnsaid } from '@/lib/eventRegistration'
 import { canChooseOrganizers, canCreate, canEditEvents, canManage, membershipRows, readChurchEvents, updateRelationAsSystemAdmin } from '@/access'
 import { grants } from '@/lib/churchPermissions'
 import { normalizeOrganizers } from '@/lib/eventOrganizers'
@@ -294,9 +294,7 @@ export const Events: CollectionConfig = {
             label: { en: 'Sign-up form', ru: 'Форма регистрации' },
             type: 'json',
             validate: (value: unknown, { data }: { data?: { recurrence?: unknown } }) => validateRegistrationField(value, data?.recurrence),
-            // A page opened before Teams, Check-in and Messages could be turned on says nothing about them: they stay as they are.
-            hooks: { beforeChange: [({ value, previousValue }) => value == null ? null
-              : normalizeRegistrationSettings(value.tools === undefined ? { ...value, tools: eventTools({ registration: previousValue }) } : value)] },
+            hooks: { beforeChange: [({ value, previousValue }) => value == null ? null : normalizeRegistrationSettings(withUnsaid(value, previousValue))] },
             admin: { components: { Field: '@/components/RegistrationSettingsField#default' } },
           },
           {

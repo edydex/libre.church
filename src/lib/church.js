@@ -82,12 +82,12 @@ function deviceIdentity() {
 }
 
 /** A request to the church's API, signed in when there is a session. */
-export async function churchApi(path, { method = 'GET', body, signedIn = true } = {}) {
+export async function churchApi(path, { method = 'GET', body, signedIn = true, signal } = {}) {
   const church = currentChurch()
   if (!church) throw new Error('Choose your church first.')
   const session = signedIn ? currentSession() : null
   const response = await fetch(`${church.apiBaseUrl}/${path.replace(/^\/+/, '')}`, {
-    method, credentials: 'omit', cache: 'no-store',
+    method, credentials: 'omit', cache: 'no-store', signal,
     headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(session ? { Authorization: `Community ${session.token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })

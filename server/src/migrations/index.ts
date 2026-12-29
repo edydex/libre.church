@@ -25,6 +25,7 @@ import * as serviceSharing from './20261217_120000_service_sharing';
 import * as presentationMedia from './20261218_120000_presentation_media';
 import * as eventTeams from './20261227_120000_event_teams';
 import * as eventTools from './20261228_120000_event_tools';
+import * as eventStays from './20261229_120000_event_stays';
 import * as workspaceActivity from './20261002_010000_workspace_activity'
 import * as retireSongMemberSharing from './20261002_000000_retire_song_member_sharing'
 import * as peopleLanguage from './20261001_220000_people_language';
@@ -207,4 +208,5 @@ export const migrations = [
   { name: '20261218_120000_presentation_media', up: presentationMedia.up, down: presentationMedia.down },
   { name: '20261227_120000_event_teams', up: eventTeams.up, down: eventTeams.down },
   { name: '20261228_120000_event_tools', up: eventTools.up, down: eventTools.down },
+  { name: '20261229_120000_event_stays', up: eventStays.up, down: eventStays.down },
 ];

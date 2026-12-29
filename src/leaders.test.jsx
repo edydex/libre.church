@@ -61,6 +61,27 @@ describe('the Leaders page', () => {
       { id: 1, name: 'Bears', gender: null, ageFrom: 6, ageTo: 8, size: null, leaders: [5, 6] }, { id: 2, name: 'Foxes', gender: null, ageFrom: 6, ageTo: 8, size: null, leaders: [4] }] }]])
     expect(screen.getByText(/check them in and out/).textContent).not.toContain('write to')
   })
+  it('shows each choice before the church answers, and quick ones all arrive', async () => {
+    const answer = churchApi.getMockImplementation(), waiting = []
+    open()
+    const foxes = await screen.findByRole('region', { name: 'Foxes' }), add = () => within(foxes).getByLabelText('Add a leader to Foxes')
+    churchApi.mockImplementation(async (...asked) => { await new Promise(go => waiting.push(go)); return answer(...asked) })
+    fireEvent.change(add(), { target: { value: '4' } }); fireEvent.change(add(), { target: { value: '6' } })
+    expect(within(foxes).getByRole('button', { name: 'Remove Boris as a leader of Foxes' })).toBeEnabled()
+    expect(within(foxes).getByRole('button', { name: 'Remove Hana as a leader of Foxes' })).toBeEnabled()
+    expect(sent('PUT')).toEqual([])
+    const timer = setInterval(() => waiting.shift()?.(), 1)
+    await screen.findByText('· Saved'); clearInterval(timer)
+    expect(church.teams.teams[1].leaders.map(person => person.name)).toEqual(['Boris', 'Hana'])
+  })
+  it('undoes a choice the church refuses', async () => {
+    open()
+    const foxes = await screen.findByRole('region', { name: 'Foxes' })
+    churchApi.mockRejectedValueOnce(new Error('Only organizers can do that.'))
+    fireEvent.change(within(foxes).getByLabelText('Add a leader to Foxes'), { target: { value: '4' } })
+    expect(within(foxes).getByText('Boris')).toBeInTheDocument()
+    await waitFor(() => expect(within(foxes).queryByText('Boris', { selector: 'span' })).toBeNull())
+  })
   it('says what is missing before a team can have leaders', async () => {
     church.view = view({ form: null, pages: [] }); open()
     expect(await screen.findByRole('link', { name: 'Add a sign-up form' })).toHaveAttribute('href', '/events/7/form'); cleanup()

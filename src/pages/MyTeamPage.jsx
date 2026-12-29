@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
+import { afterChanges } from '../lib/optimistic.js'
 import { useOnPull } from '../lib/cache.js'
 import { teamTakes } from '../lib/teams.js'
 import { failureText } from '../lib/toast.js'
@@ -25,7 +26,7 @@ export default function MyTeamPage() {
   const team = params.get('team')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const load = () => churchApi(`community/events/${encodeURIComponent(id)}/my-teams${team ? `?team=${encodeURIComponent(team)}` : ''}`)
+  const load = () => afterChanges(() => churchApi(`community/events/${encodeURIComponent(id)}/my-teams${team ? `?team=${encodeURIComponent(team)}` : ''}`))
   useEffect(() => {
     let live = true
     setData(null); setError('')

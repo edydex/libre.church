@@ -383,12 +383,20 @@ export function normalizeRegistrationSettings(raw: unknown): RegistrationSetting
       paymentInstructions: cleanText(item.paymentInstructions, LIMITS.instructions, `Payment instructions (${language})`),
     })) ?? {},
     tools: normalizeTools(value.tools),
+    checkIn: value.checkIn === 'stay' ? 'stay' : 'daily',
   }
   return settings
 }
 
 /** The organizers' pages this event uses, in their usual order; what is not known is left out. */
 export const normalizeTools = (raw: unknown): FormTool[] => Array.isArray(raw) ? FORM_TOOLS.filter(tool => raw.includes(tool)) : []
+
+/** A page opened before these could be chosen says nothing about them: they stay as they are. */
+export function withUnsaid(raw: unknown, previous: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  const value = raw as Record<string, unknown>
+  return { ...value, tools: value.tools ?? eventTools({ registration: previous }), checkIn: value.checkIn ?? (previous as { checkIn?: unknown } | null | undefined)?.checkIn }
+}
 
 /** The organizers' pages an event uses. They stay on while sign-up is closed: the people are still coming. */
 export const eventTools = (event: { registration?: unknown } | null | undefined): FormTool[] => normalizeTools((event?.registration as { tools?: unknown } | null | undefined)?.tools)

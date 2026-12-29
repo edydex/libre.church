@@ -79,6 +79,8 @@ export type RegistrationSettings = {
   translations: Partial<Record<FormLanguage, FormTranslation>>
   /** The pages about the event's people that its organizers use: Teams, Check-in, Messages. */
   tools: FormTool[]
+  /** Check-in at an event of several days: 'daily' starts over each day; with 'stay' people are here until they are picked up. */
+  checkIn: 'daily' | 'stay'
 }
 
 export declare const FORM_LANGUAGES: readonly ['en', 'ru']

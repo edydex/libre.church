@@ -74,7 +74,7 @@ export function useLead(enabled) {
     // Scheduling changes show at once; one the church refuses is undone, with a message at the top.
     act: async (body, done) => {
       setMessage(null)
-      const outcome = await optimistic(data => applyLead(data, body), () => churchApi(LEAD_PATH, { method: 'POST', body }), { failed: FAILED[body.action] })
+      const outcome = await optimistic(data => applyLead(data, body), signal => churchApi(LEAD_PATH, { method: 'POST', body, signal }), { failed: FAILED[body.action] })
       if (outcome.ok && done) setMessage({ kind: 'ok', text: done })
       return outcome
     },

@@ -185,8 +185,9 @@ function checkInDay(opened: Opened, asked: unknown) {
     if (!validDate(asked) || !opened.days.includes(String(asked))) throw new TeamsError(400, 'Choose one of the event’s days.', 'day')
     return String(asked)
   }
-  const today = localDate(new Date().toISOString(), opened.zone)
-  return opened.days.includes(today) ? today : opened.days[0]
+  // Today; before the event its first day, and after it the last.
+  const today = localDate(new Date().toISOString(), opened.zone), last = opened.days.at(-1)!
+  return opened.days.includes(today) ? today : today > last ? last : opened.days[0]
 }
 
 /** People this person checks in: everyone for organizers, their own teams for leaders. */
@@ -196,9 +197,28 @@ function checkInPeople(opened: Opened, state: State) {
     .filter(({ team }) => opened.abilities.signups || (team !== null && opened.leads.includes(team)))
 }
 
-const checkInState = (row: Record<string, unknown> | undefined) => row ? {
-  inAt: new Date(row.in_at as string).toISOString(), inBy: String(row.in_by), outAt: row.out_at ? new Date(row.out_at as string).toISOString() : null,
-  outBy: row.out_by ? String(row.out_by) : null, pickedUpBy: row.picked_up_by ? String(row.picked_up_by) : null } : null
+/** Where people stay overnight, one check-in lasts until the pickup; otherwise each day starts over. */
+const staysOvernight = (opened: Opened) => opened.form?.checkIn === 'stay' && opened.days.length > 1
+
+/** Each person's check-in that counts on this day: that day's own, or (overnight) the last one up to it. */
+const checkInsOn = async (req: PayloadRequest, opened: Opened, day: string, person?: { registration: number; person: number }) =>
+  (await rowsOf(req, sql`SELECT DISTINCT ON (c."registration_id", c."person_index") c.*, c."day"::text AS "in_day", coalesce(c."out_day", c."day")::text AS "left_day"
+    FROM "event_check_ins" c JOIN "event_registrations" r ON r."id" = c."registration_id"
+    WHERE r."event_id" = ${Number(opened.event.id)} AND ${staysOvernight(opened) ? sql`c."day" <= ${day}::date` : sql`c."day" = ${day}::date`}
+      ${person ? sql`AND c."registration_id" = ${person.registration} AND c."person_index" = ${person.person}` : sql``}
+    ORDER BY c."registration_id", c."person_index", c."day" DESC`))
+
+/** Someone's mark on this day. `leftOn`: they were here, and were picked up on that later day. */
+function checkInState(row: Record<string, unknown> | undefined, day: string, stays: boolean) {
+  if (!row) return null
+  const left = row.out_at ? String(row.left_day) : null
+  if (stays && left && left < day) return null
+  const later = stays && left !== null && left > day
+  return {
+    day: String(row.in_day), inAt: new Date(row.in_at as string).toISOString(), inBy: String(row.in_by), leftOn: later ? left : null,
+    outAt: row.out_at && !later ? new Date(row.out_at as string).toISOString() : null, outBy: row.out_by && !later ? String(row.out_by) : null,
+    outDay: later ? null : left, pickedUpBy: row.picked_up_by && !later ? String(row.picked_up_by) : null }
+}
 
 const senderName = async (req: PayloadRequest, opened: Opened) => {
   const person = (await req.payload.find({ collection: 'people', depth: 0, limit: 1, overrideAccess: true, req,
@@ -368,18 +388,18 @@ export const eventTeamEndpoints: Endpoint[] = [
     uses(opened, 'check-in')
     const state = await settled(req, opened)
     const day = checkInDay(opened, query(req, 'day'))
-    const marks = new Map((await rowsOf(req, sql`SELECT c.* FROM "event_check_ins" c JOIN "event_registrations" r ON r."id" = c."registration_id"
-      WHERE r."event_id" = ${Number(opened.event.id)} AND c."day" = ${day}::date`)).map(row => [`${row.registration_id}:${row.person_index}`, row]))
+    const stays = staysOvernight(opened)
+    const marks = new Map((await checkInsOn(req, opened, day)).map(row => [`${row.registration_id}:${row.person_index}`, row]))
     const names = new Map(state.teams.map(team => [team.id, team.name]))
     const phones = opened.abilities.signups || state.settings.leadersSee.includes(CONTACT_PHONE)
     return json(req, {
-      event: { id: opened.event.id, title: opened.event.title, timeZone: opened.zone }, pages: pagesOf(opened), day, days: opened.days, all: opened.abilities.signups,
+      event: { id: opened.event.id, title: opened.event.title, timeZone: opened.zone }, pages: pagesOf(opened), day, days: opened.days, stays, all: opened.abilities.signups, canBuild: opened.abilities.edit,
       asksPickup: state.settings.pickupQuestion !== null,
       people: checkInPeople(opened, state).map(({ person, team }) => {
         const row = state.rows.get(person.registration)!
         return { registration: person.registration, person: person.person, name: person.name, age: person.age, team: team === null ? null : names.get(team) ?? null,
           parent: { name: row.name, phone: phones ? row.phone || null : null }, pickup: pickupNames(opened.form, state.settings, row, person.person),
-          mark: checkInState(marks.get(participantKey(person))) }
+          mark: checkInState(marks.get(participantKey(person)), day, stays) }
       }).sort((a, b) => a.name.localeCompare(b.name)),
     })
   }),
@@ -394,21 +414,29 @@ export const eventTeamEndpoints: Endpoint[] = [
     const found = checkInPeople(opened, state).find(({ person }) => person.registration === Number(body.registration) && person.person === Number(body.person))
     if (!found) throw new TeamsError(404, 'This person is not on your list.')
     const { registration, person } = found.person
-    const where = sql`"registration_id" = ${registration} AND "person_index" = ${person} AND "day" = ${day}::date`
+    const stays = staysOvernight(opened)
+    const now = async () => (await checkInsOn(req, opened, day, { registration, person }))[0]
+    const row = await now(), mark = checkInState(row, day, stays)
+    // The check-in this is about: where people stay overnight, it can be from an earlier day.
+    const where = sql`"registration_id" = ${registration} AND "person_index" = ${person} AND "day" = ${String(row?.in_day ?? day)}::date`
     const db = transactionDatabase(req)
     const by = await senderName(req, opened)
-    if (body.action === 'in') await db.execute(sql`INSERT INTO "event_check_ins" ("registration_id", "person_index", "day", "in_at", "in_by") VALUES (${registration}, ${person}, ${day}::date, now(), ${by})
-      ON CONFLICT ("registration_id", "person_index", "day") DO UPDATE SET "out_at" = NULL, "out_by" = NULL, "picked_up_by" = NULL`)
-    else if (body.action === 'out') {
+    if (body.action === 'in') {
+      if (!mark || mark.outAt) await db.execute(sql`INSERT INTO "event_check_ins" ("registration_id", "person_index", "day", "in_at", "in_by") VALUES (${registration}, ${person}, ${day}::date, now(), ${by})
+        ON CONFLICT ("registration_id", "person_index", "day") DO UPDATE SET "out_at" = NULL, "out_by" = NULL, "out_day" = NULL, "picked_up_by" = NULL`)
+    } else if (body.action === 'out') {
       const name = typeof body.pickedUpBy === 'string' ? body.pickedUpBy.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
       if (!name && state.settings.pickupQuestion !== null) throw new TeamsError(400, 'Write who is picking them up.', 'pickedUpBy')
-      const done = await rowsOf(req, sql`UPDATE "event_check_ins" SET "out_at" = now(), "out_by" = ${by}, "picked_up_by" = ${name || null} WHERE ${where} AND "out_at" IS NULL RETURNING "day"`)
+      const done = await rowsOf(req, sql`UPDATE "event_check_ins" SET "out_at" = now(), "out_by" = ${by}, "out_day" = ${day}::date, "picked_up_by" = ${name || null} WHERE ${where} AND "out_at" IS NULL RETURNING "day"`)
       if (!done.length) throw new TeamsError(409, 'They are not checked in right now. Open the list again.')
     } else if (body.action === 'undo') {
-      const back = await rowsOf(req, sql`UPDATE "event_check_ins" SET "out_at" = NULL, "out_by" = NULL, "picked_up_by" = NULL WHERE ${where} AND "out_at" IS NOT NULL RETURNING "day"`)
-      if (!back.length) await db.execute(sql`DELETE FROM "event_check_ins" WHERE ${where}`)
+      if (mark?.outAt) await db.execute(sql`UPDATE "event_check_ins" SET "out_at" = NULL, "out_by" = NULL, "out_day" = NULL, "picked_up_by" = NULL WHERE ${where}`)
+      // Someone's stay is not taken back by accident on a later day.
+      else if (mark?.leftOn) throw new TeamsError(409, 'They were picked up on a later day. Choose that day to undo it.')
+      else if (mark && mark.day !== day) throw new TeamsError(409, 'They were checked in on an earlier day. Choose that day to undo it.')
+      else if (mark) await db.execute(sql`DELETE FROM "event_check_ins" WHERE ${where}`)
     } else throw new TeamsError(400, 'Choose check in, pick up or undo.')
-    return json(req, { mark: checkInState((await rowsOf(req, sql`SELECT * FROM "event_check_ins" WHERE ${where}`))[0]) })
+    return json(req, { mark: checkInState(await now(), day, stays) })
   }),
 
   endpoint('/community/events/:id/messages', 'get', 'Opening messages failed', async req => {

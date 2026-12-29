@@ -590,9 +590,13 @@ function FormSettings({ settings, update, t, text, setText, words, setLanguage, 
     <fieldset>
       <legend>{t('This event also uses')}</legend>
       <small>{t('Each one you turn on gets its own tab beside Sign-ups in the church app. Turning one off hides it and keeps what is in it.')}</small>
-      {FORM_TOOLS.map(tool => <label key={tool} className="signup-builder__check is-tool"><input type="checkbox" checked={settings.tools.includes(tool)}
+      {FORM_TOOLS.map(tool => <Fragment key={tool}><label className="signup-builder__check is-tool"><input type="checkbox" checked={settings.tools.includes(tool)}
         onChange={event => update({ tools: FORM_TOOLS.filter(item => item === tool ? event.target.checked : settings.tools.includes(item)) })} />
-        <span>{t(TOOLS[tool][0])}<small>{t(TOOLS[tool][1])}</small></span></label>)}
+        <span>{t(TOOLS[tool][0])}<small>{t(TOOLS[tool][1])}</small></span></label>
+        {tool === 'check-in' && settings.tools.includes(tool) && <label>{t('At the end of each day, if the event lasts several days')}
+          <select value={settings.checkIn} onChange={event => update({ checkIn: event.target.value as RegistrationSettings['checkIn'] })}>
+            <option value="daily">{t('Everyone goes home (a day camp)')}</option><option value="stay">{t('People stay overnight: checked in until they are picked up')}</option>
+          </select></label>}</Fragment>)}
     </fieldset>
     <fieldset>
       <legend>{t('Who signs up')}</legend>

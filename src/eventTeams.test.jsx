@@ -4,12 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 vi.mock('./lib/church.js', () => ({ churchApi: vi.fn() }))
 const { churchApi } = await import('./lib/church.js')
-const { default: TeamsPage } = await import('./pages/TeamsPage.jsx')
+const { default: TeamsPage, moved } = await import('./pages/TeamsPage.jsx')
 const { default: MyTeamPage } = await import('./pages/MyTeamPage.jsx')
 const { default: CheckInPage } = await import('./pages/CheckInPage.jsx')
 const { default: MessagesPage } = await import('./pages/MessagesPage.jsx')
 const { default: SignupsPage } = await import('./pages/SignupsPage.jsx')
 const { paymentTotals, suggestTeams, teamTakes } = await import('./lib/teams.js')
+const { pullRefresh } = await import('./lib/cache.js')
 
 const event = { id: 7, title: 'Kids Camp', timeZone: 'America/Los_Angeles' }
 const person = (registration, name, age, extra = {}) => ({ registration, person: 0, name, age, gender: 'Boy', signedUpBy: 'Olga', friend: null, ...extra })
@@ -118,6 +119,44 @@ it('check-in: someone arrives, and leaves only with a name written down', async 
   fireEvent.click(screen.getByRole('button', { name: 'Picked up' }))
   expect(await screen.findByText(/Picked up by Grandma/)).toBeInTheDocument()
   expect(sent('POST').map(([, body]) => body)).toEqual([{ registration: 11, person: 0, day: '2027-07-31', action: 'in' }, { registration: 11, person: 0, day: '2027-07-31', action: 'out', pickedUpBy: 'Grandma' }])
+})
+
+it('check-in where people stay overnight: here until picked up, and an earlier day is not undone by accident', async () => {
+  const path = 'community/events/7/check-in', mark = { day: '2027-07-31', inAt: '2027-07-31T16:00:00.000Z', inBy: 'Boris', outAt: null, outBy: null, pickedUpBy: null, outDay: null, leftOn: null }
+  const people = (...marks) => ['Mark', 'Peter'].map((name, index) => ({ registration: 11 + index, person: 0, name, age: 7, team: null, parent: { name: 'Olga', phone: null }, pickup: null, mark: marks[index] }))
+  replies[`GET ${path}`] = { event, day: '2027-08-02', days: ['2027-07-31', '2027-08-01', '2027-08-02'], stays: true, canBuild: true, all: true, asksPickup: false, people: people(mark, null) }
+  replies[`GET ${path}?day=2027-07-31`] = { ...replies[`GET ${path}`], day: '2027-07-31', people: people({ ...mark, leftOn: '2027-08-02' }, null) }
+  open('/events/7/check-in', '/events/:id/check-in', CheckInPage)
+  expect(await screen.findByText(/^Here since .*31/)).toBeInTheDocument(); expect(screen.getByText('1 here · 1 not here')).toBeInTheDocument()
+  expect(screen.getByText(/stay checked in until they are picked up/)).toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '/events/7/form/settings')
+  expect(screen.queryByRole('button', { name: 'Undo for Mark' })).toBeNull()
+  let go
+  churchApi.mockImplementationOnce(() => new Promise(done => { go = () => done({ mark: { ...mark, outAt: '2027-08-02T19:00:00.000Z', outDay: '2027-08-02' } }) }))
+  fireEvent.click(screen.getByRole('button', { name: 'Pick up Mark' }))
+  expect(screen.getByText(/^Picked up at/)).toBeInTheDocument(); expect(screen.getByRole('button', { name: 'Undo for Mark' }).parentElement).toHaveClass('is-settling')
+  expect(sent('POST').at(-1)[1]).toEqual({ registration: 11, person: 0, day: '2027-08-02', action: 'out' }); go()
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2027-07-31' } })
+  expect(screen.getByLabelText('Day')).toHaveValue('2027-07-31'); expect(screen.queryByText('Mark')).toBeNull()
+  expect(await screen.findByText(/^Here since .*, picked up .*2/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Pick up Mark' })).toBeNull(); expect(screen.queryByRole('button', { name: 'Undo for Mark' })).toBeNull()
+})
+
+it('a refresh waits for a move on its way, so it does not bring back the list from before', async () => {
+  const path = 'community/manage/events/7/teams', moving = teamsView()
+  replies[`GET ${path}`] = teamsView(); open('/events/7/teams', '/events/:id/teams', TeamsPage)
+  const choice = await screen.findByLabelText('Artem’s team'), gets = () => churchApi.mock.calls.filter(([, init]) => !init?.method).length, before = gets()
+  let go; churchApi.mockImplementationOnce(() => new Promise(done => { go = () => { replies[`GET ${path}`] = moved(moving, moving.waiting[0], 1); done(replies[`GET ${path}`]) } }))
+  fireEvent.change(choice, { target: { value: '1' } })
+  const refreshed = pullRefresh(); await new Promise(done => setTimeout(done, 10)); expect(gets()).toBe(before)
+  expect(screen.getByLabelText('Artem’s team')).toHaveValue('1')
+  go(); await refreshed; expect(gets()).toBe(before + 1); expect(screen.getByLabelText('Artem’s team')).toHaveValue('1')
+})
+
+it('a move between teams shows at once', () => {
+  const data = teamsView(), artem = data.waiting[0], there = moved(data, artem, 1)
+  expect([there.waiting, there.teams[0].members.map(item => item.name), there.teams[0].members[1].byHand]).toEqual([[], ['Mark', 'Artem'], true])
+  expect(moved(there, there.teams[0].members[1], 'none').waiting[0].reason).toBe('Left out by hand')
+  expect(moved(data, artem, 'auto').waiting[0]).toMatchObject({ name: 'Artem', placing: true })
 })
 
 it('a message goes out only after confirming who gets it', async () => {
