@@ -73,7 +73,7 @@ test('weeks later, the dates of a starting point count from today again', { time
       ('Sunday service', 'weekly', $1::timestamptz - interval '56 days', $1::timestamptz - interval '56 days' + interval '2 hours', NULL),
       ('Game night', 'none', $1::timestamptz + interval '3 days', $1::timestamptz + interval '3 days 2 hours', '{"closesAt":"2026-11-20T18:00:00.000Z","label":"Room 2026-1","days":["2026-11-21"]}'),
       ('Camp', 'none', $1::timestamptz + interval '200 days', $1::timestamptz + interval '205 days', NULL)`, [made])
-    await client.query(`INSERT INTO plans (day, written) SELECT $1::timestamptz + make_interval(days => week * 7), to_char($1::timestamptz + make_interval(days => week * 7), 'YYYY-MM-DD') FROM generate_series(0, 3) AS week`, [made])
+    await client.query(`INSERT INTO plans (day, written) SELECT $1::timestamptz + make_interval(days => week * 7), to_char(($1::timestamptz + make_interval(days => week * 7)) ${local}, 'YYYY-MM-DD') FROM generate_series(0, 3) AS week`, [made])
     const look = async () => (await client.query(`SELECT title, starts_at AS at, extract(dow FROM starts_at ${local})::int AS weekday, to_char(starts_at ${local}, 'HH24:MI') AS clock, form FROM events ORDER BY id`)).rows
     const before = await look()
     assert.equal(await bringUpToDate(client, { made, timeZone: zone }), 14)
@@ -81,7 +81,7 @@ test('weeks later, the dates of a starting point count from today again', { time
     for (const [index, event] of after.entries()) assert.deepEqual([event.weekday, event.clock], [before[index].weekday, before[index].clock], `${event.title} stays on its weekday, at its hour`)
     assert.ok(after[0].at < new Date(), 'what was past is past'); assert.ok(after[1].at > new Date(), 'game night is still to come'); assert.equal(Math.round((after[2].at - before[2].at) / DAY), 14)
     assert.deepEqual(after[1].form, { closesAt: '2026-12-04T18:00:00.000Z', label: 'Room 2026-1', days: ['2026-12-05'] })
-    const plans = (await client.query(`SELECT count(DISTINCT day)::int AS days, bool_and(to_char(day, 'YYYY-MM-DD') = written) AS same FROM plans`)).rows[0]
+    const plans = (await client.query(`SELECT count(DISTINCT day)::int AS days, bool_and(to_char(day ${local}, 'YYYY-MM-DD') = written) AS same FROM plans`)).rows[0]
     assert.deepEqual(plans, { days: 4, same: true })
   } finally { await client.end(); await database.stop(); await rm(folder, { recursive: true, force: true }) }
 })
