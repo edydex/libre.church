@@ -83,7 +83,7 @@ too slow, set `VCPU` to 0.5 and `HOURS_A_MONTH` to 12.
   is empty after every sleep, so this is made when it goes to sleep and every five minutes while something
   changes. When Cloudflare switches off the computer under it, it is saved and carries on in another
   container. If a container breaks, what was done since the last archive is lost.
-- `prepare.mjs`: runs while the image is made. It builds everything and fills in both starting points, so
+- `prepare.mjs`: runs while the image is made. It builds everything and fills in the starting points, so
   opening a church takes seconds. `dates.mjs` moves their dates when the image is older, and `own.mjs`
   seals them with each church's own secret.
 
@@ -94,6 +94,14 @@ the new version, with its database brought up to date by the server's own migrat
 
 ```bash
 npm --prefix sandbox run test:online
+```
+
+That takes about 8 minutes. The limits can run beside the rest, with a port of their own:
+
+```bash
+cd sandbox && LIMITS='^(one practice church|when the month|switched off|when Cloudflare)'
+node --test --test-skip-pattern="$LIMITS" online/test/online.mjs &
+SANDBOX_ONLINE_PORT=5490 node --test --test-name-pattern="$LIMITS" online/test/online.mjs & wait
 ```
 
 It needs Docker and Chrome, and nothing at Cloudflare: the Worker runs in `wrangler dev`, the containers in

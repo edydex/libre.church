@@ -1,7 +1,8 @@
 // Fills a new, empty database with the practice church. Runs inside server/ with the server's own
 // code (Payload, its endpoints and its rules), so what it writes is what the real pages would have
 // written, and a change there that this no longer fits fails loudly.
-//   node --import tsx ../sandbox/seed/seed.mts base   people, songs, weekly events, the serving schedule
+//   node --import tsx ../sandbox/seed/seed.mts people the church and the people with tabs, nothing else
+//   node --import tsx ../sandbox/seed/seed.mts base   on top: a directory, songs, weekly events, the serving schedule
 //   node --import tsx ../sandbox/seed/seed.mts camp   on top: Kids Camp with families, teams and payments
 import { randomBytes } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -35,24 +36,46 @@ function moment(date: string, time = '00:00') {
   const shown = new Date(guess).toLocaleString('sv-SE', { timeZone: zone }).replace(' ', 'T')
   return new Date(guess * 2 - Date.parse(`${shown}Z`)).toISOString()
 }
+/** What someone may do besides being a member. The organizer can add events; everyone else is chosen for what they lead. */
+const ACCESS: Record<string, string[]> = { event: ['events'], money: ['signups'] }
+const personOf = async (key: string) => Number((await find('people', { email: { equals: (PEOPLE as any)[key].email } })).id)
+/** Something in the practice Stripe. */
+const remember = (kind: string, id: string, when: string, body: object) => database.query('INSERT INTO sandbox.stripe (id, kind, at, body) VALUES ($1, $2, $3, $4)', [id, kind, when, JSON.stringify(body)])
 const letters = (length: number) => randomBytes(length * 2).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, length)
 
-async function base() {
+/** The church and the people who have tabs. Nothing else: this is the empty church. */
+async function people() {
   const church = await find('communities', { slug: { equals: CHURCH.id } }) ?? await create('communities', { name: CHURCH.name, slug: CHURCH.id, description: 'A made-up church for trying things out.' })
   await payload.update({ collection: 'communities', id: church.id, overrideAccess: true, data: {
-    timeZone: zone, joinPolicy: 'invite', contentServerEnabled: true, calendarDefaultVisibility: 'public', calendarDefaultLocation: 'Main hall', website: process.env.COMMUNITY_PUBLIC_URL } })
-  const person: Record<string, number> = {}
+    timeZone: zone, joinPolicy: 'invite', contentServerEnabled: true, calendarDefaultVisibility: 'public', website: process.env.COMMUNITY_PUBLIC_URL } })
   for (const [key, who] of Object.entries(PEOPLE) as Array<[string, any]>) {
     if (!who.email) continue
     const [firstName, lastName] = who.name.split(' ')
     // The gateway signs people in with these; nobody has to type them.
     const user = await create('users', { displayName: who.name, email: who.email, password: passwordFor(process.env.PAYLOAD_SECRET!, who.email), systemRole: 'member', accountProtection: 'email', syncGeneration: 1 })
     await create('memberships', { community: church.id, user: user.id, joinedAt: new Date().toISOString(),
-      role: key === 'admin' ? 'owner' : key === 'money' ? 'leader' : 'member', ...(key === 'money' ? { permissions: ['signups'] } : {}) })
+      role: key === 'admin' ? 'owner' : ACCESS[key] ? 'leader' : 'member', ...(ACCESS[key] ? { permissions: ACCESS[key] } : {}) })
     const listed = await find('people', { user: { equals: user.id } })
     const details = { community: church.id, firstName, lastName, user: user.id, email: who.email, status: 'member' }
-    person[key] = Number((listed ? await payload.update({ collection: 'people', id: listed.id, overrideAccess: true, data: details }) : await create('people', details)).id)
+    if (listed) await payload.update({ collection: 'people', id: listed.id, overrideAccess: true, data: details })
+    else await create('people', details)
   }
+  // Card payments: connected to the sandbox's stand-in, exactly as Church settings would save it.
+  const key = `rk_test_${letters(32)}`, secret = `whsec_${letters(32)}`, when = new Date(Date.now() - 20 * DAY).toISOString()
+  await payload.update({ collection: 'communities', id: church.id, overrideAccess: true, showHiddenFields: true, data: {
+    stripeApiKey: sealSecret(key, STRIPE_API_KEY_PURPOSE), stripeWebhookSecret: sealSecret(secret, STRIPE_WEBHOOK_SECRET_PURPOSE), stripeMode: 'test' } })
+  await remember('key', key, when, { name: 'Practice Church', checkout: 'write' })
+  await remember('endpoint', `we_${letters(16)}`, when, { url: `${process.env.COMMUNITY_PUBLIC_URL}${STRIPE_WEBHOOK_PATH}`, secret })
+}
+
+async function base() {
+  const church = await find('communities', { slug: { equals: CHURCH.id } })
+  await payload.update({ collection: 'communities', id: church.id, overrideAccess: true, data: { calendarDefaultLocation: 'Main hall' } })
+  // With events of its own, the church has an organizer who runs one of them, and nothing else.
+  const organizer = await find('users', { email: { equals: PEOPLE.event.email } })
+  await payload.update({ collection: 'memberships', overrideAccess: true, where: { user: { equals: organizer.id } }, data: { role: 'member', permissions: null } })
+  const person: Record<string, number> = {}
+  for (const [key, who] of Object.entries(PEOPLE) as Array<[string, any]>) if (who.email) person[key] = await personOf(key)
   const others: Record<string, number> = {}
   for (const [index, [firstName, lastName]] of DIRECTORY.entries()) {
     others[`${firstName} ${lastName}`] = Number((await create('people', { community: church.id, firstName, lastName, status: 'member', email: emailOf(`${firstName} ${lastName}`), phone: phoneOf(60 + index) })).id)
@@ -103,18 +126,11 @@ const paymentMethods = [{ kind: 'stripe', handle: '', label: '' }, { kind: 'othe
 
 async function camp() {
   const church = await find('communities', { slug: { equals: CHURCH.id } })
-  const personOf = async (key: string) => Number((await find('people', { email: { equals: (PEOPLE as any)[key].email } })).id)
   const admin = await find('users', { email: { equals: PEOPLE.admin.email } })
   const token = randomBytes(32).toString('base64url')
   const session = await create('community-sessions', { user: admin.id, tokenHash: hashOpaqueToken(token), deviceId: `seed-${letters(20)}`, deviceName: 'Sandbox', platform: 'web', expiresAt: new Date(Date.now() + DAY).toISOString() })
 
-  // Card payments: connected to the sandbox's stand-in, exactly as Church settings would save it.
-  const key = `rk_test_${letters(32)}`, secret = `whsec_${letters(32)}`
-  await payload.update({ collection: 'communities', id: church.id, overrideAccess: true, showHiddenFields: true, data: {
-    stripeApiKey: sealSecret(key, STRIPE_API_KEY_PURPOSE), stripeWebhookSecret: sealSecret(secret, STRIPE_WEBHOOK_SECRET_PURPOSE), stripeMode: 'test', givingEnabled: true, givingFunds: ['General', 'Missions', 'Building'] } })
-  const remember = (kind: string, id: string, when: string, body: object) => database.query('INSERT INTO sandbox.stripe (id, kind, at, body) VALUES ($1, $2, $3, $4)', [id, kind, when, JSON.stringify(body)])
-  await remember('key', key, new Date(Date.now() - 20 * DAY).toISOString(), { name: 'Practice Church', checkout: 'write' })
-  await remember('endpoint', `we_${letters(16)}`, new Date(Date.now() - 20 * DAY).toISOString(), { url: `${process.env.COMMUNITY_PUBLIC_URL}${STRIPE_WEBHOOK_PATH}`, secret })
+  await payload.update({ collection: 'communities', id: church.id, overrideAccess: true, data: { givingEnabled: true, givingFunds: ['General', 'Missions', 'Building'] } })
 
   let monday = `${today.slice(0, 4)}-07-31`
   while (weekday(monday) !== 1) monday = later(monday, -1)
@@ -182,9 +198,10 @@ async function camp() {
   await database.query('DELETE FROM community_auth_rate_limits')
 }
 
-if (step === 'base') await base()
+if (step === 'people') await people()
+else if (step === 'base') await base()
 else if (step === 'camp') await camp()
-else throw new Error('Say which part: base or camp.')
+else throw new Error('Say which part: people, base or camp.')
 await database.end()
 console.log(`seeded ${step}`)
 process.exit(0)

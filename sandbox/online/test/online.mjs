@@ -13,11 +13,13 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 
 const PORT = Number(process.env.SANDBOX_ONLINE_PORT ?? 5480), ONLINE = resolve(import.meta.dirname, '..'), HOME = 'https://sandbox.libre.church'
+// With a port and a name of its own, one half of these tests can run beside the other: see online/README.md.
+const NAME = `libre-church-sandbox-${PORT}`, CONFIG = join(ONLINE, `.wrangler-test-${PORT}.jsonc`)
 const LIMITS = { AWAKE_AT_ONCE: 2, HOURS_A_DAY: 1, IDLE_MINUTES: 0.75, SAVE_MINUTES: 0.1, LOOK_SECONDS: 5, KEEP_DAYS: 0.003, NEW_PER_VISITOR_A_DAY: 9 }
 let folder, worker, said = ''
 const browsers = [], problems = []
 const until = async (what, work, seconds = 60) => { for (const end = Date.now() + seconds * 1000; ;) { const got = await work(); if (got) return got; if (Date.now() > end) throw new Error(`Waited too long: ${what}\n${said.slice(-3000)}`); await new Promise(done => setTimeout(done, 400)) } }
-const containers = async () => (await promisify(execFile)('docker', ['ps', '--filter', 'name=libre-church-sandbox-Church', '--format', '{{.Names}}'])).stdout.trim().split('\n').filter(name => name && !/proxy/.test(name))
+const containers = async () => (await promisify(execFile)('docker', ['ps', '--filter', `name=${NAME}-Church`, '--format', '{{.Names}}'])).stdout.trim().split('\n').filter(name => name && !/proxy/.test(name))
 
 /** A browser of its own, as on another computer or phone. */
 async function browser(options = {}) {
@@ -36,24 +38,26 @@ const ask = (address, { method = 'GET', headers = {}, body } = {}) => new Promis
 const state = desk => desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
 const addressOf = (all, who, site = 'app') => all.sites[site].replace('*', all.names[who])
 const openChurch = async page => { await page.goto(HOME); await page.getByRole('button', { name: 'Open a practice church' }).click(); await opened(page) }
+const post = (page, path, body = {}) => page.evaluate(([path, body]) => fetch(`/__sandbox/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(answer => answer.json()), [path, body])
+/** A practice church starts empty. This one goes on with Kids Camp; gives the camp's number. */
+const fillIn = async page => { assert.deepEqual(await post(page, 'start-over', { from: 'camp' }), { ok: true }); return (await state(page)).forms.find(form => /camp/i.test(form.title)).id }
 /** The desk with its tabs. If it does not come, says what the page and the Worker said instead. */
 const opened = page => page.locator('.tab').first().waitFor({ timeout: 90_000 }).catch(async error => { throw new Error(`${error.message}\nThe page: ${await page.locator('body').innerText().catch(() => 'closed')}\nThe Worker:\n${said.split('\n').filter(line => !/wrangler:info/.test(line)).slice(-15).join('\n')}`) })
 
 before(async () => { folder = await mkdtemp(join(tmpdir(), 'sandbox-online-')); await serve() }, { timeout: 1_000_000 })
 async function stop() {
   if (worker?.pid) { const ending = worker; worker = null; const ended = new Promise(done => ending.once('exit', done)); try { process.kill(-ending.pid, 'SIGINT') } catch { /* ended already */ } await Promise.race([ended, new Promise(done => setTimeout(done, 20_000))]) }
-  await rm(join(ONLINE, '.wrangler-test.jsonc'), { force: true })
+  await rm(CONFIG, { force: true })
 }
 /** Starts the Worker, or starts it again with other limits; what it keeps stays. */
 async function serve(limits = {}) {
   await stop(); said = ''
   // Wrangler answers for the routes of a real deployment only; here every name must reach the Worker.
   const settings = JSON.parse((await readFile(join(ONLINE, 'wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, ''))
-  delete settings.routes; Object.assign(settings.vars, LIMITS, limits)
-  const config = join(ONLINE, '.wrangler-test.jsonc')
-  await writeFile(config, JSON.stringify(settings))
+  settings.name = NAME; delete settings.routes; Object.assign(settings.vars, LIMITS, limits)
+  await writeFile(CONFIG, JSON.stringify(settings))
   const [program, ...args] = (process.env.WRANGLER ?? 'npx --yes wrangler@4.177.0').split(' ')
-  worker = spawn(program, [...args, 'dev', '--config', config, '--port', PORT, '--ip', '127.0.0.1', '--local-protocol', 'https', '--persist-to', folder, '--show-interactive-dev-session=false', '--inspector-port', '0'], { cwd: ONLINE, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_DOCKER_BIN: join(ONLINE, 'docker.sh'), WRANGLER_SEND_METRICS: 'false', CI: '1' } })
+  worker = spawn(program, [...args, 'dev', '--config', CONFIG, '--port', PORT, '--ip', '127.0.0.1', '--local-protocol', 'https', '--persist-to', folder, '--show-interactive-dev-session=false', '--inspector-port', '0'], { cwd: ONLINE, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_DOCKER_BIN: join(ONLINE, 'docker.sh'), WRANGLER_SEND_METRICS: 'false', CI: '1' } })
   for (const stream of [worker.stdout, worker.stderr]) stream.on('data', data => { said += data; if (process.env.SHOW) process.stdout.write(data) })
   await until('wrangler dev', () => Promise.race([ask(`${HOME}/robots.txt`), new Promise((_, failed) => setTimeout(failed, 5000))]).then(answer => answer.status === 200, () => { if (worker.exitCode !== null || /Build failed/.test(said)) throw new Error(`Wrangler stopped.\n${said.slice(-4000)}`) }), 900)
 }
@@ -73,11 +77,16 @@ test('a visitor gets a practice church of their own', { timeout: 180_000 }, asyn
   all = await state(desk)
   assert.equal(all.online, true)
   await desk.getByText('Practice church. Everyone in it is made up.').waitFor()
-  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['lead1', 'ST'], ['lead2', 'GF']]) {
+  for (const [who, letters] of [['guest', '?'], ['admin', 'PW'], ['event', 'AM'], ['lead1', 'ST'], ['lead2', 'GF']]) {
     const address = addressOf(all, who)
     assert.match(address, /^https:\/\/[a-z0-9-]{1,63}\.libre\.church$/, 'one level under libre.church')
     await desk.frameLocator(`iframe[src^="${address}"]`).getByText(letters, { exact: true }).first().waitFor({ state: 'attached' })
   }
+  // It starts empty; the camp is one choice away.
+  assert.deepEqual([all.start.from, all.forms, all.activity], ['empty', [], []])
+  await desk.getByRole('button', { name: 'Start over' }).click(); await desk.getByRole('button', { name: 'Start over from Kids Camp, filled in' }).click()
+  await desk.locator('.toast', { hasText: 'Started over: Kids Camp' }).waitFor({ timeout: 60_000 })
+  all = await state(desk)
   camp = all.forms.find(form => /camp/i.test(form.title)).id
   if (process.env.PICTURES) await desk.screenshot({ path: join(process.env.PICTURES, 'desk.png') })
 })
@@ -249,7 +258,7 @@ test('when the month’s hours are used up, everything stops and new visitors ar
 test('switched off, it stops what is awake and keeps it; switched on, it is all there', { timeout: 240_000 }, async () => {
   await serve({ KEEP_DAYS: 1, IDLE_MINUTES: 30 })
   await desk.getByRole('button', { name: 'Wake it up' }).click(); await desk.locator('#d-asleep').waitFor({ state: 'hidden', timeout: 90_000 })
-  await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), camp)
+  await desk.evaluate(event => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, count: 1 }) }), await fillIn(desk))
   const before = (await state(desk)).activity.map(item => item.text); assert.ok(before.length > 0)
   // Stopping wrangler also stops its containers at once, which Cloudflare does not do: wait until this was saved.
   const saves = said.split('was saved').length; await until('saved', () => said.split('was saved').length > saves)
@@ -264,7 +273,7 @@ test('switched off, it stops what is awake and keeps it; switched on, it is all 
 test('when Cloudflare switches off the computer under it, it carries on in another container', { timeout: 180_000 }, async () => {
   await serve({ KEEP_DAYS: 1, IDLE_MINUTES: 30, SAVE_MINUTES: 30 })
   const mine = await browser(); await openChurch(mine)
-  const event = (await state(mine)).forms.find(form => /camp/i.test(form.title)).id
+  const event = await fillIn(mine)
   await mine.evaluate(id => fetch('/__sandbox/families', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: id, count: 1 }) }), event)
   const before = await state(mine), docker = async (...args) => (await promisify(execFile)('docker', args)).stdout.trim(), [name] = await containers(), first = await docker('inspect', '-f', '{{.Id}}', name)
   assert.ok(before.activity.length > 0)
@@ -272,4 +281,7 @@ test('when Cloudflare switches off the computer under it, it carries on in anoth
   await until('another container', () => docker('inspect', '-f', '{{.Id}}', name).then(id => id !== first, () => false), 90)
   const after = await until('open again', () => state(mine).then(now => now.run && now, () => null), 90)
   assert.equal(after.run, before.run); assert.deepEqual(after.activity.map(item => item.text), before.activity.map(item => item.text), 'nothing was lost, though it had not been saved before')
+  // The samples can go here too; how it was is kept.
+  assert.deepEqual(await post(mine, 'remove-samples'), { ok: true })
+  const empty = await state(mine); assert.deepEqual([empty.forms, empty.saved.map(point => point.title)], [[], ['Before removing the samples']])
 })

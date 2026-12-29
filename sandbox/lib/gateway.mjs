@@ -294,6 +294,7 @@ export function createGateway({ ports, places = localPlaces(ports), folders, chu
           activity: activity.rows, unread: await unread(), forms, hasShow: Boolean(folders.show), invitations: Object.fromEntries(Object.keys(PEOPLE).map(key => [key, places.online ? places.invitation(key) : key === 'guest' ? '/__sandbox/enter?as=guest' : `/__sandbox/enter?as=${key}&k=${joinKey(key)}`])), ...state })
       }
       if (path === '/__sandbox/unread') return json(res, await unread())
+      if (path === '/__sandbox/samples') return json(res, await controls.samples())
       if (path === '/__sandbox/qrcode.js') return file(res, folders.qrcode, 'qrcode.js')
       if (path === '/' || path === '/index.html') return page(res, await readFile(join(folders.pages, 'desk.html'), 'utf8'))
       return await file(res, folders.pages, path.replace(/^\/__sandbox\//, '/')) || plain(res, 404, 'Not here.')
@@ -309,6 +310,7 @@ export function createGateway({ ports, places = localPlaces(ports), folders, chu
       }
       if (path === '/__sandbox/network') return json(res, await controls.network(body.open === true))
       if (path === '/__sandbox/start-over') return json(res, await controls.startOver(String(body.from)))
+      if (path === '/__sandbox/remove-samples') return json(res, await controls.removeSamples())
       if (path === '/__sandbox/keep') return json(res, await controls.keep(body.title))
       if (path === '/__sandbox/forget') return json(res, await controls.forget(String(body.id)))
       return plain(res, 404, 'Not here.')

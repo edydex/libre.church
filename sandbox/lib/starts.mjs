@@ -1,5 +1,6 @@
-// Where the practice church can start from: "New church" (people, songs and weekly services) and
-// "Kids Camp" (that, plus a camp with sign-ups, teams and payments), and points people saved.
+// Where the practice church can start from: empty (only the people with tabs), with songs and weekly
+// services, or with Kids Camp (all that, plus a camp with sign-ups, teams and payments); and points
+// people saved. The first one is what a new practice church opens with.
 import { spawn } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,9 +9,11 @@ import { addSandboxTables } from './database.mjs'
 import { CHURCH } from './places.mjs'
 
 export const STARTS = {
+  empty: { title: 'Empty church', about: 'Only the people: an administrator, an organizer, two leaders, a treasurer, a member and a guest. No events, songs or teams. Practice card payments work.' },
+  new: { title: 'Songs and weekly services', about: 'A church directory, songs, weekly events and two serving teams. No sign-ups yet.' },
   camp: { title: 'Kids Camp, filled in', about: 'A camp with 14 families, teams, leaders and payments; a retreat; a game night that is nearly full.' },
-  new: { title: 'New church', about: 'People, songs and weekly services only. No sign-up events, and card payments are not connected: set it all up yourself.' },
 }
+export const FIRST = Object.keys(STARTS)[0]
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH.timeZone }).format(new Date())
 
 function runSeed(step, { root, environment, log }) {
@@ -23,18 +26,20 @@ function runSeed(step, { root, environment, log }) {
 }
 
 /**
- * Builds both starting points when the server, the seed or the day changed (dates count from today).
+ * Builds the starting points, each on top of the one before, when the server, the seed or the day changed (dates count from today).
  * Takes about half a minute; afterwards starting over is a quick copy.
  */
 export async function prepareStarts({ database, root, data, ports, places, secret, fingerprint, log, tell }) {
   const file = join(data, 'starts.json'), key = `${fingerprint}:${today()}:${ports.site}`
   const [names, before] = await Promise.all([database.names(), readFile(file, 'utf8').then(JSON.parse).catch(() => ({}))])
-  if (before.key === key && names.includes('start_new') && names.includes('start_camp')) return false
+  if (before.key === key && Object.keys(STARTS).every(id => names.includes(`start_${id}`))) return false
   tell('Filling in the practice church…')
   const environment = name => ({ ...churchEnvironment({ ports, places, databaseUrl: database.url(name), secret, files: join(data, 'files'), emails: false }), SEED: '1' })
-  await database.drop('start_new')
-  await database.create('start_new')
-  await addSandboxTables(database.url('start_new'))
+  await database.drop('start_empty')
+  await database.create('start_empty')
+  await addSandboxTables(database.url('start_empty'))
+  await runSeed('people', { root, environment: environment('start_empty'), log })
+  await database.copy('start_empty', 'start_new')
   await runSeed('base', { root, environment: environment('start_new'), log })
   await database.copy('start_new', 'start_camp')
   await runSeed('camp', { root, environment: environment('start_camp'), log })

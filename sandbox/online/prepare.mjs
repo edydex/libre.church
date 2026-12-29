@@ -1,5 +1,5 @@
 // Runs once while the image is made: builds the app, libre.show and the church server, and fills in
-// both starting points, so that opening a practice church only has to start programs.
+// the starting points, so that opening a practice church only has to start programs.
 import { randomBytes } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
