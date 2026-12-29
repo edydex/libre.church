@@ -7,7 +7,7 @@ import { communityRequestAccess } from '@/lib/communityMemberRequest'
 import { getConfiguredCommunityId } from '@/lib/configuredCommunity'
 import { isCoverPreset } from '@/lib/coverPresets'
 import { eventAbilities, normalizeOrganizers, organizedEvents, type EventAbilities } from '@/lib/eventOrganizers'
-import { answerText, asksForPayment, emptyRegistrationSettings, eventTools, normalizeRegistrationSettings, previewForm, publicForm, REGISTRATION_STATUSES, RegistrationError, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
+import { answerText, asksForPayment, emptyRegistrationSettings, eventTools, normalizeRegistrationSettings, previewForm, withUnsaid, publicForm, REGISTRATION_STATUSES, RegistrationError, storedRegistrationSettings, type RegistrationStatus } from '@/lib/eventRegistration'
 import { hasSignups, peoplePages } from '@/lib/eventPages'
 import { confirmCheckouts, stripeKeyFor } from '@/endpoints/stripe'
 import { relationId } from '@/lib/peopleProfiles'
@@ -135,7 +135,7 @@ function changes(body: Record<string, unknown>, event: Record<string, any> | nul
   }
   if ('form' in body) {
     // The whole form, from the app's form builder. An event has one way to sign up: a form here takes the place of a Zeffy one.
-    const form = normalizeRegistrationSettings(body.form)
+    const form = normalizeRegistrationSettings(withUnsaid(body.form, event?.registration))
     if (!form) throw new ManageError(400, 'The form is empty.', 'form')
     data.registration = form
     if (form.enabled && event?.zeffyUrl) data.zeffyUrl = null
@@ -193,8 +193,8 @@ async function manageView(req: PayloadRequest, signed: Awaited<ReturnType<typeof
   const workspace = (await workspaceAccess(req)).permissions.has('events')
   const settings = storedRegistrationSettings(event.registration)
   return {
-    // The sign-up form for the app's form builder, or null while the event has none.
-    form: abilities.edit ? settings : null, builds: true, zeffy: !settings?.enabled && Boolean(event.zeffyUrl),
+    // The sign-up form for the app's form builder, or null while the event has none. `overnight`: this server knows overnight check-in.
+    form: abilities.edit ? settings : null, builds: true, overnight: true, zeffy: !settings?.enabled && Boolean(event.zeffyUrl),
     onlinePayments: abilities.edit ? (await stripeKeyFor(req))?.mode ?? null : null,
     pages: peoplePages(event, await hasSignups(req, event), abilities.signups),
     event: editable(event, canonicalTimeZone(signed.church.timeZone) || 'UTC'),

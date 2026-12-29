@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { churchApi } from '../lib/church.js'
 import { useOnPull } from '../lib/cache.js'
+import { afterChanges, useOptimistic } from '../lib/optimistic.js'
 import { suggestTeams, teamTakes } from '../lib/teams.js'
-import { failureText, showToast } from '../lib/toast.js'
+import { failureText } from '../lib/toast.js'
 import RowMenu from '../show/RowMenu.jsx'
 import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 
@@ -13,8 +14,8 @@ import EventPeopleNav, { EVERY_PAGE } from './EventPeopleNav.jsx'
 const people = count => `${count} ${count === 1 ? 'person' : 'people'}`
 const PHONE = '@phone', EMAIL = '@email'
 
-function Move({ person, team, teams, busy, onMove }) {
-  return <select className="team__move" aria-label={`${person.name}’s team`} disabled={busy} value={team ?? ''}
+function Move({ person, team, teams, onMove }) {
+  return <select className="team__move" aria-label={`${person.name}’s team`} value={team ?? ''}
     onChange={event => onMove(person, event.target.value === 'auto' || event.target.value === 'none' ? event.target.value : Number(event.target.value))}>
     {team === null && <option value="">Choose a team…</option>}
     {teams.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -29,30 +30,45 @@ const Person = ({ person, note, ...move }) => <li className="team__person">
   <Move person={person} {...move} />
 </li>
 
-function Teams({ data, id, onChange, onEdit }) {
-  const [busy, setBusy] = useState(false)
-  const base = `community/manage/events/${encodeURIComponent(id)}/teams`
-  const send = async (path, body) => {
-    setBusy(true)
-    try { onChange(await churchApi(`${base}/${path}`, { method: 'POST', body })) } catch (reason) { showToast(failureText(reason)) } finally { setBusy(false) }
+const same = (a, b) => a.registration === b.registration && a.person === b.person
+/** How the teams look once this person is moved. Where “Place automatically” puts them only the church knows. */
+export function moved(data, person, team) {
+  if (team === 'auto') {
+    const say = item => same(item, person) ? { ...item, placing: true } : item
+    return { ...data, waiting: data.waiting.map(say), teams: data.teams.map(item => ({ ...item, members: item.members.map(say) })) }
   }
-  const move = (person, team) => send('place', { registration: person.registration, person: person.person, team })
+  const { reason: _reason, placing: _placing, ...rest } = person
+  return { ...data, waiting: [...data.waiting.filter(item => !same(item, person)), ...(team === 'none' ? [{ ...rest, reason: 'Left out by hand' }] : [])],
+    teams: data.teams.map(item => ({ ...item, members: [...item.members.filter(member => !same(member, person)), ...(item.id === team ? [{ ...rest, byHand: true }] : [])] })) }
+}
+
+function Teams({ data, id, optimistic, onEdit }) {
+  const [placing, setPlacing] = useState(false)
+  const base = `community/manage/events/${encodeURIComponent(id)}/teams`
+  // A move shows at once. Every answer holds all the teams, so moves are sent one after another.
+  const move = (person, team) => void optimistic(value => moved(value, person, team), signal => churchApi(`${base}/place`, { method: 'POST', signal,
+    body: { registration: person.registration, person: person.person, team } }), { lane: 'teams', failed: `Moving ${person.name} didn’t go through` })
+  const again = async () => {
+    setPlacing(true)
+    await optimistic(null, signal => churchApi(`${base}/again`, { method: 'POST', body: {}, signal }), { lane: 'teams', failed: 'Placing everyone again didn’t go through', wait: 15_000 })
+    setPlacing(false)
+  }
   const placed = data.coming - data.waiting.length
   return <>
     <div className="signups__top">
       <p className="muted signups__summary">{people(placed)} in {data.teams.length} {data.teams.length === 1 ? 'team' : 'teams'}
-        {data.waiting.length > 0 && ` · ${data.waiting.length} not in a team`}</p>
+        {data.waiting.length > 0 && ` · ${data.waiting.length} not in a team`}{placing && <span role="status"> · Placing everyone again…</span>}</p>
       <div className="signup__actions teams__actions">
         {data.canSetUp && <button type="button" className="button" onClick={onEdit}>Edit teams</button>}
         <RowMenu label="More" below={70}>
-          <button type="button" role="menuitem" disabled={busy} onClick={() => window.confirm('Place everyone again? People you moved by hand stay where they are.') && send('again', {})}>Place everyone again</button>
+          <button type="button" role="menuitem" disabled={placing} onClick={() => window.confirm('Place everyone again? People you moved by hand stay where they are.') && void again()}>Place everyone again</button>
         </RowMenu>
       </div>
     </div>
     {data.waiting.length > 0 && <section className="team">
       <h2>Not in a team</h2>
-      <ul className="team__people">{data.waiting.map(person => <Person key={`${person.registration}:${person.person}`} person={person} note={person.reason}
-        team={null} teams={data.teams} busy={busy} onMove={move} />)}</ul>
+      <ul className="team__people">{data.waiting.map(person => <Person key={`${person.registration}:${person.person}`} person={person} note={person.placing ? 'Placing…' : person.reason}
+        team={null} teams={data.teams} onMove={move} />)}</ul>
     </section>}
     {data.teams.map(team => <section key={team.id} className="team">
       <div className="team__head">
@@ -62,7 +78,7 @@ function Teams({ data, id, onChange, onEdit }) {
       <p className="muted team__about">{teamTakes(team)} · {team.leaders.length ? `Led by ${team.leaders.map(person => person.name).join(', ')}` : 'No leader yet'}
         {data.canSetUp && <> · <Link to={`/events/${encodeURIComponent(id)}/leaders`}>{team.leaders.length ? 'Change' : 'Choose a leader'}</Link></>}</p>
       {team.members.length > 0 ? <ul className="team__people">{team.members.map(person => <Person key={`${person.registration}:${person.person}`} person={person}
-        note={person.byHand ? 'Placed by hand' : ''} team={team.id} teams={data.teams} busy={busy} onMove={move} />)}</ul> : <p className="muted">No one yet.</p>}
+        note={person.placing ? 'Placing…' : person.byHand ? 'Placed by hand' : ''} team={team.id} teams={data.teams} onMove={move} />)}</ul> : <p className="muted">No one yet.</p>}
     </section>)}
   </>
 }
@@ -175,14 +191,15 @@ export default function TeamsPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
-  const load = () => churchApi(`community/manage/events/${encodeURIComponent(id)}/teams`)
+  const load = () => afterChanges(() => churchApi(`community/manage/events/${encodeURIComponent(id)}/teams`))
+  const optimistic = useOptimistic({ data, keep: setData, reload: () => load().then(value => optimistic.arrived(value), () => {}) })
   useEffect(() => {
     let live = true
     load().then(result => live && setData(result), reason => live && setError(failureText(reason)))
     return () => { live = false }
   }, [id])
   // Not while the teams are being set up: that would change the form under someone's hands.
-  useOnPull(() => editing ? Promise.resolve(data) : load(), { setData, setError })
+  useOnPull(() => editing ? Promise.resolve(data) : load(), { setData: optimistic.arrived, setError })
   const back = <Link to={`/events/${id}`}>← Back to the event</Link>
   if (error) return <section className="stack">{back}<p className="error" role="alert">{error}</p></section>
   if (!data) return <section className="stack">{back}<p className="muted">Loading…</p></section>
@@ -191,7 +208,7 @@ export default function TeamsPage() {
     <h1 className="signups__title">{data.event.title}</h1>
     <EventPeopleNav id={id} pages={data.pages ?? EVERY_PAGE.organizer} />
     {editing ? <SetUp data={data} id={id} onCancel={() => setEditing(false)} onSaved={result => { setData(result); setEditing(false); window.scrollTo(0, 0) }} />
-      : data.teams.length ? <Teams data={data} id={id} onChange={setData} onEdit={() => { setEditing(true); window.scrollTo(0, 0) }} />
+      : data.teams.length ? <Teams data={data} id={id} optimistic={optimistic} onEdit={() => { setEditing(true); window.scrollTo(0, 0) }} />
         : <>
           <p>{data.takesSignups ? 'No teams yet. Make them by age and gender, and everyone who signs up is placed in one by itself.' : 'This event has no sign-up form yet, so there is no one to place in teams.'}</p>
           {data.canSetUp && data.takesSignups && <div><button type="button" className="button button--primary" onClick={() => setEditing(true)}>Set up teams</button></div>}

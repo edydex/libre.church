@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { localDateTime, localToInstant } from '../../../vendor/calendar-core/index.js'
 import { addSection, FORM_LANGUAGES, FORM_LIMITS, FORM_TOOLS, formText, hasSection, setFormText } from '../../../vendor/calendar-ui/formEditing.js'
 import { publicText } from '../../../vendor/calendar-ui/registrationText.js'
@@ -16,17 +17,25 @@ const TOOLS = {
 const Check = ({ checked, onChange, children, about }) => <label className={`editor__check${about ? ' form-switch' : ''}`}>
   <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} /> <span>{children}{about && <small className="muted">{about}</small>}</span></label>
 
-/** Teams, Check-in and Messages: each event has only the ones its organizers turn on. */
-export function Tools({ form, change }) {
+/** At an event of several days: does check-in start over each day, or do people stay overnight? */
+function CheckInDays({ form, change }) {
+  return <label className="field form-under"><span>At the end of each day</span><select value={form.checkIn ?? 'daily'} onChange={event => change({ ...form, checkIn: event.target.value })}>
+    <option value="daily">Everyone goes home (a day camp)</option><option value="stay">People stay overnight</option></select>
+    <small className="muted">{form.checkIn === 'stay' ? 'Once checked in, people stay checked in until they are picked up.' : 'Everyone is checked in again each day.'}</small></label>
+}
+
+/** Teams, Check-in and Messages: each event has only the ones its organizers turn on. `nights`: it lasts several days. */
+export function Tools({ form, change, nights = false }) {
   return <fieldset className="editor__group">
     <legend>This event also uses</legend>
-    {FORM_TOOLS.map(tool => <Check key={tool} about={TOOLS[tool][1]} checked={form.tools.includes(tool)}
-      onChange={on => change({ ...form, tools: FORM_TOOLS.filter(item => item === tool ? on : form.tools.includes(item)) })}>{TOOLS[tool][0]}</Check>)}
+    {FORM_TOOLS.map(tool => <Fragment key={tool}><Check about={TOOLS[tool][1]} checked={form.tools.includes(tool)}
+      onChange={on => change({ ...form, tools: FORM_TOOLS.filter(item => item === tool ? on : form.tools.includes(item)) })}>{TOOLS[tool][0]}</Check>
+      {tool === 'check-in' && nights && form.tools.includes(tool) && <CheckInDays form={form} change={change} />}</Fragment>)}
     <p className="muted editor__hint">Each one you turn on gets its own tab beside Sign-ups. Turning one off hides it and keeps what is in it.</p>
   </fieldset>
 }
 
-export default function FormSettings({ form, change, zone, language, setLanguage, stripe, theme, setTheme }) {
+export default function FormSettings({ form, change, zone, language, setLanguage, stripe, theme, setTheme, nights }) {
   const set = (patch, key) => change({ ...form, ...patch }, key)
   // Times are the event's own, wherever the organizer is.
   const time = name => ({ type: 'datetime-local', value: form[name] ? localDateTime(form[name], zone) : '', onChange: event => set({ [name]: event.target.value ? localToInstant(event.target.value, zone) : null }) })
@@ -50,7 +59,7 @@ export default function FormSettings({ form, change, zone, language, setLanguage
       <ThemePicker value={theme} onChange={setTheme} />
       <p className="muted editor__hint">The whole event page sits on it. Preview shows how it looks.</p>
     </fieldset>
-    <Tools form={form} change={change} />
+    <Tools form={form} change={change} nights={nights} />
     <fieldset className="editor__group">
       <legend>Who signs up</legend>
       <label className="field"><span>Phone number</span><select value={form.phone} onChange={event => set({ phone: event.target.value })}>

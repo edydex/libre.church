@@ -92,6 +92,33 @@ test('a leader checks a child in and out, and writes to the families', { timeout
   await Promise.all([admin.close(), leader.close()])
 })
 
+test('at an overnight event people stay checked in; a change shows at once, and is undone when the church does not answer', { timeout: 60_000 }, async () => {
+  const retreat = (await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))).forms.find(form => /retreat/i.test(form.title)).id
+  const admin = await visit('admin', `/events/${retreat}/check-in`), days = admin.getByLabel('Day'), row = admin.locator('.checkin').first()
+  let answers = 'slow', saved = 0
+  await admin.route(/\/check-in$/, async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (answers === 'never') return undefined
+    await new Promise(done => setTimeout(done, 1500)); saved++
+    return route.continue()
+  })
+  await row.waitFor()
+  const dates = await days.locator('option').evaluateAll(options => options.map(option => option.value))
+  assert.equal(dates.length, 3)
+  await days.selectOption(dates[0]); await admin.waitForFunction(() => !/Loading/.test(document.body.innerText))
+  await row.getByRole('button', { name: /^Check in/ }).click()
+  await row.getByText(/^Here since/).waitFor(); assert.equal(saved, 0, 'shown before it was sent')
+  // The day opened next waits for the answer, so it has the person too.
+  await days.selectOption(dates[2]); await row.getByText(/^Here since \w{3}, /).waitFor(); assert.equal(saved, 1)
+  await admin.getByText(/^1 here/).waitFor(); assert.equal(await row.getByRole('button', { name: /^Undo/ }).count(), 0)
+  answers = 'never'
+  const next = admin.locator('.checkin').nth(1)
+  await next.getByRole('button', { name: /^Check in/ }).click(); await next.getByText(/^Here since/).waitFor()
+  await admin.locator('.toast', { hasText: /did not answer within 5 seconds. It has been undone/ }).waitFor()
+  await next.getByRole('button', { name: /^Check in/ }).waitFor(); await admin.getByText(/^1 here/).waitFor()
+  await admin.close()
+})
+
 test('the administrator adds an event, gives access and refunds', { timeout: 90_000 }, async () => {
   const [admin, guest, leader] = await Promise.all([visit('admin', '/events/new'), visit('guest', '/calendar'), visit('lead2', `/events/${camp}`)])
   await admin.getByLabel('Title').fill('Picnic'); await admin.getByLabel('Who can see it').selectOption('public'); await admin.getByLabel('People sign up on the event page').check()
@@ -202,7 +229,7 @@ test('a practice church from an older version is brought up to date', { timeout:
   const ask = async (database, text) => { const client = new pg.Client({ connectionString: sandbox.database.url(database) }); await client.connect(); try { return (await client.query(text)).rows } finally { await client.end() } }
   const { saved: [point] } = await desk.evaluate(() => fetch('/__sandbox/state').then(answer => answer.json()))
   // As it was before events had teams.
-  await ask(point.id, `DROP TABLE event_messages, event_check_ins, event_team_members, event_team_leaders, event_teams, event_team_settings; DELETE FROM payload_migrations WHERE name = '20261227_120000_event_teams'`)
+  await ask(point.id, `DROP TABLE event_messages, event_check_ins, event_team_members, event_team_leaders, event_teams, event_team_settings; DELETE FROM payload_migrations WHERE name IN ('20261227_120000_event_teams', '20261229_120000_event_stays')`)
   await sandbox.startOver(point.id)
   assert.deepEqual(await ask('church', `SELECT count(*)::int AS teams FROM event_teams`), [{ teams: 0 }])
   assert.equal((await ask('church', `SELECT 1 FROM payload_migrations WHERE name = '20261227_120000_event_teams'`)).length, 1)

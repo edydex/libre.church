@@ -106,13 +106,15 @@ export default function PersonAccessCell({ personId, name, access, canManage, on
   const [inviting, setInviting] = useState(false)
   const [inviteRole, setInviteRole] = useState<AssignableRole>('member')
   const [pending, setPending] = useState<AssignableRole | null>(null)
+  // Confirmed and on its way: the list shows it already.
+  const [saving, setSaving] = useState<AssignableRole | null>(null)
   // The checkbox dialog: for changing Custom access, or for a Custom invitation.
   const [editing, setEditing] = useState<null | { initial: Permission[]; invite: boolean }>(null)
   if (!access) return <>—</>
   const run = async (work: () => Promise<{ access?: PersonAccess }>) => {
     setBusy(true); setError('')
     try { const result = await work(); if (result.access) onChange(result.access); setInviting(false) }
-    catch (reason) { setError(t(reason instanceof Error ? reason.message : String(reason))) } finally { setBusy(false) }
+    catch (reason) { setError(t(reason instanceof Error ? reason.message : String(reason))) } finally { setBusy(false); setSaving(null) }
   }
   const label = (role: ChurchRole | null) => role ? t(ROLE_LABELS[role]) : t('Not in this church')
 
@@ -124,11 +126,11 @@ export default function PersonAccessCell({ personId, name, access, canManage, on
       // Custom asks for its checkboxes instead of a plain confirmation (new Custom access starts with none ticked).
       if (role === 'leader') setEditing({ initial: [], invite: false }); else setPending(role)
     }
-    const confirm = () => { const role = pending; setPending(null); if (role) void run(() => send(`people/${personId}/access`, { role })) }
-    const saveCustom = (permissions: Permission[]) => { setEditing(null); void run(() => send(`people/${personId}/access`, { role: 'leader', permissions })) }
+    const confirm = () => { const role = pending; setPending(null); setSaving(role); if (role) void run(() => send(`people/${personId}/access`, { role })) }
+    const saveCustom = (permissions: Permission[]) => { setEditing(null); setSaving('leader'); void run(() => send(`people/${personId}/access`, { role: 'leader', permissions })) }
     return <span className="heritage-access">
       {locked ? <span className={`heritage-access__role heritage-access__role--${access.role || 'none'}`}>{label(access.role)}{access.self ? ` (${t('you')})` : ''}</span>
-        : <select aria-label={t('Access for {name}', { name })} value={pending ?? (editing ? 'leader' : access.role && access.role !== 'owner' ? access.role : '')} disabled={busy}
+        : <select aria-label={t('Access for {name}', { name })} value={pending ?? saving ?? (editing ? 'leader' : access.role && access.role !== 'owner' ? access.role : '')} disabled={busy}
           onChange={event => change(event.target.value as AssignableRole)}>
           {!access.role && <option value="" disabled>{t('Not in this church')}</option>}
           {CHOICES.map(role => <option key={role} value={role}>{t(ROLE_LABELS[role])}</option>)}

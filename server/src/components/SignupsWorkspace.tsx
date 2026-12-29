@@ -64,9 +64,10 @@ export default function SignupsWorkspace({ events, initialEvent }: { events: Sig
 
   const change = async (row: SignupRow, data: Partial<SignupRow>) => {
     setRows(current => current?.map(item => item.id === row.id ? { ...item, ...data } : item) ?? null)
-    const response = await fetch(`/api/event-registrations/${row.id}`, { method: 'PATCH', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
-    if (!response.ok) { setError(t('Could not save. Reloading the list.')); void load() }
+    // The list shows the change at once; without an answer within five seconds it shows what was saved instead.
+    const saved = await fetch(`/api/event-registrations/${row.id}`, { method: 'PATCH', credentials: 'same-origin', signal: AbortSignal.timeout(5000),
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(response => response.ok, () => false)
+    if (!saved) { await load(); setError(t('Could not save. Reloading the list.')) }
   }
   const remove = async (row: SignupRow) => {
     if (!window.confirm(t('Delete {name}’s sign-up for good? To keep a record, set its status to Cancelled instead.', { name: row.name }))) return

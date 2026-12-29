@@ -166,6 +166,18 @@ describe('building a form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' })); await screen.findByText('Saved')
     expect(sent('PATCH')[0][1].form).toMatchObject({ priceCents: 4500, groupPricing: [80, 50, 0], paymentMethods: [{ kind: 'stripe' }] })
   })
+  it('asks whether people stay overnight, only where that makes a difference', async () => {
+    const camp = (extra, ends = '2027-06-09') => ({ ...view({ ...emptyForm(), tools: ['check-in'] }), overnight: true, event: { ...event, allDay: true, starts: '2027-06-05', ends }, ...extra })
+    replies[`GET ${manage}`] = camp({}, '2027-06-05'); open('/events/7/form/settings')
+    expect(await screen.findByRole('checkbox', { name: /Check-in/ })).toBeChecked(); expect(screen.queryByLabelText(/At the end of each day/)).toBeNull(); cleanup()
+    replies[`GET ${manage}`] = camp({ overnight: undefined }); open('/events/7/form/settings')
+    await screen.findByRole('checkbox', { name: /Check-in/ }); expect(screen.queryByLabelText(/At the end of each day/)).toBeNull(); cleanup()
+    replies[`GET ${manage}`] = camp({}); saves(); open('/events/7/form/settings')
+    fireEvent.change(await screen.findByLabelText(/At the end of each day/), { target: { value: 'stay' } })
+    expect(screen.getByText('Once checked in, people stay checked in until they are picked up.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent('PATCH')[0][1].form.checkIn).toBe('stay'))
+  })
   it('sets prices and ways to pay on the Form settings page itself', async () => {
     replies[`GET ${manage}`] = view(emptyForm()); saves()
     open('/events/7/form/settings')

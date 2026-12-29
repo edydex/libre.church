@@ -63,7 +63,7 @@ export default function ServingPage() {
   // Answers and removals show at once; one the church refuses is undone, with a message at the top.
   const optimistic = useOptimistic(saved)
   const act = useCallback((path, body = {}) => optimistic(CHANGES[path] ? value => CHANGES[path](value, body) : null,
-    () => churchApi(`community/serving/${path}`, { method: 'POST', body }), { failed: FAILED[path] }), [optimistic])
+    signal => churchApi(`community/serving/${path}`, { method: 'POST', body, signal }), { failed: FAILED[path] }), [optimistic])
   // Adding away dates waits for the church (it gives the dates their place in the list), so the form says so.
   const addAway = async () => {
     setBusy(true)

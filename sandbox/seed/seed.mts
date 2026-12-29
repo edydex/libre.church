@@ -154,7 +154,7 @@ async function camp() {
       confirmationMessage: 'Thank you! We’ll send the packing list a week before camp.', language: 'en', translations: { ru: { confirmationMessage: 'Спасибо! За неделю до лагеря мы пришлём список вещей.' } } } })
   const retreatDay = next(6, later(today, 45))
   const retreat = await create('events', { community: church.id, title: 'Youth winter retreat', allDay: true, startsAt: moment(retreatDay), endsAt: moment(later(retreatDay, 3)), timeZone: zone, visibility: 'public', recurrence: 'none', location: 'Pine Lake Camp', coverPreset: 'winter', description: 'A weekend away for grades 7 to 12.',
-    registration: { enabled: true, tools: ['messages'], capacity: 30, waitlist: true, maxPartySize: 1, phone: 'optional', priceCents: 9000, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods, language: 'en', confirmationMessage: '',
+    registration: { enabled: true, tools: ['check-in', 'messages'], checkIn: 'stay', capacity: 30, waitlist: true, maxPartySize: 1, phone: 'optional', priceCents: 9000, groupPricing: [], currency: 'USD', paymentInstructions: '', paymentMethods, language: 'en', confirmationMessage: '',
       sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'questions', kind: 'custom', title: '', showIf: null }, { id: 'payment', kind: 'payment', title: '', showIf: null }],
       questions: [{ id: 'shirt', section: 'questions', label: 'T-shirt size', type: 'choice', required: true, options: ['S', 'M', 'L', 'XL'], perPerson: false }] } })
   const gameDay = next(6, later(today, 3))

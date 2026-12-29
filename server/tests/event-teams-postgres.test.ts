@@ -166,6 +166,40 @@ test('event teams: people are placed as they sign up, and a leader reaches their
       await call('/community/events/:id/check-in', 'post', 'Helper', id, { ...mark0, action: 'undo' })
       assert.equal((await call('/community/events/:id/check-in', 'post', 'Helper', id, { ...mark0, action: 'undo' })).data.mark, null)
 
+      // Where people stay overnight, one check-in lasts until the pickup, whichever day that is.
+      const camping = (await call('/community/manage/events/:id', 'get', 'Organizer', id)).data
+      assert.deepEqual([camping.overnight, camping.form.checkIn], [true, 'daily'])
+      const { checkIn: _checkIn, ...before } = camping.form
+      assert.equal((await call('/community/manage/events/:id', 'patch', 'Organizer', id, { form: { ...before, checkIn: 'stay' } })).data.form.checkIn, 'stay')
+      assert.equal((await call('/community/manage/events/:id', 'patch', 'Organizer', id, { form: before })).data.form.checkIn, 'stay', 'a page that does not know the choice leaves it')
+      const act = (day: string, action: string, more: object = {}, person = 0) => call('/community/events/:id/check-in', 'post', 'Helper', id, { registration: ivanov, person, day: `2027-0${day}`, action, ...more })
+      const on = async (day: string, name = 'Mark') => {
+        const { people, stays } = (await call('/community/events/:id/check-in', 'get', 'Boris', id, null, `?day=2027-0${day}`)).data, { mark } = people.find((item: any) => item.name === name)
+        assert.equal(stays, true)
+        return !mark ? 'away' : mark.outAt ? `gone:${mark.pickedUpBy}` : `here:${mark.day.slice(6)}${mark.leftOn ? `>${mark.leftOn.slice(6)}` : ''}`
+      }
+      const days = ['7-31', '8-01', '8-02', '8-03', '8-04'], week = async () => { const list: string[] = []; for (const day of days) list.push(await on(day)); return list }
+      await act('8-01', 'in')
+      assert.deepEqual(await week(), ['away', 'here:8-01', 'here:8-01', 'here:8-01', 'here:8-01'], 'here to the last day, until picked up')
+      assert.equal((await act('8-03', 'in')).data.mark.day, '2027-08-01', 'already here')
+      assert.equal((await act('8-03', 'undo')).status, 409, 'undone on its own day only')
+      assert.equal((await act('7-31', 'out', { pickedUpBy: 'Mom' })).status, 409, 'not here yet')
+      assert.equal((await act('8-02', 'out', { pickedUpBy: 'Mom' })).data.mark.outDay, '2027-08-02')
+      assert.deepEqual(await week(), ['away', 'here:8-01>8-02', 'gone:Mom', 'away', 'away'])
+      assert.equal((await act('8-01', 'undo')).status, 409, 'picked up later')
+      assert.equal((await act('8-03', 'out', { pickedUpBy: 'Mom' })).status, 409, 'already gone')
+      await act('8-03', 'in')
+      assert.deepEqual(await week(), ['away', 'here:8-01>8-02', 'gone:Mom', 'here:8-03', 'here:8-03'], 'back again')
+      assert.equal((await act('8-03', 'undo')).data.mark, null)
+      assert.equal((await act('8-02', 'undo')).data.mark.outAt, null)
+      assert.deepEqual(await week(), ['away', 'here:8-01', 'here:8-01', 'here:8-01', 'here:8-01'])
+      assert.equal((await act('8-04', 'out', { pickedUpBy: 'Dad' })).data.mark.pickedUpBy, 'Dad')
+      // Back to a day camp: each day on its own, with what was written down.
+      await call('/community/manage/events/:id', 'patch', 'Organizer', id, { form: { ...before, checkIn: 'daily' } })
+      const daily = (await call('/community/events/:id/check-in', 'get', 'Boris', id, null, '?day=2027-08-02')).data
+      assert.deepEqual([daily.stays, daily.people.some((item: any) => item.mark)], [false, false])
+      await pool.query('DELETE FROM event_check_ins')
+
       // Messages: a leader writes to their own team's parents without seeing the addresses.
       process.env.SMTP_HOST = 'localhost'
       const choices = (await call('/community/events/:id/messages', 'get', 'Boris', id)).data

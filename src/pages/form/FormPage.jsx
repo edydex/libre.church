@@ -100,6 +100,8 @@ export default function FormPage() {
       show(result); setDone(true)
     } catch (reason) { setProblem(failureText(reason)) } finally { setSaving(false) }
   }
+  // A server from before overnight check-in would not keep the choice.
+  const nights = Boolean(view.overnight && view.event.ends && view.event.ends.slice(0, 10) > view.event.starts.slice(0, 10))
   const writing = language ?? form?.language ?? 'en'
   const bar = (dirty || done || undo || redo) && <div className="form-bar">
     {problem && <p className="error" role="alert">{problem}</p>}
@@ -116,7 +118,7 @@ export default function FormPage() {
   // On Zeffy, only the pages for organizers are chosen here.
   if (!form || (view.zeffy && !form.enabled)) return <section className="stack editor form-builder">{head}
     <Start zeffy={view.zeffy} begin={next => { change({ ...next, tools: form?.tools ?? [] }); setOpen(null) }} />
-    {view.zeffy && <Tools form={form ?? { ...emptyForm(), enabled: false }} change={change} />}
+    {view.zeffy && <Tools form={form ?? { ...emptyForm(), enabled: false }} change={change} nights={nights} />}
     {bar}
   </section>
   return <section className="stack editor form-builder">
@@ -127,7 +129,7 @@ export default function FormPage() {
     </nav>
     {!form.enabled && <p className="form-off">Sign-up is turned off, so the form is not on the event page. <button type="button" className="export__link" onClick={() => change({ ...form, enabled: true })}>Turn it on</button></p>}
     {tab === 'preview' ? <Preview form={built} theme={theme} eventId={id} />
-      : tab === 'settings' ? <FormSettings form={form} change={change} zone={view.event.timeZone} language={writing} setLanguage={setLanguage} stripe={view.onlinePayments} theme={theme} setTheme={setTheme} />
+      : tab === 'settings' ? <FormSettings form={form} change={change} zone={view.event.timeZone} language={writing} setLanguage={setLanguage} stripe={view.onlinePayments} theme={theme} setTheme={setTheme} nights={nights} />
         : <FormQuestions form={form} change={change} language={writing} setLanguage={setLanguage} open={open} setOpen={setOpen} stripe={view.onlinePayments} />}
     {bar}
   </section>

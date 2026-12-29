@@ -101,7 +101,7 @@ export function emptyForm(language = 'en') {
   return { enabled: true, opensAt: null, closesAt: null, capacity: null, waitlist: false, maxPartySize: DEFAULT_PARTY_SIZE, phone: 'optional',
     priceCents: null, groupPricing: [], priceBy: null, currency: 'USD', paymentInstructions: '', paymentMethods: [],
     sections: [{ id: 'about', kind: 'about', title: '', showIf: null }, { id: 'people', kind: 'people', title: '', showIf: null }], questions: [], confirmationMessage: '',
-    language, translations: {}, tools: [] }
+    language, translations: {}, tools: [], checkIn: 'daily' }
 }
 
 /** The form with its sections written out (one saved before sections gets the layout it always had). */
